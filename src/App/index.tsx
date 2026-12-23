@@ -36,7 +36,7 @@ import type { CameraError, CameraFeedEvent } from "@/lib/camera";
 import type { Size } from "@/lib/detection";
 import { DEFAULT_MODEL } from "@/lib/detectionModels";
 import { isDesktopDevice } from "@/lib/deviceType";
-import { hudScore, hudSignal } from "@/lib/radarSignal";
+import { contactDirection, hudScore, hudSignal } from "@/lib/radarSignal";
 import {
   UPDATE_CHECK_TIMEOUT_MS,
   UPDATE_PENDING_TIMEOUT_MS,
@@ -322,6 +322,7 @@ const RadarScreen = () => {
           initializing={status !== "running"}
           rawConfidence={rawConfidence ? hudScore(hud) : undefined}
           detectedLabel={hud?.top?.label}
+          direction={hud?.top ? contactDirection(hud.top.box) : undefined}
         />
       )}
 

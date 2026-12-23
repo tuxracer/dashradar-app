@@ -1,6 +1,6 @@
 # dashradar.app
 
-Turn a dash-mounted phone into an on-device, computer-vision police detector. A custom model watches the road through the camera and drives a signal meter that climbs as a patrol vehicle comes into view, with an optional beep. You read it at a glance; your eyes stay on the road.
+Turn a dash-mounted phone into an on-device, computer-vision police detector. A custom model watches the road through the camera and closes a set of brackets around a patrol vehicle as it comes into view, tighter the clearer the view, with an optional beep. You read it at a glance; your eyes stay on the road.
 
 No account, no recording, no images leave the phone.
 
@@ -14,7 +14,7 @@ So one of the challenges this app takes on is doing the detection on-device: in 
 
 ## Features
 
-- **Glanceable signal meter** that climbs as a patrol vehicle appears, with an optional beep. No scene to parse, no map to study.
+- **Glanceable lock-on display** that closes around a patrol vehicle as it appears and says which side it is on, with an optional beep. No scene to parse, no map to study.
 - **3D scene view**, one tap from the meter: what the detector sees, placed on a ground grid at its estimated distance and direction.
 - **Fully on-device**: inference runs in the browser through onnxruntime-web on WebGPU, finishing each scan in under a second.
 - **Offline PWA**: install it to the home screen and it works with no connection after the first launch.
