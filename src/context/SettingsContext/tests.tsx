@@ -211,10 +211,8 @@ describe("SettingsContext", () => {
     expect(result.current.detectionImage).toBe(true);
   });
 
-  // Driver-facing like radarAudio: the status-bar button is its only control,
-  // so it works with the master switch off.
   it("setViewMode flips and persists the main view", () => {
-    const { result } = mount();
+    const { result } = mount({ developerOptions: true });
     expect(result.current.viewMode).toBe("radar");
     act(() => result.current.setViewMode("scene"));
     expect(result.current.viewMode).toBe("scene");

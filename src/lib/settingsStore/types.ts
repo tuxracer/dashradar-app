@@ -28,9 +28,7 @@ export const isZoomMode = (value: unknown): value is ZoomMode => {
   return isString(value) && ZOOM_MODES.includes(value as ZoomMode);
 };
 
-/**
- * Main views the driver can put on the glass: the radar dial or the 3D scene.
- */
+/** The main views: the radar dial, or the 3D scene behind a developer option. */
 export type ViewMode = "radar" | "scene";
 
 const VIEW_MODES: readonly ViewMode[] = ["radar", "scene"];
@@ -64,7 +62,10 @@ export type Settings = {
    * image of what was detected is ever produced.
    */
   detectionImage: boolean;
-  /** Which main view the driver sees; the status-bar button is its only control. */
+  /**
+   * Which main view is on the glass. Gated, so a stored "scene" shows the radar
+   * dial once developer options go off, where no control could switch it back.
+   */
   viewMode: ViewMode;
   /**
    * Whether the pump paces itself. Off runs inference flat-out, which is why it
@@ -144,6 +145,7 @@ export type DeveloperOptions = Pick<
   | "throttleInference"
   | "sceneChangeGate"
   | "zoomMode"
+  | "viewMode"
   | "confidenceThreshold"
   | "sceneFov"
   | "zoomIndicator"
@@ -171,7 +173,6 @@ export type BooleanSettingKey = {
 export type SettingsSnapshot = DeveloperOptions & {
   developerOptions: boolean;
   radarAudio: boolean;
-  viewMode: ViewMode;
   detectionImage: boolean;
   modelIds: readonly string[];
   /** Whether the full-screen settings panel is open. Ephemeral, not persisted. */
