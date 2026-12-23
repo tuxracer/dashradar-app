@@ -8,12 +8,10 @@ import {
   hudScore,
   hudSignal,
   initialMeterState,
-  litSegments,
   signalColor,
   signalFromScore,
   stepMeter,
   DECAY_PER_SEC,
-  SEGMENT_COUNT,
   SIGNAL_FLOOR,
 } from "@/lib/radarSignal";
 
@@ -122,24 +120,11 @@ describe("decayPeak", () => {
   });
 });
 
-describe("litSegments", () => {
-  it("lights no segments at level 0", () => {
-    expect(litSegments(0, SEGMENT_COUNT)).toBe(0);
-  });
-
-  it("lights every segment at level 1", () => {
-    expect(litSegments(1, SEGMENT_COUNT)).toBe(SEGMENT_COUNT);
-  });
-
-  it("lights half the segments at level 0.5", () => {
-    expect(litSegments(0.5, 14)).toBe(7);
-  });
-});
-
 describe("signalColor", () => {
-  it("is green-dominant at a low level", () => {
+  // Every level on the meter is a detection, and green reads as all clear.
+  it("is never green-dominant, even at the weakest signal", () => {
     const [r, g] = rgbChannels(signalColor(0));
-    expect(g).toBeGreaterThan(r);
+    expect(r).toBeGreaterThan(g);
   });
 
   it("is red-dominant at a high level", () => {
@@ -199,6 +184,7 @@ describe("stepMeter", () => {
       {
         signal: 0,
         detectedLabel: undefined,
+        direction: undefined,
         contactPresent: false,
         ...inputs,
       },
@@ -237,6 +223,24 @@ describe("stepMeter", () => {
     const drained = step(live.state, { signal: 0 }, 60);
     expect(drained.display.level).toBe(0);
     expect(drained.display.heldLabel).toBeUndefined();
+  });
+
+  it("holds the direction through the decay tail and releases it at zero", () => {
+    const live = step(initialMeterState(), { signal: 0.5, direction: "left" });
+    expect(live.display.heldDirection).toBe("left");
+
+    const coasting = step(live.state, { signal: 0 });
+    expect(coasting.display.level).toBeGreaterThan(0);
+    expect(coasting.display.heldDirection).toBe("left");
+
+    const drained = step(coasting.state, { signal: 0 }, 60);
+    expect(drained.display.heldDirection).toBeUndefined();
+  });
+
+  it("follows the detection when it crosses to another side", () => {
+    const first = step(initialMeterState(), { signal: 0.5, direction: "left" });
+    const second = step(first.state, { signal: 0.5, direction: "ahead" });
+    expect(second.display.heldDirection).toBe("ahead");
   });
 
   it("adopts a new label the moment a different detection is live", () => {
