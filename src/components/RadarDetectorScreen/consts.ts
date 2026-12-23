@@ -21,3 +21,10 @@ export const DIRECTION_PHRASE: Readonly<Record<ContactDirection, string>> = {
   ahead: "ahead",
   right: "on your right",
 };
+
+/**
+ * How often the idle heartbeat checks whether the detector answered a frame, in
+ * milliseconds. Half the pacing floor, so no answer is missed; the screen only
+ * redraws on the polls that find one.
+ */
+export const HEARTBEAT_POLL_MS = 500;

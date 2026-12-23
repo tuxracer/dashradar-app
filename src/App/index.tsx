@@ -323,6 +323,7 @@ const RadarScreen = () => {
           rawConfidence={rawConfidence ? hudScore(hud) : undefined}
           detectedLabel={hud?.top?.label}
           direction={hud?.top ? contactDirection(hud.top.box) : undefined}
+          getDebug={getDebugSnapshot}
         />
       )}
 

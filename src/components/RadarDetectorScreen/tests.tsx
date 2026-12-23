@@ -4,6 +4,7 @@ import {
   CONTACT_THRESHOLD,
   RadarDetectorScreen,
 } from "@/components/RadarDetectorScreen";
+import { INITIAL_DEBUG } from "@/context/DetectionContext";
 import type { Contact } from "@/context/DetectionContext";
 import { isAudible } from "@/lib/radarAudio";
 
@@ -29,6 +30,42 @@ const status = () => screen.getByTestId("signal-status").textContent;
 const line = () => screen.getByTestId("signal-line").textContent;
 
 describe("RadarDetectorScreen", () => {
+  it("steps the idle heartbeat only when the detector answers a frame", () => {
+    vi.useFakeTimers();
+    try {
+      let debug = { ...INITIAL_DEBUG };
+      render(
+        <RadarDetectorScreen
+          confidence={0}
+          audioEnabled={false}
+          getDebug={() => debug}
+        />,
+      );
+      const beat = () =>
+        screen
+          .getByTestId("signal-status")
+          .closest("[data-phase]")
+          ?.getAttribute("data-beat");
+      const resting = beat();
+
+      // A detector that answers nothing leaves the heartbeat where it was.
+      vi.advanceTimersByTime(5_000);
+      expect(beat()).toBe(resting);
+
+      // A skipped frame is an answer: a still scene must not read as frozen.
+      debug = { ...debug, skipsTotal: debug.skipsTotal + 1 };
+      vi.advanceTimersByTime(1_000);
+      const afterSkip = beat();
+      expect(afterSkip).not.toBe(resting);
+
+      debug = { ...debug, scansTotal: debug.scansTotal + 1 };
+      vi.advanceTimersByTime(1_000);
+      expect(beat()).not.toBe(afterSkip);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves idle once any signal registers", async () => {
     render(<RadarDetectorScreen confidence={0.2} audioEnabled={false} />);
     expect(phase()).toBe("idle");
