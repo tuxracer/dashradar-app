@@ -10,7 +10,6 @@ import {
   SIGNAL_FLOOR,
   SIGNAL_HIGH_COLOR,
   SIGNAL_LOW_COLOR,
-  SIGNAL_MID_COLOR,
 } from "./consts";
 
 export * from "./types";
@@ -36,8 +35,8 @@ const mixColor = (
 
 /**
  * Remap a raw score onto the meter's signal band: at or below SIGNAL_FLOOR reads
- * as zero, and the rest stretches over the full range. Shared by the dial and
- * the contact card so the two always agree on what a percent means.
+ * as zero, and the rest stretches over the full range. Shared by the meter and
+ * the contact so the two always agree on how strong a score is.
  */
 export const signalFromScore = (score: number): number => {
   if (score <= SIGNAL_FLOOR) {
@@ -60,12 +59,12 @@ export const contactDirection = (box: NormalizedBox): ContactDirection => {
 
 /**
  * Highest detection score in a HUD frame, before the meter's remap. What the
- * raw-confidence option puts in the dial in place of the percentage.
+ * raw-confidence option shows.
  */
 export const hudScore = (hud: HudModel | undefined): number =>
   hud?.top?.score ?? 0;
 
-/** The frame's highest score, remapped so the ladder uses its full range. */
+/** The frame's highest score, remapped so the meter uses its full range. */
 export const hudSignal = (hud: HudModel | undefined): number =>
   signalFromScore(hudScore(hud));
 
@@ -76,51 +75,45 @@ export const hudSignal = (hud: HudModel | undefined): number =>
 export const decayPeak = (prev: number, raw: number, dtSec: number): number =>
   clamp01(Math.max(raw, prev - DECAY_PER_SEC * dtSec));
 
-/** Number of ladder segments lit for a signal level in [0, 1]. */
-export const litSegments = (level: number, count: number): number =>
-  Math.round(clamp01(level) * count);
+/** Bracket color at a signal level in [0, 1], interpolated amber to red. */
+export const signalColor = (level: number): string =>
+  mixColor(SIGNAL_LOW_COLOR, SIGNAL_HIGH_COLOR, clamp01(level));
 
-/**
- * Single color for the whole lit ladder at a signal level in [0, 1],
- * interpolated green -> amber -> red.
- */
-export const signalColor = (level: number): string => {
-  const clamped = clamp01(level);
-  return clamped < 0.5
-    ? mixColor(SIGNAL_LOW_COLOR, SIGNAL_MID_COLOR, clamped / 0.5)
-    : mixColor(SIGNAL_MID_COLOR, SIGNAL_HIGH_COLOR, (clamped - 0.5) / 0.5);
-};
-
-/** The meter's cross-frame state: the peak-held level and the held label. */
+/** The meter's cross-frame state: the peak-held level and what it is naming. */
 export type MeterState = {
   /** Peak-held meter level in [0, 1], decaying toward the live signal. */
   level: number;
   /**
    * The class the status word is naming, held across the decay tail: the live
-   * label clears the instant the raw signal does, while the peak-held level keeps
-   * reading a number, and the word must not snap back while the dial shows one.
+   * label clears the instant the raw signal does, while the peak-held level is
+   * still above zero, and the word must not snap back while the brackets hold.
    */
   heldLabel: string | undefined;
+  /** Where the detection was, held across the decay tail like the label. */
+  heldDirection: ContactDirection | undefined;
 };
 
 /** The meter's state before any signal has registered. */
 export const initialMeterState = (): MeterState => ({
   level: 0,
   heldLabel: undefined,
+  heldDirection: undefined,
 });
 
 /** What one meter step says the display should show. */
 export type MeterDisplay = {
-  /** Peak-held level driving the ladder, readout, and glow. */
+  /** Peak-held level driving how tight the brackets close and their color. */
   level: number;
-  /** Whether the meter registers a contact (readout and word take color). */
+  /** Whether the meter registers a contact (the brackets leave idle). */
   hasSignal: boolean;
-  /** Whether the pulsing alert ring is lit. */
+  /** Whether the brackets have closed into a full frame. */
   alert: boolean;
   /** Whether the contact card is shown (a contact exists and the meter is live). */
   contactShown: boolean;
   /** The class name to display, surviving the decay tail. */
   heldLabel: string | undefined;
+  /** The side to display, surviving the decay tail. */
+  heldDirection: ContactDirection | undefined;
 };
 
 /**
@@ -136,6 +129,8 @@ export const stepMeter = (
     signal: number;
     /** Class label of the live detection, if any. */
     detectedLabel: string | undefined;
+    /** Which side the live detection is on, if any. */
+    direction: ContactDirection | undefined;
     /** Whether a contact image exists to show. */
     contactPresent: boolean;
   },
@@ -148,14 +143,21 @@ export const stepMeter = (
       : level === 0
         ? undefined
         : state.heldLabel;
+  const heldDirection =
+    inputs.direction !== undefined
+      ? inputs.direction
+      : level === 0
+        ? undefined
+        : state.heldDirection;
   return {
-    state: { level, heldLabel },
+    state: { level, heldLabel, heldDirection },
     display: {
       level,
       hasSignal: level >= CONTACT_THRESHOLD,
       alert: level >= ALERT_THRESHOLD,
       contactShown: inputs.contactPresent && level > 0,
       heldLabel,
+      heldDirection,
     },
   };
 };

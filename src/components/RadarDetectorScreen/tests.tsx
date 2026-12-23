@@ -18,48 +18,30 @@ vi.mock("@/lib/radarAudio", async (importOriginal) => ({
   }),
 }));
 
+/** The phase the loop last wrote: idle, live, or the tail draining after. */
+const phase = () =>
+  screen
+    .getByTestId("signal-status")
+    .closest("[data-phase]")
+    ?.getAttribute("data-phase");
+
+const status = () => screen.getByTestId("signal-status").textContent;
+const line = () => screen.getByTestId("signal-line").textContent;
+
 describe("RadarDetectorScreen", () => {
-  it("starts idle: zero readout and a SCANNING status", () => {
-    render(<RadarDetectorScreen confidence={0} audioEnabled={false} />);
-    expect(screen.getByText("0%")).toBeInTheDocument();
-    expect(screen.getByTestId("signal-status")).toHaveTextContent("SCANNING");
-  });
-
-  it("flips the status to ALERT once any signal registers", async () => {
+  it("leaves idle once any signal registers", async () => {
     render(<RadarDetectorScreen confidence={0.2} audioEnabled={false} />);
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent("ALERT"),
-    );
+    expect(phase()).toBe("idle");
+    await waitFor(() => expect(phase()).toBe("live"));
   });
 
-  it("keeps SCANNING while the signal stays at zero", async () => {
-    render(<RadarDetectorScreen confidence={0} audioEnabled={false} />);
-    // Let the rAF loop tick at least once before asserting nothing changed.
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent("SCANNING"),
-    );
+  it("shows no number, at any signal", async () => {
+    render(<RadarDetectorScreen confidence={0.27} audioEnabled={false} />);
+    await waitFor(() => expect(phase()).toBe("live"));
+    expect(screen.queryByText(/\d/)).not.toBeInTheDocument();
   });
 
-  it("reads INITIALIZING before detection has started", async () => {
-    render(
-      <RadarDetectorScreen
-        confidence={0}
-        audioEnabled={false}
-        initializing={true}
-      />,
-    );
-    expect(screen.getByTestId("signal-status")).toHaveTextContent(
-      "INITIALIZING",
-    );
-    // Still INITIALIZING after the rAF loop's first flush.
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent(
-        "INITIALIZING",
-      ),
-    );
-  });
-
-  it("flips INITIALIZING to SCANNING once scanning begins, even at a zero meter", async () => {
+  it("changes the idle word once scanning begins, even at a zero meter", async () => {
     const view = render(
       <RadarDetectorScreen
         confidence={0}
@@ -67,6 +49,7 @@ describe("RadarDetectorScreen", () => {
         initializing={true}
       />,
     );
+    const starting = status();
     // The meter is quiescent, so this transition must wake the parked loop
     // and flush with no level change behind it.
     view.rerender(
@@ -76,9 +59,8 @@ describe("RadarDetectorScreen", () => {
         initializing={false}
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent("SCANNING"),
-    );
+    await waitFor(() => expect(status()).not.toBe(starting));
+    expect(phase()).toBe("idle");
   });
 
   it("feeds the beeper the raw signal while audio is enabled", async () => {
@@ -89,7 +71,7 @@ describe("RadarDetectorScreen", () => {
     );
   });
 
-  it("silences the beeper the moment the signal drops, ahead of the dial's decay", async () => {
+  it("silences the beeper the moment the signal drops, ahead of the meter's decay", async () => {
     beeperUpdate.mockClear();
     const view = render(
       <RadarDetectorScreen confidence={0.8} audioEnabled={true} />,
@@ -98,14 +80,14 @@ describe("RadarDetectorScreen", () => {
       expect(beeperUpdate).toHaveBeenCalledWith(0.8, expect.any(Number)),
     );
 
-    // The detection disappears. The dial's peak-hold keeps the readout well
-    // above zero for seconds, but the audio must go silent immediately.
+    // The detection disappears. The peak-hold keeps the brackets closed for
+    // seconds, but the audio must go silent immediately.
     view.rerender(<RadarDetectorScreen confidence={0} audioEnabled={true} />);
     beeperUpdate.mockClear();
     await waitFor(() => expect(beeperUpdate).toHaveBeenCalled());
     expect(beeperUpdate).toHaveBeenLastCalledWith(0, expect.any(Number));
-    // The decaying meter is still nonzero: the readout has not fallen to 0%.
-    expect(screen.queryByText("0%")).not.toBeInTheDocument();
+    // The decaying meter is still nonzero: the brackets have not let go.
+    expect(phase()).toBe("tail");
   });
 
   it("feeds the beeper silence when audio is disabled", async () => {
@@ -115,44 +97,19 @@ describe("RadarDetectorScreen", () => {
     expect(beeperUpdate).toHaveBeenLastCalledWith(0, expect.any(Number));
   });
 
-  it("never beeps at a signal the dial does not indicate", () => {
-    // The dial and the beeper are fed the same raw signal, and the peak-held
-    // dial level is always at least that raw value. So as long as the audio
-    // floor sits at or above the dial's contact threshold, an audible beep
-    // implies the dial is already showing ALERT. Guards against retuning
-    // AUDIO_FLOOR below CONTACT_THRESHOLD, which would let the beeper sound
-    // while the meter still reads SCANNING.
+  it("never beeps at a signal the meter does not indicate", () => {
+    // The meter and the beeper are fed the same raw signal, and the peak-held
+    // level is always at least that raw value. So as long as the audio floor
+    // sits at or above the contact threshold, an audible beep implies the
+    // brackets have already closed. Guards against retuning AUDIO_FLOOR below
+    // CONTACT_THRESHOLD, which would let the beeper sound over an idle screen.
     expect(isAudible(CONTACT_THRESHOLD)).toBe(false);
     expect(isAudible(CONTACT_THRESHOLD / 2)).toBe(false);
   });
 });
 
 describe("RadarDetectorScreen raw confidence readout", () => {
-  it("shows the raw model score in place of the percentage", async () => {
-    render(
-      <RadarDetectorScreen
-        confidence={0.5}
-        audioEnabled={false}
-        rawConfidence={0.75}
-      />,
-    );
-    await waitFor(() => expect(screen.getByText("0.75")).toBeInTheDocument());
-    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
-  });
-
-  it("starts at a zero raw readout, not 0%", () => {
-    render(
-      <RadarDetectorScreen
-        confidence={0}
-        audioEnabled={false}
-        rawConfidence={0}
-      />,
-    );
-    expect(screen.getByText("0.00")).toBeInTheDocument();
-    expect(screen.queryByText("0%")).not.toBeInTheDocument();
-  });
-
-  it("drops the raw readout to zero the moment the detection clears, while the dial still decays", async () => {
+  it("shows the raw model score, and drops it the moment the detection clears", async () => {
     const view = render(
       <RadarDetectorScreen
         confidence={0.8}
@@ -161,14 +118,9 @@ describe("RadarDetectorScreen raw confidence readout", () => {
       />,
     );
     expect(screen.getByText("0.90")).toBeInTheDocument();
-    // Wait for the rAF loop to register the signal (and hold its peak) before
-    // clearing the detection.
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent("ALERT"),
-    );
+    await waitFor(() => expect(phase()).toBe("live"));
 
-    // The detection disappears: raw goes to zero immediately (no peak-hold on
-    // the readout) even though the peak-held meter is still decaying.
+    // No peak-hold on the score, even though the meter is still decaying.
     view.rerender(
       <RadarDetectorScreen
         confidence={0}
@@ -176,11 +128,11 @@ describe("RadarDetectorScreen raw confidence readout", () => {
         rawConfidence={0}
       />,
     );
-    await waitFor(() => expect(screen.getByText("0.00")).toBeInTheDocument());
-    expect(screen.getByTestId("signal-status")).toHaveTextContent("ALERT");
+    expect(screen.getByText("0.00")).toBeInTheDocument();
+    await waitFor(() => expect(phase()).toBe("tail"));
   });
 
-  it("returns to the percentage when the option turns off at an idle meter", async () => {
+  it("takes the score off screen when the option turns off", () => {
     const view = render(
       <RadarDetectorScreen
         confidence={0}
@@ -188,12 +140,9 @@ describe("RadarDetectorScreen raw confidence readout", () => {
         rawConfidence={0}
       />,
     );
-    await waitFor(() => expect(screen.getByText("0.00")).toBeInTheDocument());
-
-    // The meter is quiescent, so this must wake the parked loop and flush a
-    // readout rewrite with no level change behind it.
+    expect(screen.getByTestId("raw-score")).toBeInTheDocument();
     view.rerender(<RadarDetectorScreen confidence={0} audioEnabled={false} />);
-    await waitFor(() => expect(screen.getByText("0%")).toBeInTheDocument());
+    expect(screen.queryByTestId("raw-score")).not.toBeInTheDocument();
   });
 });
 
@@ -209,45 +158,53 @@ const testContact = (direction: Contact["direction"]): Contact => ({
   at: 0,
 });
 
-describe("RadarDetectorScreen contact card", () => {
-  it("renders the card with the direction from the contact", () => {
+describe("RadarDetectorScreen contact photo", () => {
+  it("moves the class name to the line once a photo takes its place in the brackets", async () => {
     render(
       <RadarDetectorScreen
         confidence={0.5}
         audioEnabled={false}
+        detectedLabel="POLICE"
+        direction="left"
         contact={testContact("left")}
       />,
     );
-    expect(screen.getByTestId("contact-card")).toBeInTheDocument();
-    expect(screen.getByTestId("contact-direction")).toHaveTextContent("LEFT");
+    await waitFor(() => expect(line()).toMatch(/^POLICE ./));
   });
 
-  it("renders no card without a contact", () => {
-    render(<RadarDetectorScreen confidence={0.5} audioEnabled={false} />);
+  it("leaves only the side on the line while the brackets hold the name", async () => {
+    render(
+      <RadarDetectorScreen
+        confidence={0.5}
+        audioEnabled={false}
+        detectedLabel="POLICE"
+        direction="left"
+      />,
+    );
+    await waitFor(() => expect(line()).not.toBe(""));
+    expect(line()).not.toContain("POLICE");
     expect(screen.queryByTestId("contact-card")).not.toBeInTheDocument();
   });
 
-  it("drops the direction row as soon as the detection clears, keeping the thumbnail", () => {
+  it("holds the side through the decay tail", async () => {
+    beeperUpdate.mockClear();
     const view = render(
       <RadarDetectorScreen
         confidence={0.5}
         audioEnabled={false}
-        contact={testContact("left")}
+        detectedLabel="POLICE"
+        direction="left"
       />,
     );
-    expect(screen.getByTestId("contact-direction")).toBeInTheDocument();
+    await waitFor(() => expect(line()).not.toBe(""));
+    const held = line();
 
-    // The detection disappears but the contact lingers through the dial's
-    // decay tail: the card (thumbnail) stays, the stale heading must not.
-    view.rerender(
-      <RadarDetectorScreen
-        confidence={0}
-        audioEnabled={false}
-        contact={testContact("left")}
-      />,
+    view.rerender(<RadarDetectorScreen confidence={0} audioEnabled={false} />);
+    // A zero fed to the beeper proves the loop ticked past the rerender.
+    await waitFor(() =>
+      expect(beeperUpdate).toHaveBeenCalledWith(0, expect.any(Number)),
     );
-    expect(screen.getByTestId("contact-card")).toBeInTheDocument();
-    expect(screen.queryByTestId("contact-direction")).not.toBeInTheDocument();
+    expect(line()).toBe(held);
   });
 
   it("starts with the card hidden until the rAF loop lights it", () => {
@@ -268,6 +225,7 @@ describe("RadarDetectorScreen contact card", () => {
 
 describe("RadarDetectorScreen rAF loop", () => {
   it("hides a contact once the meter has fully decayed to zero", async () => {
+    beeperUpdate.mockClear();
     render(
       <RadarDetectorScreen
         confidence={0}
@@ -275,11 +233,9 @@ describe("RadarDetectorScreen rAF loop", () => {
         contact={testContact("left")}
       />,
     );
-    // The card is meter-gated: at zero it fades out. Let the rAF loop tick
+    // The photo is meter-gated: at zero it is hidden. Let the rAF loop tick
     // first so this is not just the pre-tick default.
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent("SCANNING"),
-    );
+    await waitFor(() => expect(beeperUpdate).toHaveBeenCalled());
     expect(
       screen.getByTestId("contact-card").closest("[data-contact]"),
     ).toHaveAttribute("data-contact", "false");
@@ -308,36 +264,13 @@ describe("RadarDetectorScreen rAF loop", () => {
     await waitFor(() => expect(beeperUpdate).toHaveBeenCalledTimes(1));
 
     view.rerender(<RadarDetectorScreen confidence={0.9} audioEnabled={true} />);
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent("ALERT"),
-    );
+    await waitFor(() => expect(phase()).toBe("live"));
     expect(beeperUpdate).toHaveBeenLastCalledWith(0.9, expect.any(Number));
   });
 });
 
-describe("RadarDetectorScreen scan sweep", () => {
-  it("turns the sweep once the detector is scanning", () => {
-    render(<RadarDetectorScreen confidence={0} audioEnabled={false} />);
-    expect(screen.getByTestId("sweep-wedge")).toBeInTheDocument();
-  });
-
-  it("leaves the sweep off screen while initializing", () => {
-    // The wedge's arrival is what says scanning is live, so it must not turn
-    // over a detector that has not started. Unmounted rather than hidden,
-    // since a hidden element still runs its animation.
-    render(
-      <RadarDetectorScreen
-        confidence={0}
-        audioEnabled={false}
-        initializing={true}
-      />,
-    );
-    expect(screen.queryByTestId("sweep-wedge")).not.toBeInTheDocument();
-  });
-});
-
 describe("RadarDetectorScreen detected class", () => {
-  it("names the detected class in the status word", async () => {
+  it("names the detected class in the brackets", async () => {
     render(
       <RadarDetectorScreen
         confidence={0.6}
@@ -345,14 +278,10 @@ describe("RadarDetectorScreen detected class", () => {
         detectedLabel="PERSON"
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent(
-        "PERSON DETECTED",
-      ),
-    );
+    await waitFor(() => expect(status()).toBe("PERSON"));
   });
 
-  it("holds the class through the dial's decay after the detection clears", async () => {
+  it("holds the class through the meter's decay after the detection clears", async () => {
     beeperUpdate.mockClear();
     const view = render(
       <RadarDetectorScreen
@@ -361,15 +290,10 @@ describe("RadarDetectorScreen detected class", () => {
         detectedLabel="POLICE"
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent(
-        "POLICE DETECTED",
-      ),
-    );
+    await waitFor(() => expect(status()).toBe("POLICE"));
 
     // The detection clears, so the label goes away, but the peak-held meter is
-    // still decaying and still reading a percentage. The word must not snap to
-    // SCANNING while the dial still shows a number.
+    // still decaying. The word must not snap back while the brackets hold.
     view.rerender(<RadarDetectorScreen confidence={0} audioEnabled={false} />);
     // The beeper is fed the raw signal on every awake tick, so a zero there
     // proves the loop has actually ticked past the rerender. Asserting
@@ -378,12 +302,10 @@ describe("RadarDetectorScreen detected class", () => {
     await waitFor(() =>
       expect(beeperUpdate).toHaveBeenCalledWith(0, expect.any(Number)),
     );
-    expect(screen.getByTestId("signal-status")).toHaveTextContent(
-      "POLICE DETECTED",
-    );
+    expect(status()).toBe("POLICE");
   });
 
-  it("returns to SCANNING once the meter reaches zero", async () => {
+  it("lets go of the class once the meter reaches zero", async () => {
     // Starts just above CONTACT_THRESHOLD so the peak decays to zero in a
     // fraction of a second. A full-strength signal would take DECAY_PER_SEC
     // seconds to fall the whole way and turn this into a multi-second test
@@ -395,16 +317,11 @@ describe("RadarDetectorScreen detected class", () => {
         detectedLabel="POLICE"
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent(
-        "POLICE DETECTED",
-      ),
-    );
+    await waitFor(() => expect(status()).toBe("POLICE"));
 
     view.rerender(<RadarDetectorScreen confidence={0} audioEnabled={false} />);
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent("SCANNING"),
-    );
+    await waitFor(() => expect(phase()).toBe("idle"));
+    expect(status()).not.toBe("POLICE");
   });
 
   it("swaps to a new class when a more confident one takes over", async () => {
@@ -415,11 +332,7 @@ describe("RadarDetectorScreen detected class", () => {
         detectedLabel="POLICE"
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent(
-        "POLICE DETECTED",
-      ),
-    );
+    await waitFor(() => expect(status()).toBe("POLICE"));
 
     view.rerender(
       <RadarDetectorScreen
@@ -428,10 +341,6 @@ describe("RadarDetectorScreen detected class", () => {
         detectedLabel="PERSON"
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("signal-status")).toHaveTextContent(
-        "PERSON DETECTED",
-      ),
-    );
+    await waitFor(() => expect(status()).toBe("PERSON"));
   });
 });

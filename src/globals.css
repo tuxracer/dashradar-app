@@ -25,18 +25,6 @@
      unmounts the row. */
   --animate-row-out: row-out 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 
-  /* The radar dial's sweep, and the only looping animation in the app. It
-     runs for as long as the wedge is mounted, which RadarDetectorScreen keeps
-     to the scanning state. Five seconds a turn reads as a scanning instrument
-     without pulling the eye. */
-  --animate-radar-sweep: radar-sweep 5s linear infinite;
-
-  @keyframes radar-sweep {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
   @keyframes rise-in {
     from {
       opacity: 0;

@@ -1,19 +1,10 @@
 import { useEffect, useRef } from "react";
+import type { CSSProperties } from "react";
 import type { Contact } from "@/context/DetectionContext";
-import {
-  initialMeterState,
-  litSegments,
-  signalColor,
-  stepMeter,
-  SEGMENT_COUNT,
-  SIGNAL_HIGH_COLOR,
-} from "@/lib/radarSignal";
+import type { ContactDirection } from "@/lib/radarSignal";
+import { initialMeterState, signalColor, stepMeter } from "@/lib/radarSignal";
 import { useRadarBeeper } from "@/utils/useRadarBeeper";
-import {
-  ARC_SWEEP_DEG,
-  DIRECTION_DISPLAY,
-  RAW_CONFIDENCE_DECIMALS,
-} from "./consts";
+import { DIRECTION_PHRASE, RAW_CONFIDENCE_DECIMALS } from "./consts";
 
 export * from "./consts";
 
@@ -22,24 +13,72 @@ type RadarDetectorScreenProps = {
   confidence: number;
   audioEnabled: boolean;
   contact?: Contact;
-  /** Detection has not started yet; the word reads INITIALIZING. */
+  /** Detection has not started yet; the brackets read STARTING UP. */
   initializing?: boolean;
-  /** Raw model score, shown in place of the percentage with no peak-hold. */
+  /** Raw model score, shown in a corner with no peak-hold. */
   rawConfidence?: number;
-  /** Class to name in place of ALERT. Clears through the decay tail. */
+  /** Class the brackets name. Clears through the decay tail. */
   detectedLabel?: string;
+  /** Side of the road the detection is on. Clears through the decay tail. */
+  direction?: ContactDirection;
 };
 
-/** Arc angle for a segment, in degrees, 0 pointing straight up. */
-const segmentAngleDeg = (index: number): number =>
-  -ARC_SWEEP_DEG / 2 + (ARC_SWEEP_DEG / (SEGMENT_COUNT - 1)) * index;
+/** Bracket color: the loop's, or dim amber while there is nothing to hold. */
+const BRACKET_COLOR = "var(--lock-color, rgb(255 179 64 / 0.4))";
 
-const ALERT_RING_COLOR = `rgb(${SIGNAL_HIGH_COLOR.join(", ")})`;
+/** Bracket stroke, thickening as the signal strengthens. */
+const BRACKET_WIDTH = "calc(2px + 4px * var(--lock, 0))";
+
+/** One style per corner: the two sides that meet there, and nothing else. */
+const CORNERS: readonly CSSProperties[] = [
+  {
+    top: 0,
+    left: 0,
+    borderTopWidth: BRACKET_WIDTH,
+    borderLeftWidth: BRACKET_WIDTH,
+    borderTopLeftRadius: 8,
+  },
+  {
+    top: 0,
+    right: 0,
+    borderTopWidth: BRACKET_WIDTH,
+    borderRightWidth: BRACKET_WIDTH,
+    borderTopRightRadius: 8,
+  },
+  {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: BRACKET_WIDTH,
+    borderLeftWidth: BRACKET_WIDTH,
+    borderBottomLeftRadius: 8,
+  },
+  {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: BRACKET_WIDTH,
+    borderRightWidth: BRACKET_WIDTH,
+    borderBottomRightRadius: 8,
+  },
+];
 
 /**
- * Fullscreen radar-detector instrument. A rAF loop peak-holds the confidence and
- * writes straight to the DOM, off React's render path; it parks once the meter
- * is quiescent, which is the dominant state of a session.
+ * The brackets' box. Padding is the meter: it shrinks as `--lock` rises, so
+ * the brackets tighten around whatever they hold. `--pos` drives both `left`
+ * and the box's own translate, which reaches toward an edge without ever
+ * crossing it, whatever the box's width.
+ */
+const FRAME_STYLE: CSSProperties = {
+  left: "var(--pos)",
+  translate: "calc(var(--pos) * -1) -50%",
+  paddingInline: "calc(2.5vmin + 9vmin * (1 - var(--lock, 0)))",
+  paddingBlock: "calc(1.5vmin + 5vmin * (1 - var(--lock, 0)))",
+};
+
+/**
+ * Fullscreen detection instrument: brackets that close around what the camera
+ * found and tighten as the signal strengthens. A rAF loop peak-holds the
+ * confidence and writes straight to the DOM, off React's render path; it parks
+ * once the meter is quiescent, which is the dominant state of a session.
  */
 export const RadarDetectorScreen = ({
   confidence,
@@ -48,18 +87,17 @@ export const RadarDetectorScreen = ({
   initializing,
   rawConfidence,
   detectedLabel,
+  direction,
 }: RadarDetectorScreenProps) => {
   const confidenceRef = useRef(confidence);
   const contactRef = useRef(contact);
   const initializingRef = useRef(initializing);
-  const rawConfidenceRef = useRef(rawConfidence);
   const detectedLabelRef = useRef(detectedLabel);
+  const directionRef = useRef(direction);
   const meterRef = useRef(initialMeterState());
   const lastTimeRef = useRef<number | undefined>(undefined);
-  const segmentRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const readoutRef = useRef<HTMLSpanElement>(null);
   const statusRef = useRef<HTMLSpanElement>(null);
-  const glowRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<HTMLSpanElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const cropCanvasRef = useRef<HTMLCanvasElement>(null);
   // Restarts the parked rAF loop; a no-op while it is already running.
@@ -85,16 +123,16 @@ export const RadarDetectorScreen = ({
   }, [initializing]);
 
   useEffect(() => {
-    rawConfidenceRef.current = rawConfidence;
-    wakeRef.current();
-  }, [rawConfidence]);
-
-  useEffect(() => {
     detectedLabelRef.current = detectedLabel;
     wakeRef.current();
   }, [detectedLabel]);
 
-  // The canvas takes the bitmap's intrinsic size; CSS scales it to the card.
+  useEffect(() => {
+    directionRef.current = direction;
+    wakeRef.current();
+  }, [direction]);
+
+  // The canvas takes the bitmap's intrinsic size; CSS scales it to the brackets.
   useEffect(() => {
     const canvas = cropCanvasRef.current;
     if (!canvas || !contact) {
@@ -117,12 +155,12 @@ export const RadarDetectorScreen = ({
     let disposed = false;
     let running = false;
     let frame = 0;
-    // Values behind the last flush, so a steady alert does not churn the DOM.
+    // Values behind the last flush, so a steady signal does not churn the DOM.
     let writtenLevel: number | undefined;
     let writtenContactShown: boolean | undefined;
     let writtenStatus: string | undefined;
-    // Distinct from any real value, so the first tick always flushes.
-    let writtenRawConfidence: number | undefined | null = null;
+    let writtenLine: string | undefined;
+    let writtenPhase: string | undefined;
 
     const tick = (now: number) => {
       const last = lastTimeRef.current ?? now;
@@ -135,78 +173,75 @@ export const RadarDetectorScreen = ({
         {
           signal: confidenceRef.current,
           detectedLabel: detectedLabelRef.current,
+          direction: directionRef.current,
           contactPresent: contactRef.current !== undefined,
         },
         dtSec,
       );
       meterRef.current = state;
-      const { level, hasSignal, contactShown } = display;
+      const { level, hasSignal, contactShown, heldDirection } = display;
 
-      const isInitializing = initializingRef.current === true;
-      // Gates the flush too: it can change while the peak-held level does not.
-      const raw = rawConfidenceRef.current;
-
-      // ALERT is the fallback for a signal with no class to name.
+      // "Alert" is the fallback for a signal with no class to name.
       const statusText = hasSignal
-        ? display.heldLabel !== undefined
-          ? `${display.heldLabel} DETECTED`
-          : "ALERT"
-        : isInitializing
-          ? "INITIALIZING"
-          : "SCANNING";
+        ? (display.heldLabel ?? "Alert")
+        : initializingRef.current === true
+          ? "Starting up"
+          : "Watching";
+
+      // A photo takes the name's place in the brackets, so the line carries it.
+      const where =
+        heldDirection !== undefined ? DIRECTION_PHRASE[heldDirection] : "";
+      const lineText = !hasSignal
+        ? ""
+        : contactShown
+          ? `${statusText} ${where}`.trim()
+          : where;
+
+      // The tail is the peak-hold draining after the detection itself cleared.
+      const phase = !hasSignal
+        ? "idle"
+        : confidenceRef.current > 0
+          ? "live"
+          : "tail";
 
       if (
         level !== writtenLevel ||
         contactShown !== writtenContactShown ||
         statusText !== writtenStatus ||
-        raw !== writtenRawConfidence
+        lineText !== writtenLine ||
+        phase !== writtenPhase
       ) {
         writtenLevel = level;
         writtenContactShown = contactShown;
         writtenStatus = statusText;
-        writtenRawConfidence = raw;
-
-        const color = signalColor(level);
-        const lit = litSegments(level, SEGMENT_COUNT);
-        segmentRefs.current.forEach((segment, index) => {
-          if (!segment) {
-            return;
-          }
-          if (index < lit) {
-            segment.style.backgroundColor = color;
-            segment.style.boxShadow = `0 0 12px ${color}`;
-          } else {
-            segment.style.backgroundColor = "";
-            segment.style.boxShadow = "";
-          }
-        });
-
-        const readout = readoutRef.current;
-        if (readout) {
-          readout.textContent =
-            raw !== undefined
-              ? raw.toFixed(RAW_CONFIDENCE_DECIMALS)
-              : `${Math.round(level * 100)}%`;
-          readout.style.color = hasSignal ? color : "";
-        }
+        writtenLine = lineText;
+        writtenPhase = phase;
 
         const status = statusRef.current;
         if (status) {
           status.textContent = statusText;
-          status.style.color = hasSignal ? color : "";
+        }
+        const line = lineRef.current;
+        if (line) {
+          line.textContent = lineText;
         }
 
-        const glow = glowRef.current;
-        if (glow) {
-          glow.style.background = `radial-gradient(closest-side, ${color} 0%, transparent 70%)`;
-          glow.style.opacity = String(0.04 + 0.26 * level);
-        }
-
-        // The pulsing alert ring is CSS-driven off this attribute.
+        // Everything else is CSS reading these off the root.
         const screen = screenRef.current;
         if (screen) {
+          if (hasSignal) {
+            screen.style.setProperty("--lock", level.toFixed(3));
+            screen.style.setProperty("--lock-color", signalColor(level));
+          } else {
+            screen.style.removeProperty("--lock");
+            screen.style.removeProperty("--lock-color");
+          }
+          screen.dataset.phase = phase;
           screen.dataset.alert = String(display.alert);
           screen.dataset.contact = String(contactShown);
+          screen.dataset.direction = hasSignal
+            ? (heldDirection ?? "ahead")
+            : "ahead";
         }
       }
 
@@ -237,9 +272,11 @@ export const RadarDetectorScreen = ({
   return (
     <div
       ref={screenRef}
+      data-phase="idle"
       data-alert="false"
       data-contact="false"
-      className="group absolute inset-0 flex items-center justify-center bg-surface"
+      data-direction="ahead"
+      className="group absolute inset-0 flex flex-col bg-surface pb-[3vh] pt-16 [--pos:50%] data-[direction=left]:[--pos:10%] data-[direction=right]:[--pos:90%]"
       style={{
         backgroundImage:
           "linear-gradient(rgba(255,179,64,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,179,64,0.06) 1px, transparent 1px)",
@@ -253,80 +290,55 @@ export const RadarDetectorScreen = ({
             "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.6) 100%)",
         }}
       />
-      <div className="relative aspect-square w-[min(84vmin,28rem)] translate-y-[3%]">
-        <div ref={glowRef} className="absolute inset-[6%] rounded-full" />
-        <div className="absolute inset-[24%] rounded-full border border-hud-amber/15" />
-        {/* Unmounted rather than hidden while initializing, so nothing is
-            composited before there is a detector to report on. Reduced motion
-            hides it instead of freezing it: a bright wedge parked at an angle
-            is what a broken sweep looks like. */}
-        {!initializing && (
-          <div
-            data-testid="sweep-wedge"
-            className="absolute inset-[24%] animate-radar-sweep rounded-full motion-reduce:hidden"
-            style={{
-              background:
-                "conic-gradient(from 0deg, rgba(255,179,64,0.28) 0deg, rgba(255,179,64,0.04) 60deg, transparent 70deg)",
-            }}
-          />
-        )}
+      <div className="relative min-h-0 flex-1">
+        {/* Idle, the minimums hold the brackets open across the glass. A
+            signal drops them, and the box falls to its content plus padding. */}
         <div
-          className="absolute inset-[21%] rounded-full border-2 opacity-0 group-data-[alert=true]:animate-pulse group-data-[alert=true]:opacity-100 motion-reduce:animate-none"
-          style={{ borderColor: ALERT_RING_COLOR }}
-        />
-        {Array.from({ length: SEGMENT_COUNT }, (_, index) => (
+          data-testid="lock-brackets"
+          className="absolute top-1/2 flex min-h-full min-w-[85%] items-center justify-center transition-[min-width,min-height,left,translate,padding,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[phase=live]:min-h-0 group-data-[phase=live]:min-w-0 group-data-[phase=tail]:min-h-0 group-data-[phase=tail]:min-w-0 group-data-[phase=tail]:opacity-55 motion-reduce:transition-none"
+          style={FRAME_STYLE}
+        >
+          {CORNERS.map((corner, index) => (
+            <div
+              key={index}
+              className="absolute size-[min(7vmin,2.25rem)]"
+              style={{ ...corner, borderColor: BRACKET_COLOR }}
+            />
+          ))}
           <div
-            key={index}
-            data-testid="signal-segment"
-            ref={(element) => {
-              segmentRefs.current[index] = element;
-            }}
-            className="absolute left-1/2 top-1/2 rounded-full bg-white/10"
-            style={{
-              width: "5%",
-              height: "14%",
-              transform: `translate(-50%, -50%) rotate(${segmentAngleDeg(index)}deg) translateY(-290%)`,
-            }}
+            className="absolute inset-0 rounded-lg border-[1.5px] opacity-0 transition-opacity duration-300 group-data-[alert=true]:opacity-60 motion-reduce:transition-none"
+            style={{ borderColor: BRACKET_COLOR }}
           />
-        ))}
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span
-            ref={readoutRef}
-            className="text-[min(17vmin,6.5rem)] font-bold leading-none tabular-nums text-white/90"
-          >
-            {rawConfidence !== undefined
-              ? rawConfidence.toFixed(RAW_CONFIDENCE_DECIMALS)
-              : "0%"}
-          </span>
           <span
             ref={statusRef}
             data-testid="signal-status"
-            className="whitespace-nowrap text-[13px] font-semibold uppercase tracking-[0.24em] text-white/40"
+            className="whitespace-nowrap text-[min(16vh,11vw,7rem)] font-bold uppercase leading-none text-white/60 group-data-[contact=true]:hidden group-data-[phase=live]:text-white group-data-[phase=tail]:text-white"
           >
-            {initializing ? "INITIALIZING" : "SCANNING"}
+            {initializing ? "Starting up" : "Watching"}
           </span>
-        </div>
-      </div>
-      {contact && (
-        <div
-          data-testid="contact-card"
-          className="invisible absolute right-[4%] top-1/2 flex max-h-[72%] w-[24%] -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-hud-amber/40 bg-surface/90 opacity-0 [transition:opacity_500ms,visibility_0s_500ms] group-data-[contact=true]:visible group-data-[contact=true]:opacity-100 group-data-[contact=true]:[transition:opacity_500ms] portrait:bottom-[4%] portrait:left-1/2 portrait:right-auto portrait:top-auto portrait:w-[56%] portrait:-translate-x-1/2 portrait:translate-y-0"
-        >
-          <canvas
-            ref={cropCanvasRef}
-            className="min-h-0 w-full flex-1 object-contain px-3 py-2"
-          />
-          {confidence > 0 && contact.direction && (
-            <div className="flex items-center justify-center px-3 pb-2 text-sm font-semibold">
-              <span
-                data-testid="contact-direction"
-                className="tracking-[0.2em] text-white/75"
-              >
-                {DIRECTION_DISPLAY[contact.direction]}
-              </span>
-            </div>
+          {contact && (
+            <canvas
+              ref={cropCanvasRef}
+              data-testid="contact-card"
+              className="hidden h-[36vh] w-auto max-w-[44vw] rounded object-contain group-data-[contact=true]:block portrait:h-[22vh] portrait:max-w-[64vw]"
+            />
           )}
         </div>
+      </div>
+      <div className="relative flex h-[20vh] shrink-0 items-center justify-center transition-opacity duration-500 group-data-[phase=tail]:opacity-55 motion-reduce:transition-none">
+        <span
+          ref={lineRef}
+          data-testid="signal-line"
+          className="whitespace-nowrap rounded-[0.2em] px-[0.5em] py-[0.12em] text-[min(13vh,6.5vw,4.5rem)] font-bold uppercase leading-none text-white transition-colors duration-300 group-data-[alert=true]:bg-(--lock-color) group-data-[alert=true]:text-surface motion-reduce:transition-none"
+        />
+      </div>
+      {rawConfidence !== undefined && (
+        <span
+          data-testid="raw-score"
+          className="absolute bottom-3 left-4 text-lg font-semibold tabular-nums text-white/70"
+        >
+          {rawConfidence.toFixed(RAW_CONFIDENCE_DECIMALS)}
+        </span>
       )}
     </div>
   );
