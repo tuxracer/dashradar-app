@@ -59,13 +59,18 @@ describe("scene FoV gating", () => {
 
 describe("view mode", () => {
   it("persists a scene selection and reloads into it", () => {
-    const first = mountStore();
+    const first = mountStore({ developerOptions: true });
     expect(first.getSnapshot().viewMode).toBe("radar");
     first.setViewMode("scene");
     expect(first.getSnapshot().viewMode).toBe("scene");
 
     const second = createSettingsStore();
     expect(second.getSnapshot().viewMode).toBe("scene");
+  });
+
+  it("shows the radar view while developer options are off", () => {
+    const store = mountStore({ developerOptions: false, viewMode: "scene" });
+    expect(store.getSnapshot().viewMode).toBe("radar");
   });
 
   it("falls back to defaults when a stored viewMode is invalid", () => {

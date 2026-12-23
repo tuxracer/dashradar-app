@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { SettingsButton } from "@/components/SettingsButton";
-import { ViewModeButton } from "@/components/ViewModeButton";
 import { WORDMARK } from "@/lib/branding";
 
 type StatusBarProps = {
@@ -14,8 +13,8 @@ type StatusBarProps = {
 };
 
 /**
- * Top bar over the radar: wordmark left, view toggle and gear right, an optional
- * centered slot between. Diagnostics belong in the debug overlay; the bar stays
+ * Top bar over the radar: wordmark left, gear right, an optional centered slot
+ * between. Diagnostics belong in the debug overlay; the bar stays
  * glanceable. pointer-events are off so the HUD underneath stays interactive.
  */
 export const StatusBar = ({ center }: StatusBarProps) => {
@@ -28,8 +27,7 @@ export const StatusBar = ({ center }: StatusBarProps) => {
       <span className={`justify-self-center ${center ? "px-3" : ""}`}>
         {center}
       </span>
-      <span className="flex items-center gap-1 justify-self-end">
-        <ViewModeButton />
+      <span className="justify-self-end">
         <SettingsButton />
       </span>
     </div>

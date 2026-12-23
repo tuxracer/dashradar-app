@@ -64,6 +64,8 @@ export const DeveloperScreen = ({
     toggleSceneChangeGate,
     zoomMode,
     setZoomMode,
+    viewMode,
+    setViewMode,
     confidenceThreshold,
     setConfidenceThreshold,
     sceneFov,
@@ -189,6 +191,21 @@ export const DeveloperScreen = ({
           description="Shows the camera feed with detection boxes."
           on={detectionView}
           onToggle={toggleDetectionView}
+        />
+      ),
+    },
+    {
+      key: "viewMode",
+      row: (
+        <ToggleRow
+          label="3D scene view"
+          description="Places detections on a 3D ground grid."
+          on={viewMode === "scene"}
+          onToggle={() => {
+            const next = viewMode === "scene" ? "radar" : "scene";
+            track("view_mode", { mode: next });
+            setViewMode(next);
+          }}
         />
       ),
     },
