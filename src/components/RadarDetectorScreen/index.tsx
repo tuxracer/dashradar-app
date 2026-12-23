@@ -1,10 +1,14 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
-import type { Contact } from "@/context/DetectionContext";
+import type { Contact, DebugSnapshot } from "@/context/DetectionContext";
 import type { ContactDirection } from "@/lib/radarSignal";
 import { initialMeterState, signalColor, stepMeter } from "@/lib/radarSignal";
 import { useRadarBeeper } from "@/utils/useRadarBeeper";
-import { DIRECTION_PHRASE, RAW_CONFIDENCE_DECIMALS } from "./consts";
+import {
+  DIRECTION_PHRASE,
+  HEARTBEAT_POLL_MS,
+  RAW_CONFIDENCE_DECIMALS,
+} from "./consts";
 
 export * from "./consts";
 
@@ -21,6 +25,8 @@ type RadarDetectorScreenProps = {
   detectedLabel?: string;
   /** Side of the road the detection is on. Clears through the decay tail. */
   direction?: ContactDirection;
+  /** Per-frame diagnostics, polled for the idle heartbeat. None, no heartbeat. */
+  getDebug?: () => DebugSnapshot;
 };
 
 /** Bracket color: the loop's, or dim amber while there is nothing to hold. */
@@ -62,6 +68,18 @@ const CORNERS: readonly CSSProperties[] = [
 ];
 
 /**
+ * The idle heartbeat: the corner matching `data-beat` brightens, and the beat
+ * advances once per frame the detector answers. Indexed like CORNERS, in the
+ * order that walks the lit corner clockwise.
+ */
+const CORNER_BEAT: readonly string[] = [
+  "group-data-[phase=idle]:group-data-[beat=0]:border-hud-amber/80!",
+  "group-data-[phase=idle]:group-data-[beat=1]:border-hud-amber/80!",
+  "group-data-[phase=idle]:group-data-[beat=3]:border-hud-amber/80!",
+  "group-data-[phase=idle]:group-data-[beat=2]:border-hud-amber/80!",
+];
+
+/**
  * The brackets' box. Padding is the meter: it shrinks as `--lock` rises, so
  * the brackets tighten around whatever they hold. `--pos` drives both `left`
  * and the box's own translate, which reaches toward an edge without ever
@@ -88,6 +106,7 @@ export const RadarDetectorScreen = ({
   rawConfidence,
   detectedLabel,
   direction,
+  getDebug,
 }: RadarDetectorScreenProps) => {
   const confidenceRef = useRef(confidence);
   const contactRef = useRef(contact);
@@ -150,6 +169,34 @@ export const RadarDetectorScreen = ({
     }
     context.drawImage(contact.image, 0, 0);
   }, [contact]);
+
+  // Steps on answered frames rather than on a clock, so a detector that has
+  // stopped answering stops the heartbeat instead of animating over a fault.
+  // A scan-gate skip is an answer too, or a still scene would read as frozen.
+  useEffect(() => {
+    if (!getDebug) {
+      return;
+    }
+    const answered = () => {
+      const { scansTotal, skipsTotal } = getDebug();
+      return scansTotal + skipsTotal;
+    };
+    let seen = answered();
+    let beat = 0;
+    const poll = window.setInterval(() => {
+      const now = answered();
+      if (now === seen) {
+        return;
+      }
+      seen = now;
+      beat = (beat + 1) % CORNERS.length;
+      const screen = screenRef.current;
+      if (screen) {
+        screen.dataset.beat = String(beat);
+      }
+    }, HEARTBEAT_POLL_MS);
+    return () => window.clearInterval(poll);
+  }, [getDebug]);
 
   useEffect(() => {
     let disposed = false;
@@ -304,7 +351,7 @@ export const RadarDetectorScreen = ({
           {CORNERS.map((corner, index) => (
             <div
               key={index}
-              className="absolute size-[min(7vmin,2.25rem)]"
+              className={`absolute size-[min(7vmin,2.25rem)] ${CORNER_BEAT[index]}`}
               style={{ ...corner, borderColor: BRACKET_COLOR }}
             />
           ))}
