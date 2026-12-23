@@ -276,6 +276,7 @@ export const RadarDetectorScreen = ({
       data-alert="false"
       data-contact="false"
       data-direction="ahead"
+      data-starting={initializing === true}
       className="group absolute inset-0 flex flex-col bg-surface pb-[3vh] pt-16 [--pos:50%] data-[direction=left]:[--pos:10%] data-[direction=right]:[--pos:90%]"
       style={{
         backgroundImage:
@@ -292,7 +293,9 @@ export const RadarDetectorScreen = ({
       />
       <div className="relative min-h-0 flex-1">
         {/* Idle, the minimums hold the brackets open across the glass. A
-            signal drops them, and the box falls to its content plus padding. */}
+            signal drops them, and the box falls to its content plus padding.
+            The idle word recedes to a trace so an empty road is a quiet
+            screen; STARTING UP stays readable because it is news. */}
         <div
           data-testid="lock-brackets"
           className="absolute top-1/2 flex min-h-full min-w-[85%] items-center justify-center transition-[min-width,min-height,left,translate,padding,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[phase=live]:min-h-0 group-data-[phase=live]:min-w-0 group-data-[phase=tail]:min-h-0 group-data-[phase=tail]:min-w-0 group-data-[phase=tail]:opacity-55 motion-reduce:transition-none"
@@ -312,7 +315,7 @@ export const RadarDetectorScreen = ({
           <span
             ref={statusRef}
             data-testid="signal-status"
-            className="whitespace-nowrap text-[min(16vh,11vw,7rem)] font-bold uppercase leading-none text-white/60 group-data-[contact=true]:hidden group-data-[phase=live]:text-white group-data-[phase=tail]:text-white"
+            className="whitespace-nowrap text-[min(16vh,11vw,7rem)] font-bold uppercase leading-none text-white/10 transition-colors duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[contact=true]:hidden group-data-[phase=idle]:group-data-[starting=true]:text-white/60 group-data-[phase=live]:text-white group-data-[phase=live]:duration-150 group-data-[phase=tail]:text-white motion-reduce:transition-none"
           >
             {initializing ? "Starting up" : "Watching"}
           </span>
