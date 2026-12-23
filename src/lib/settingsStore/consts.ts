@@ -29,6 +29,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   throttleInference: true,
   sceneChangeGate: true,
   zoomMode: "1x",
+  viewMode: "radar",
   confidenceThreshold: CONFIDENCE_THRESHOLD,
   sceneFov: SCENE_FOV_DEG_DEFAULT,
   zoomIndicator: false,
@@ -46,7 +47,6 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
 export const DEFAULT_SETTINGS: Settings = {
   developerOptions: false,
   radarAudio: true,
-  viewMode: "radar",
   detectionImage: false,
   modelIds: [DEFAULT_MODEL.id],
   ...DEVELOPER_OPTIONS_OFF,

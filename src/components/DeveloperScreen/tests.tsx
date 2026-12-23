@@ -83,6 +83,7 @@ const TOGGLE_ROWS: ReadonlyArray<{
 
 /** Rows that are not toggles, named by the text that identifies them. */
 const OTHER_ROWS = [
+  "3D scene view",
   "Zoom",
   "Min confidence",
   "Scene FoV",
@@ -99,6 +100,14 @@ describe("DeveloperScreen", () => {
       expect(stored(key)).toBe(afterTap);
     },
   );
+
+  it("switches the main view from the 3D scene view row", async () => {
+    const user = renderEnabled();
+    await user.click(screen.getByText("3D scene view"));
+    expect(stored("viewMode")).toBe("scene");
+    await user.click(screen.getByText("3D scene view"));
+    expect(stored("viewMode")).toBe("radar");
+  });
 
   it("writes developerOptions when the master switch is tapped", async () => {
     const user = renderScreen();
