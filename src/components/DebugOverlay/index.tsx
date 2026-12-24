@@ -4,7 +4,11 @@ import type { DebugSnapshot, ModelProgress } from "@/context/DetectionContext";
 import type { Size } from "@/lib/detection";
 import type { OperationProfile } from "@/lib/operationProfile";
 import type { BackendProbe } from "@/workers/detection/types";
-import { OPERATION_ROWS_MAX, READOUT_INTERVAL_MS } from "./consts";
+import {
+  OPERATION_ROWS_MAX,
+  READOUT_INTERVAL_MS,
+  RUNTIME_NAME,
+} from "./consts";
 
 export * from "./consts";
 
@@ -160,6 +164,12 @@ export const DebugOverlay = ({
           DEBUG
         </div>
         <Row label="graph capture" value={captureSupport(backendProbe)} />
+        {backendProbe?.runtimeVersion && (
+          <Row
+            label="runtime"
+            value={`${RUNTIME_NAME} ${backendProbe.runtimeVersion}`}
+          />
+        )}
         {backendProbe && (
           <Row
             label="ort wasm"
