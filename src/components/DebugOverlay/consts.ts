@@ -10,3 +10,6 @@ export const READOUT_INTERVAL_MS = 120;
  * tail is noise; the panel exists to show which few carry the time.
  */
 export const OPERATION_ROWS_MAX = 10;
+
+/** Name of the inference runtime, shown beside the version the worker reports. */
+export const RUNTIME_NAME = "onnxruntime-web";

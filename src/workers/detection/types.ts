@@ -237,6 +237,11 @@ export type BackendProbe = {
   /** Threads configured for the wasm runtime hosting the execution provider. */
   threads: number;
   /**
+   * Version of the onnxruntime-web build the worker actually loaded, which a
+   * cached worker chunk can leave behind the one the page was built with.
+   */
+  runtimeVersion?: string;
+  /**
    * What the loaded file says about itself, the one way to tell which weights a
    * device is running: a `release_tag` disagreeing with the entry's pinned
    * revision means a cache is serving something else.
@@ -253,6 +258,7 @@ const isBackendProbe = (value: unknown): value is BackendProbe => {
       isString(value.graphCaptureError)) &&
     isBoolean(value.crossOriginIsolated) &&
     isNumber(value.threads) &&
+    (value.runtimeVersion === undefined || isString(value.runtimeVersion)) &&
     (value.modelFile === undefined || isOnnxMetadata(value.modelFile))
   );
 };

@@ -163,6 +163,7 @@ const reportOperationProfile = (session: InferenceSession) => {
 const wasmRuntime = {
   crossOriginIsolated: self.crossOriginIsolated,
   threads: wasmThreads,
+  runtimeVersion: env.versions.web,
 };
 
 /**
