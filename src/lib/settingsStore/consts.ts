@@ -38,6 +38,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   detectionView: false,
   rawConfidence: false,
   consoleDiagnostics: false,
+  saveDetections: false,
 };
 
 /**

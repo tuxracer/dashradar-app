@@ -12,6 +12,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { createDetectionEngine } from "@/lib/detectionEngine";
 import type { DetectionWorkerLike } from "@/lib/detectionEngine";
 import { resolveModels } from "@/lib/detectionModels";
+import { createDetectionSaver } from "@/lib/detectionSaver";
 import { createDetectionTelemetry } from "@/lib/detectionTelemetry";
 import { ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
 import type { DetectionContextValue } from "./types";
@@ -67,6 +68,7 @@ export const DetectionProvider = ({
     zoomMode,
     confidenceThreshold,
     consoleDiagnostics,
+    saveDetections,
     modelIds,
     settingsOpen,
     detectionView,
@@ -87,6 +89,7 @@ export const DetectionProvider = ({
       model: activeModel,
       createWorker,
       telemetry,
+      detectionSaver: createDetectionSaver(),
       deferModelLoad,
     }),
   );
@@ -107,6 +110,7 @@ export const DetectionProvider = ({
   useEffect(() => {
     engine.updateSettings({
       includeContact: detectionImage,
+      saveDetections,
       throttled: throttleInference,
       sceneGate: sceneChangeGate,
       zoom: zoomMode === "2x" ? ZOOM_2X : ZOOM_OFF,
@@ -121,6 +125,7 @@ export const DetectionProvider = ({
     zoomMode,
     confidenceThreshold,
     consoleDiagnostics,
+    saveDetections,
   ]);
 
   // The settings panel is a same-page overlay, so nothing else reports it. The

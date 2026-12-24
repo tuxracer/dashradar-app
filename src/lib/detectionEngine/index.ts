@@ -36,6 +36,7 @@ import type { SessionEvent, SessionEventKind } from "@/lib/crashSentinel";
 import { CONFIDENCE_THRESHOLD, scanRegionBox } from "@/lib/detection";
 import type { Size } from "@/lib/detection";
 import { reportableModelName } from "@/lib/detectionModels";
+import type { DetectionSaver } from "@/lib/detectionSaver";
 import type { DetectionModel } from "@/lib/detectionModels";
 import type { DetectionTelemetry } from "@/lib/detectionTelemetry";
 import { createDetectionTracker } from "@/lib/detectionTracker";
@@ -136,11 +137,14 @@ export const createDetectionEngine = ({
   model,
   createWorker,
   telemetry,
+  detectionSaver,
   deferModelLoad = false,
 }: {
   model: DetectionModel;
   createWorker: () => DetectionWorkerLike;
   telemetry: DetectionTelemetry;
+  /** Where saved detection frames go; without one, none are ever requested. */
+  detectionSaver?: DetectionSaver;
   /** Start with the weights held back; see `modelLoadAllowed$` below. */
   deferModelLoad?: boolean;
 }): DetectionEngine => {
@@ -162,6 +166,7 @@ export const createDetectionEngine = ({
   });
   const settings$ = new BehaviorSubject<EngineSettings>({
     includeContact: false,
+    saveDetections: false,
     throttled: true,
     sceneGate: true,
     zoom: ZOOM_OFF,
@@ -731,6 +736,18 @@ export const createDetectionEngine = ({
         if (result.contact) {
           patch.contact = swapContact(result.contact);
         }
+        // Only what survived the same filters the meter reads, so a saved frame
+        // is one the driver was actually alerted to.
+        if (message.frame && frame && settings$.value.saveDetections) {
+          detectionSaver?.save({
+            image: message.frame,
+            frame: { width: frame.width, height: frame.height },
+            zoom: frame.zoom,
+            confidenceThreshold: settings$.value.confidenceThreshold,
+            model: reportedModel,
+            detections: result.detections,
+          });
+        }
         // Before the publish, so the cleanup does not depend on how the
         // publish's subscribers behave.
         releaseBitmap(result.discardedCrop);
@@ -844,9 +861,19 @@ export const createDetectionEngine = ({
       // One read for the whole scan: the crop geometry and the declared zoom
       // must be the same value across the capture's await, or the worker maps
       // boxes out of a crop it was never told about.
-      const { zoom, includeContact, confidenceThreshold, sceneGate } =
-        settings$.value;
-      return captureFrame(video, includeContact ? undefined : zoom).pipe(
+      const {
+        zoom,
+        includeContact,
+        saveDetections,
+        confidenceThreshold,
+        sceneGate,
+      } = settings$.value;
+      // Asked for only on scans the saver could keep, so the frames between
+      // saves stay on the cheap pre-cropped path.
+      const includeFrame = saveDetections && (detectionSaver?.due() ?? false);
+      // A cutout and a saved frame both need the picture the boxes map onto.
+      const wholeFrame = includeContact || includeFrame;
+      return captureFrame(video, wholeFrame ? undefined : zoom).pipe(
         switchMap(({ frame, captureMs, source }) =>
           merge(
             nextResult$,
@@ -867,8 +894,9 @@ export const createDetectionEngine = ({
                   type: "detect",
                   frame,
                   includeCrop: includeContact,
+                  includeFrame,
                   zoom,
-                  source: includeContact ? undefined : source,
+                  source: wholeFrame ? undefined : source,
                   confidenceThreshold,
                   forceScan: forceScan(sceneGate),
                 },

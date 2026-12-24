@@ -93,6 +93,12 @@ export type WorkerRequest =
        * false when the contact card is off, so no image is produced.
        */
       includeCrop?: boolean;
+      /**
+       * Whether to send back the whole frame as a JPEG when it holds a detection,
+       * for saving as training data. Ignored for a pre-cropped frame, which is
+       * the model's input rather than the picture the boxes are normalized to.
+       */
+      includeFrame?: boolean;
       /** Crop factor for the square fed to the model; 1 is the full square. */
       zoom?: number;
       /**
@@ -138,6 +144,7 @@ export const isWorkerRequest = (value: unknown): value is WorkerRequest => {
     typeof ImageBitmap !== "undefined" &&
     value.frame instanceof ImageBitmap &&
     (value.includeCrop === undefined || isBoolean(value.includeCrop)) &&
+    (value.includeFrame === undefined || isBoolean(value.includeFrame)) &&
     (value.zoom === undefined || isNumber(value.zoom)) &&
     (value.source === undefined || isFrameSize(value.source)) &&
     (value.confidenceThreshold === undefined ||
@@ -273,6 +280,11 @@ export type WorkerResponse =
       detections: RawDetection[];
       timing: FrameTiming;
       crop?: DetectionCrop;
+      /**
+       * The frame these detections came from, JPEG-encoded. A Blob rather than a
+       * bitmap so nothing downstream has to close it.
+       */
+      frame?: Blob;
       wasmHeapBytes?: number;
       /**
        * How far the gate measured this frame from the last one scanned. On results
@@ -340,6 +352,8 @@ export const isWorkerResponse = (value: unknown): value is WorkerResponse => {
         value.detections.every(isRawDetection) &&
         isFrameTiming(value.timing) &&
         (value.crop === undefined || isDetectionCrop(value.crop)) &&
+        (value.frame === undefined ||
+          (typeof Blob !== "undefined" && value.frame instanceof Blob)) &&
         (value.sceneDelta === undefined || isNumber(value.sceneDelta)) &&
         (value.wasmHeapBytes === undefined || isNumber(value.wasmHeapBytes))
       );

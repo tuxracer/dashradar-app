@@ -79,3 +79,10 @@ export const CROP_PADDING = 0.15;
  * than this are never upscaled.
  */
 export const CROP_MAX_EDGE = 320;
+
+/**
+ * JPEG quality of a frame sent back for saving as training data. High, because
+ * compression artifacts on a small distant vehicle are exactly what a later
+ * training run should not learn from.
+ */
+export const SAVED_FRAME_JPEG_QUALITY = 0.92;
