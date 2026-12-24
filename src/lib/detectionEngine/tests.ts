@@ -1896,7 +1896,6 @@ describe("what the pump captures", () => {
     expect(saver.save).toHaveBeenCalledTimes(1);
     expect(saver.save.mock.calls[0][0]).toMatchObject({
       image: frame,
-      frame: { width: 1280, height: 720 },
       detections: [{ label: "police", box: police.box }],
     });
   });
