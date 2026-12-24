@@ -102,6 +102,11 @@ export type Settings = {
    */
   roundTripIndicator: boolean;
   /**
+   * Whether a status-bar pill shows the time between scans, which is the round
+   * trip plus the rest the pacing adds after it.
+   */
+  scanIntervalIndicator: boolean;
+  /**
    * Whether a small live view of the scanned region renders on the glass. Gated:
    * the app deliberately never shows the feed, and a second video surface costs
    * compositing on a thermally constrained device.
@@ -156,6 +161,7 @@ export type DeveloperOptions = Pick<
   | "sceneFov"
   | "zoomIndicator"
   | "roundTripIndicator"
+  | "scanIntervalIndicator"
   | "cameraPreview"
   | "detectionView"
   | "rawConfidence"
@@ -243,6 +249,7 @@ const FIELD_VALIDATORS: {
   modelIds: isModelIds,
   zoomIndicator: isBoolean,
   roundTripIndicator: isBoolean,
+  scanIntervalIndicator: isBoolean,
   cameraPreview: isBoolean,
   detectionView: isBoolean,
   rawConfidence: isBoolean,

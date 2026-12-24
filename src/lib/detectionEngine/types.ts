@@ -38,6 +38,12 @@ export type DebugSnapshot = {
   decodeMs: number;
   /** Wall time from posting a frame to receiving its result (engine-side). */
   roundTripMs: number;
+  /**
+   * Time between the last two frames the worker answered, scanned or skipped:
+   * the round trip plus the rest the pacing added, so how often the detector
+   * actually looks at the road. Keeps its last reading across a pause.
+   */
+  scanIntervalMs: number;
   /** Detections decoded by the worker before class enrichment and the confidence filter. */
   rawCount: number;
   /** Detections remaining after enrichDetections. */

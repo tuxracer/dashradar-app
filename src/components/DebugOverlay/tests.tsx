@@ -19,6 +19,7 @@ const debug: DebugSnapshot = {
   inferenceMs: 5.6,
   decodeMs: 7.8,
   roundTripMs: 9.1,
+  scanIntervalMs: 0,
   rawCount: 4,
   filteredCount: 2,
   shownCount: 1,

@@ -330,6 +330,18 @@ export const createDetectionEngine = ({
    */
   let lastScanAt: number | undefined;
   let debug: DebugSnapshot = INITIAL_DEBUG;
+  /**
+   * When the worker last answered a frame. Cleared with the pump, so the first
+   * reply after a pause does not report the pause as an interval.
+   */
+  let lastReplyAt: number | undefined;
+  /** The interval a reply arriving now closes, or the last reading if none. */
+  const closeScanInterval = (at: number): number => {
+    const interval =
+      lastReplyAt === undefined ? debug.scanIntervalMs : at - lastReplyAt;
+    lastReplyAt = at;
+    return interval;
+  };
 
   /**
    * The single close site for contact crops. Callers publish the returned value
@@ -686,6 +698,7 @@ export const createDetectionEngine = ({
         // what the last one found, and coasting the tracker would drop it.
         debug = {
           ...debug,
+          scanIntervalMs: closeScanInterval(performance.now()),
           sceneDelta: message.delta,
           scanSkips: debug.scanSkips + 1,
           skipsTotal: debug.skipsTotal + 1,
@@ -759,6 +772,7 @@ export const createDetectionEngine = ({
           inferenceMs,
           decodeMs,
           roundTripMs,
+          scanIntervalMs: closeScanInterval(at),
           // What the worker's stages do not account for: delivery and
           // scheduling. Clamped to absorb cross-thread clock noise.
           overheadMs: Math.max(
@@ -1035,6 +1049,7 @@ export const createDetectionEngine = ({
     // session re-earns confirmation and scans rather than measuring.
     tracker = createDetectionTracker();
     lastScanAt = undefined;
+    lastReplyAt = undefined;
     if (snapshot$.value.status === "running") {
       setStatus("ready");
     }
@@ -1050,6 +1065,7 @@ export const createDetectionEngine = ({
     debug = INITIAL_DEBUG;
     tracker = createDetectionTracker();
     lastScanAt = undefined;
+    lastReplyAt = undefined;
     active$.next(true);
   };
 

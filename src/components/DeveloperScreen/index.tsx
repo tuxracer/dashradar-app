@@ -74,6 +74,8 @@ export const DeveloperScreen = ({
     toggleZoomIndicator,
     roundTripIndicator,
     toggleRoundTripIndicator,
+    scanIntervalIndicator,
+    toggleScanIntervalIndicator,
     cameraPreview,
     toggleCameraPreview,
     detectionView,
@@ -160,6 +162,17 @@ export const DeveloperScreen = ({
           description="Shows the last scan time in the status bar."
           on={roundTripIndicator}
           onToggle={toggleRoundTripIndicator}
+        />
+      ),
+    },
+    {
+      key: "scanIntervalIndicator",
+      row: (
+        <ToggleRow
+          label="Scan interval"
+          description="Shows the time between scans in the status bar."
+          on={scanIntervalIndicator}
+          onToggle={toggleScanIntervalIndicator}
         />
       ),
     },

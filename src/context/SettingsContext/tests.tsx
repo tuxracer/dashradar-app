@@ -72,6 +72,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "scanIntervalIndicator",
+    toggle: "toggleScanIntervalIndicator",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "cameraPreview",
     toggle: "toggleCameraPreview",
     fresh: false,
@@ -177,6 +183,7 @@ describe("SettingsContext", () => {
       modelIds: [DEFAULT_MODEL.id],
       zoomIndicator: false,
       roundTripIndicator: false,
+      scanIntervalIndicator: false,
       cameraPreview: false,
       detectionView: false,
       rawConfidence: false,

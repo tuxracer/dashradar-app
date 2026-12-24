@@ -19,6 +19,7 @@ import { ModelLoadScreen } from "@/components/ModelLoadScreen";
 import { RadarBackdrop } from "@/components/RadarBackdrop";
 import { RadarDetectorScreen } from "@/components/RadarDetectorScreen";
 import { RoundTripIndicator } from "@/components/RoundTripIndicator";
+import { ScanIntervalIndicator } from "@/components/ScanIntervalIndicator";
 import { SceneView } from "@/components/SceneView";
 import { SettingsScreen } from "@/components/SettingsScreen";
 import { StatusBar } from "@/components/StatusBar";
@@ -81,6 +82,7 @@ const RadarScreen = () => {
     zoomMode,
     zoomIndicator,
     roundTripIndicator,
+    scanIntervalIndicator,
     cameraPreview,
     rawConfidence,
     detectionView,
@@ -339,11 +341,14 @@ const RadarScreen = () => {
       )}
       <StatusBar
         center={
-          zoomIndicator || roundTripIndicator ? (
+          zoomIndicator || roundTripIndicator || scanIntervalIndicator ? (
             <span className="flex items-center gap-2">
               {zoomIndicator && <ZoomIndicator mode={zoomMode} />}
               {roundTripIndicator && (
                 <RoundTripIndicator getDebug={getDebugSnapshot} />
+              )}
+              {scanIntervalIndicator && (
+                <ScanIntervalIndicator getDebug={getDebugSnapshot} />
               )}
             </span>
           ) : undefined

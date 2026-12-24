@@ -49,6 +49,7 @@ export const INITIAL_DEBUG: DebugSnapshot = {
   inferenceMs: 0,
   decodeMs: 0,
   roundTripMs: 0,
+  scanIntervalMs: 0,
   rawCount: 0,
   filteredCount: 0,
   shownCount: 0,
