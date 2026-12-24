@@ -17,6 +17,7 @@ import type { SceneSignature } from "@/lib/sceneChange";
 import {
   DEV_MODEL_CACHE_NAME,
   INPUT_SIZE,
+  SAVED_FRAME_JPEG_QUALITY,
   WASM_THREAD_CAP,
   WEBGPU_GRAPH_CAPTURE,
   ZOOM_OFF,
@@ -501,9 +502,32 @@ const loadModel = async (requested: DetectionModel | undefined) => {
   }
 };
 
+/**
+ * JPEG-encode a whole frame for saving. Best-effort: a failed encode sends the
+ * result without it.
+ */
+const encodeFrame = async (frame: ImageBitmap): Promise<Blob | undefined> => {
+  const canvas = new OffscreenCanvas(frame.width, frame.height);
+  try {
+    canvas.getContext("2d")?.drawImage(frame, 0, 0);
+    return await canvas.convertToBlob({
+      type: "image/jpeg",
+      quality: SAVED_FRAME_JPEG_QUALITY,
+    });
+  } catch {
+    return undefined;
+  } finally {
+    // WebKit reclaims a dropped canvas's backing store lazily; zeroing it
+    // releases a full frame's worth of memory now.
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+};
+
 const detect = async ({
   frame,
   includeCrop,
+  includeFrame,
   zoom,
   source,
   confidenceThreshold,
@@ -511,6 +535,7 @@ const detect = async ({
 }: {
   frame: ImageBitmap;
   includeCrop: boolean;
+  includeFrame: boolean;
   zoom: number;
   source?: { width: number; height: number };
   confidenceThreshold: number;
@@ -667,6 +692,12 @@ const detect = async ({
       }
     }
 
+    // After the timings, so an encode never reads as slower inference.
+    const savedFrame =
+      includeFrame && !source && detections.length > 0
+        ? await encodeFrame(frame)
+        : undefined;
+
     const transfer: Transferable[] = [];
     if (crop) {
       transfer.push(crop.image);
@@ -677,6 +708,7 @@ const detect = async ({
         detections,
         timing: { preprocessMs, inferenceMs, decodeMs },
         crop,
+        frame: savedFrame,
         sceneDelta: scene?.delta,
         wasmHeapBytes: wasmHeapBytes(),
       },
@@ -730,6 +762,7 @@ self.onmessage = (event: MessageEvent<unknown>) => {
   void detect({
     frame: request.frame,
     includeCrop: request.includeCrop ?? true,
+    includeFrame: request.includeFrame ?? false,
     zoom: request.zoom ?? ZOOM_OFF,
     source: request.source,
     confidenceThreshold: request.confidenceThreshold ?? CONFIDENCE_THRESHOLD,

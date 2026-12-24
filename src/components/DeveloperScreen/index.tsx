@@ -82,6 +82,8 @@ export const DeveloperScreen = ({
     toggleRawConfidence,
     consoleDiagnostics,
     toggleConsoleDiagnostics,
+    saveDetections,
+    toggleSaveDetections,
   } = useSettings();
   const { source, setVideoFile, clearVideoFile } = useVideoSource();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -191,6 +193,17 @@ export const DeveloperScreen = ({
           description="Shows the camera feed with detection boxes."
           on={detectionView}
           onToggle={toggleDetectionView}
+        />
+      ),
+    },
+    {
+      key: "saveDetections",
+      row: (
+        <ToggleRow
+          label="Save detections"
+          description="Downloads each detection's frame for training."
+          on={saveDetections}
+          onToggle={toggleSaveDetections}
         />
       ),
     },

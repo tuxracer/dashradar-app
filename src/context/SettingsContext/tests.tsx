@@ -90,6 +90,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "saveDetections",
+    toggle: "toggleSaveDetections",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "throttleInference",
     toggle: "toggleThrottleInference",
     fresh: true,
@@ -175,6 +181,7 @@ describe("SettingsContext", () => {
       detectionView: false,
       rawConfidence: false,
       consoleDiagnostics: false,
+      saveDetections: false,
     });
   });
 

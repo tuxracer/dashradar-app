@@ -7,6 +7,8 @@ import {
 } from "@/lib/crashSentinel";
 import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import { DEFAULT_MODEL } from "@/lib/detectionModels";
+import type { DetectionModel } from "@/lib/detectionModels";
+import type { DetectionSaver } from "@/lib/detectionSaver";
 import type { DetectionTelemetry } from "@/lib/detectionTelemetry";
 import { SIGNAL_FLOOR } from "@/lib/radarSignal";
 import { INPUT_SIZE, ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
@@ -87,7 +89,15 @@ const built: DetectionEngine[] = [];
  * so a recycle is observable; `worker` is the first, which is all a test that
  * never recycles needs.
  */
-const testEngine = ({ deferModelLoad = false, model = DEFAULT_MODEL } = {}) => {
+const testEngine = ({
+  deferModelLoad = false,
+  model = DEFAULT_MODEL,
+  detectionSaver,
+}: {
+  deferModelLoad?: boolean;
+  model?: DetectionModel;
+  detectionSaver?: DetectionSaver;
+} = {}) => {
   const workers: FakeWorker[] = [];
   const telemetry = fakeTelemetry();
   const engine = createDetectionEngine({
@@ -98,6 +108,7 @@ const testEngine = ({ deferModelLoad = false, model = DEFAULT_MODEL } = {}) => {
       return worker;
     },
     telemetry,
+    detectionSaver,
     deferModelLoad,
   });
   built.push(engine);
@@ -108,6 +119,7 @@ const testEngine = ({ deferModelLoad = false, model = DEFAULT_MODEL } = {}) => {
 /** The engine's own starting settings, for a test that changes just one. */
 const DEFAULT_ENGINE_SETTINGS: EngineSettings = {
   includeContact: false,
+  saveDetections: false,
   throttled: true,
   sceneGate: true,
   zoom: ZOOM_OFF,
@@ -1748,10 +1760,13 @@ describe("what the pump captures", () => {
   const timing = { preprocessMs: 0, inferenceMs: 0, decodeMs: 0 };
 
   /** An engine scanning with one setting moved off its default. */
-  const scanning = async (settings: Partial<EngineSettings> = {}) => {
+  const scanning = async (
+    settings: Partial<EngineSettings> = {},
+    detectionSaver?: DetectionSaver,
+  ) => {
     const capture = vi.fn(() => Promise.resolve(fakeBitmap()));
     vi.stubGlobal("createImageBitmap", capture);
-    const engineBuilt = testEngine();
+    const engineBuilt = testEngine({ detectionSaver });
     engineBuilt.engine.updateSettings({
       ...DEFAULT_ENGINE_SETTINGS,
       ...settings,
@@ -1843,5 +1858,59 @@ describe("what the pump captures", () => {
     expect(detect(off.worker)).toMatchObject({ includeCrop: false });
     const on = await scanning({ includeContact: true });
     expect(detect(on.worker)).toMatchObject({ includeCrop: true });
+  });
+
+  const fakeSaver = (due: boolean) => ({
+    due: () => due,
+    save: vi.fn<DetectionSaver["save"]>(),
+  });
+
+  it("sends the whole frame and asks for it back while a save is due", async () => {
+    const { worker, capture } = await scanning(
+      { saveDetections: true },
+      fakeSaver(true),
+    );
+    // A saved image has to be the picture the boxes are normalized against,
+    // which a pre-cropped model input is not.
+    expect(capture).toHaveBeenCalledWith(expect.anything());
+    expect(detect(worker)).toMatchObject({ includeFrame: true });
+    expect(detect(worker)?.source).toBeUndefined();
+  });
+
+  it("stays on the pre-cropped capture between saves", async () => {
+    const { worker } = await scanning(
+      { saveDetections: true },
+      fakeSaver(false),
+    );
+    expect(detect(worker)).toMatchObject({
+      includeFrame: false,
+      source: { width: 1280, height: 720 },
+    });
+  });
+
+  it("hands a returned frame and its detections to the saver", async () => {
+    const saver = fakeSaver(true);
+    const { worker } = await scanning({ saveDetections: true }, saver);
+    const frame = new Blob(["jpeg"]);
+    worker.emit({ type: "detections", detections: [police], timing, frame });
+    expect(saver.save).toHaveBeenCalledTimes(1);
+    expect(saver.save.mock.calls[0][0]).toMatchObject({
+      image: frame,
+      frame: { width: 1280, height: 720 },
+      detections: [{ label: "police", box: police.box }],
+    });
+  });
+
+  it("saves nothing once the option is off, even for a frame already in flight", async () => {
+    const saver = fakeSaver(true);
+    const { engine, worker } = await scanning({ saveDetections: true }, saver);
+    engine.updateSettings(DEFAULT_ENGINE_SETTINGS);
+    worker.emit({
+      type: "detections",
+      detections: [police],
+      timing,
+      frame: new Blob(["jpeg"]),
+    });
+    expect(saver.save).not.toHaveBeenCalled();
   });
 });

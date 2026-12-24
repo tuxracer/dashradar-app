@@ -124,6 +124,12 @@ export type Settings = {
    * Inspector sessions.
    */
   consoleDiagnostics: boolean;
+  /**
+   * Whether each frame a detection lands on is downloaded with its boxes, to
+   * collect false positives for retraining. Gated: it is the one path that
+   * writes camera frames to the device's storage.
+   */
+  saveDetections: boolean;
 };
 
 /**
@@ -154,6 +160,7 @@ export type DeveloperOptions = Pick<
   | "detectionView"
   | "rawConfidence"
   | "consoleDiagnostics"
+  | "saveDetections"
 >;
 
 /**
@@ -240,6 +247,7 @@ const FIELD_VALIDATORS: {
   detectionView: isBoolean,
   rawConfidence: isBoolean,
   consoleDiagnostics: isBoolean,
+  saveDetections: isBoolean,
 };
 
 /**
