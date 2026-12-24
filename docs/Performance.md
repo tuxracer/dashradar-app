@@ -9,7 +9,10 @@ Status as of December 2026: two devices profiled. A Pixel 11 Pro Fold runs the
 model about eight times slower than an iPhone 17 Pro Max. Nearly half of the
 Fold's time is one kind of operation, layer normalization, which is over a
 hundred times slower there than on the iPhone while everything else is three to
-twenty-five times slower. No fix has been tried yet.
+twenty-five times slower. Both profiles were taken on onnxruntime-web 1.27.0. The
+app has since moved to 1.31.1 and neither phone has been profiled on it yet;
+its layer normalization shader has the same structure, so that result is not
+expected to change.
 
 ## Taking a profile
 
@@ -147,14 +150,20 @@ WebGPU compute running far below what the hardware suggests:
 
 Cheapest first. Each one is judged by taking the profile again.
 
-1. **Upgrade onnxruntime-web.** The latest release is 1.31.1. The layer
-   normalization shader has been reworked upstream since 1.27.0, including
-   [a change](https://github.com/microsoft/onnxruntime/pull/34484) that shares
-   workgroups between short rows and cut GPU time by 1.5 to 4.7 times on a
-   desktop GPU. Other changes moved its arithmetic to 32-bit floats for
-   accuracy ([one](https://github.com/microsoft/onnxruntime/pull/32896),
+1. **Upgrade onnxruntime-web.** Done on 24 December 2026, from 1.27.0 to
+   1.31.1; what is left is profiling both phones again and comparing against
+   the tables here. The debug panel's `runtime` row confirms which version a
+   phone is actually running. Do not expect it to fix layer normalization.
+   Reading the shader source for both versions, 1.31.1 keeps the same
+   one-workgroup-per-row reduction with the same barriers, and adds 32-bit
+   float arithmetic for accuracy
+   ([one](https://github.com/microsoft/onnxruntime/pull/32896),
    [two](https://github.com/microsoft/onnxruntime/pull/33365)), which could
-   cost time. None of it was measured on PowerVR.
+   cost a little. The upstream change that
+   [shares workgroups between rows](https://github.com/microsoft/onnxruntime/pull/34484)
+   is not in 1.31.1, and on the development branch it applies only to
+   `SimplifiedLayerNormalization`, which this model does not use. The upgrade
+   is still worth having for whatever it does to the other operations.
 2. **Export the model without the fused operation**, so normalization runs as
    separate element-wise steps, which cost about half a millisecond each on
    this phone. That means an export that does not emit `LayerNormalization` and
