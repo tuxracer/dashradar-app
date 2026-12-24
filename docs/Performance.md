@@ -5,14 +5,13 @@ inside the model, and what we have learned about why. Add a section here
 whenever a device is profiled, so a regression or a driver fix has something to
 be compared against.
 
-Status as of December 2026: two devices profiled. A Pixel 11 Pro Fold runs the
-model about eight times slower than an iPhone 17 Pro Max. Nearly half of the
-Fold's time is one kind of operation, layer normalization, which is over a
-hundred times slower there than on the iPhone while everything else is three to
-twenty-five times slower. Both profiles were taken on onnxruntime-web 1.27.0. The
-app has since moved to 1.31.1 and neither phone has been profiled on it yet;
-its layer normalization shader has the same structure, so that result is not
-expected to change.
+Status as of December 2026: two devices profiled. On onnxruntime-web 1.27.0 a
+Pixel 11 Pro Fold ran the model about eight times slower than an iPhone 17 Pro
+Max, with nearly half of its time in one kind of operation, layer
+normalization. Upgrading to 1.31.1 cut the Fold's inference from about 860 ms
+to about 550 ms, mostly by making layer normalization 2.8 times faster. It is
+still the Fold's second largest cost and still far slower than on the iPhone,
+which has not been profiled on 1.31.1 yet.
 
 ## Taking a profile
 
@@ -151,19 +150,8 @@ WebGPU compute running far below what the hardware suggests:
 Cheapest first. Each one is judged by taking the profile again.
 
 1. **Upgrade onnxruntime-web.** Done on 24 December 2026, from 1.27.0 to
-   1.31.1; what is left is profiling both phones again and comparing against
-   the tables here. The debug panel's `runtime` row confirms which version a
-   phone is actually running. Do not expect it to fix layer normalization.
-   Reading the shader source for both versions, 1.31.1 keeps the same
-   one-workgroup-per-row reduction with the same barriers, and adds 32-bit
-   float arithmetic for accuracy
-   ([one](https://github.com/microsoft/onnxruntime/pull/32896),
-   [two](https://github.com/microsoft/onnxruntime/pull/33365)), which could
-   cost a little. The upstream change that
-   [shares workgroups between rows](https://github.com/microsoft/onnxruntime/pull/34484)
-   is not in 1.31.1, and on the development branch it applies only to
-   `SimplifiedLayerNormalization`, which this model does not use. The upgrade
-   is still worth having for whatever it does to the other operations.
+   1.31.1. See "The Fold on 1.31.1" below: inference fell by 36%. The iPhone
+   still needs profiling on the new version.
 2. **Export the model without the fused operation**, so normalization runs as
    separate element-wise steps, which cost about half a millisecond each on
    this phone. That means an export that does not emit `LayerNormalization` and
@@ -171,6 +159,48 @@ Cheapest first. Each one is judged by taking the profile again.
    gain is uncertain.
 3. **Take the same profile with Throttle inference on and the phone cool**, to
    separate heat from the driver. Both readings above were taken unthrottled.
+
+## The Fold on 1.31.1
+
+Measured 24 December 2026, the same phone and conditions as above, minutes after
+the runtime upgrade. Graph capture on, throttle off.
+
+| Stage      | 1.27.0   | 1.31.1   |
+| ---------- | -------- | -------- |
+| Round trip | 939.8 ms | 587.5 ms |
+| Inference  | 858.3 ms | 546.7 ms |
+| Preprocess | 78.9 ms  | 38.1 ms  |
+
+| Operation              | 1.27.0         | 1.31.1         | Change       |
+| ---------------------- | -------------- | -------------- | ------------ |
+| Gemm                   | 180.1 ms ×102  | 180.9 ms ×102  | None         |
+| LayerNormalization     | 421.3 ms ×38   | 148.4 ms ×38   | 2.8x faster  |
+| MatMul                 | 80.1 ms ×28    | 80.7 ms ×28    | None         |
+| Transpose              | 27.5 ms ×81    | 29.6 ms ×79    | None         |
+| Softmax                | 26.0 ms ×16    | 27.6 ms ×16    | None         |
+| Conv                   | 22.1 ms ×9     | 22.6 ms ×9     | None         |
+| SkipLayerNormalization | 13.8 ms ×7     | 14.6 ms ×7     | None         |
+| Mul                    | 37.4 ms ×70    | 12.0 ms ×46    | Fewer runs   |
+| Gelu                   | not listed     | 11.8 ms ×12    | New          |
+| Add                    | 21.2 ms ×45    | 9.9 ms ×33     | Fewer runs   |
+| **Timed total**        | 874.4 ms       | 563.4 ms       | 36% less     |
+
+Two things changed and nothing else did.
+
+**Layer normalization went from 11.1 ms a run to 3.9 ms.** That is 273 of the
+311 ms saved. It was not predicted: read side by side, the two versions' shaders
+have the same one-workgroup-per-row reduction and the same barriers, and 1.31.1
+only adds 32-bit float arithmetic and changes how tensors are indexed. So which
+difference the PowerVR driver cares about is not known. It is still about 48
+times the 0.08 ms the iPhone needed on 1.27.0, and still a quarter of the scan.
+
+**The runtime now fuses the activation function.** `Gelu` appears 12 times,
+while `Mul` and `Add` run 24 and 12 times fewer and `Div` has left the list:
+each activation used to be five small operations and is now one. On a phone
+that pays about half a millisecond per dispatch, that saved roughly 35 ms.
+
+Gemm and MatMul did not move, which fits their being limited by the GPU's raw
+speed. They are now the Fold's largest cost at 46% together.
 
 ## iPhone 17 Pro Max
 
