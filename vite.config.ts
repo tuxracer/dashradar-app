@@ -41,11 +41,28 @@ const ORT_RUNTIME_FILES = [
 const ortRuntimePath = (file: string): URL =>
   new URL(`./node_modules/onnxruntime-web/dist/${file}`, import.meta.url);
 
+/** Version of the installed onnxruntime-web, injected as __ORT_VERSION__. */
+const ORT_VERSION: string = JSON.parse(
+  readFileSync(
+    new URL("./node_modules/onnxruntime-web/package.json", import.meta.url),
+    "utf-8",
+  ),
+).version;
+
 /**
- * Serve onnxruntime-web's wasm/mjs runtime from /ort/ in both dev and the build
- * output, copied straight from the installed package (never committed to the
- * repo). The worker points env.wasm.wasmPaths at /ort/ so the runtime and its
- * thread workers load same-origin.
+ * Where the runtime files are served, with the version in the path. The
+ * service worker caches them cache-first by URL, so under a fixed path an
+ * upgraded page would be handed the previous version's binary, which holds the
+ * kernels and shaders: the upgrade would do nothing, or fail to load against
+ * JavaScript built for a different binary.
+ */
+const ORT_RUNTIME_DIR = `ort/${ORT_VERSION}`;
+
+/**
+ * Serve onnxruntime-web's wasm/mjs runtime from ORT_RUNTIME_DIR in both dev and
+ * the build output, copied straight from the installed package (never committed
+ * to the repo). The worker points env.wasm.wasmPaths at the same directory so
+ * the runtime and its thread workers load same-origin.
  */
 const ortRuntime = (): Plugin => ({
   name: "ort-runtime",
@@ -56,7 +73,7 @@ const ortRuntime = (): Plugin => ({
       // index.html fallback.
       const [pathname] = (req.url ?? "").split("?");
       const file = ORT_RUNTIME_FILES.find(
-        (name) => pathname === `/ort/${name}`,
+        (name) => pathname === `/${ORT_RUNTIME_DIR}/${name}`,
       );
       if (!file) {
         next();
@@ -95,7 +112,7 @@ const ortRuntime = (): Plugin => ({
     for (const file of ORT_RUNTIME_FILES) {
       this.emitFile({
         type: "asset",
-        fileName: `ort/${file}`,
+        fileName: `${ORT_RUNTIME_DIR}/${file}`,
         source: readFileSync(ortRuntimePath(file)),
       });
     }
@@ -187,7 +204,11 @@ const pwa = () =>
           handler: "CacheFirst",
           options: {
             cacheName: "ort-runtime",
-            expiration: { maxEntries: 8 },
+            // Exactly one version's files. Each version has its own URLs, so
+            // caching a new one pushes the count over and the least recently
+            // used entries, the previous version's, are evicted. Anything
+            // larger would keep a dead ~27 MB runtime per upgrade.
+            expiration: { maxEntries: ORT_RUNTIME_FILES.length },
             cacheableResponse: { statuses: [0, 200] },
           },
         },
@@ -261,6 +282,7 @@ const sentrySourceMaps = (): Plugin[] =>
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __ORT_VERSION__: JSON.stringify(ORT_VERSION),
     __COMMIT_SHA__: JSON.stringify(SHORT_COMMIT_SHA),
   },
   // "hidden" emits source maps but strips the sourceMappingURL comment, so
