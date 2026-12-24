@@ -119,7 +119,7 @@ export const CONTEXT_RESTORE_TIMEOUT_MS = 4_000;
  */
 export const DARK_SCENE_PALETTE = {
   /** Color behind the canvas, and the color the fog fades to. */
-  surface: "#0b0a10",
+  surface: "#000000",
   /** Ground grid line color. */
   grid: "#8a6a33",
   gridOpacity: 0.14,

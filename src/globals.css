@@ -6,7 +6,7 @@
   /* The HUD amber for anything drawn on the scene view's light-scheme white
      ground, where the display amber is too pale to read. */
   --color-hud-amber-deep: #b26a00;
-  --color-surface: #0b0a10;
+  --color-surface: #000000;
 
   /* One-shot entrance animations for full-screen panels. "both" keeps a
      delayed element hidden until its turn, so staggering only needs an
