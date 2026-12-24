@@ -325,19 +325,7 @@ export const RadarDetectorScreen = ({
       data-direction="ahead"
       data-starting={initializing === true}
       className="group absolute inset-0 flex flex-col bg-surface pb-[3vh] pt-16 [--pos:50%] data-[direction=left]:[--pos:10%] data-[direction=right]:[--pos:90%]"
-      style={{
-        backgroundImage:
-          "linear-gradient(rgba(255,179,64,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,179,64,0.06) 1px, transparent 1px)",
-        backgroundSize: "40px 40px",
-      }}
     >
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.6) 100%)",
-        }}
-      />
       <div className="relative min-h-0 flex-1">
         {/* Idle, the minimums hold the brackets open across the glass. A
             signal drops them, and the box falls to its content plus padding.
