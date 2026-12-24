@@ -8,6 +8,16 @@ A single-screen web app that turns a dash-mounted phone into a live, on-device p
 
 **Repository URL**: https://github.com/tuxracer/dashradar-app
 
+## Project stage
+
+**This is a very early release under active development, with few users. Lean toward aggressive progress, not stability.** Stability is not the main goal right now, so do not treat `main` like a hardened production app:
+
+- **Try things on `main` and measure them on a real device.** An experiment that can only be judged on a phone (a runtime upgrade, a pacing change, a new model) is better shipped and profiled than argued about in advance. A bad result costs one revert.
+- **Do not hold a change back for risk that a quick revert covers.** Say what could go wrong and what was not verified, then proceed; do not stop to ask whether an upgrade or refactor is safe enough.
+- **Do not build compatibility for old installs unless it is nearly free.** A one-line migration is fine; scaffolding to protect a handful of existing installs from a one-time reset or re-download is not worth its upkeep.
+
+This changes how much caution a change needs, not what the app must do. The constraints in the rest of this file still hold: the thermal budget, the invariants under Gotchas, and reporting honestly what was and was not checked.
+
 ## Design & Use Case
 
 Primary use case: **landscape, on a dash mount**. The driver interacts by reaching across the cabin at arm's length and glancing briefly. Rules that follow:
