@@ -19,8 +19,9 @@ a phone with no cable.
 2. Close the app and open it again. Profiling is decided at launch.
 3. Let it scan. After `PROFILE_SCANS` scans an OPERATIONS panel appears beside
    the debug panel, or under it in portrait.
-4. Screenshot both panels. The debug panel's `runtime` row names the inference
-   runtime and its version, so the screenshot records what was measured.
+4. Screenshot both panels. The debug panel's `runtime`, `browser`, and `device` rows
+   record what was measured. Browser and OS versions are not shown, because
+   browsers freeze them to resist fingerprinting; note those by hand.
 
 The OPERATIONS panel lists the slowest kinds of model operation: average
 milliseconds per scan, how many times that operation runs per scan, and its
