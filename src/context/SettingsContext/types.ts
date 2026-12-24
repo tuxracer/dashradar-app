@@ -50,6 +50,7 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleZoomIndicator: () => void;
   toggleRoundTripIndicator: () => void;
   toggleConsoleDiagnostics: () => void;
+  toggleSaveDetections: () => void;
   toggleCameraPreview: () => void;
   toggleDetectionView: () => void;
   toggleRawConfidence: () => void;
