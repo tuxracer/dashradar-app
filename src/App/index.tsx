@@ -66,6 +66,7 @@ const RadarScreen = () => {
   const {
     status,
     backendProbe,
+    operationProfile,
     downloadingModel,
     modelProgress,
     hud,
@@ -356,6 +357,7 @@ const RadarScreen = () => {
       />
       <DebugOverlay
         backendProbe={backendProbe}
+        operationProfile={operationProfile}
         modelProgress={modelProgress}
         getDebug={getDebugSnapshot}
         videoSize={videoSize}

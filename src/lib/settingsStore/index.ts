@@ -119,6 +119,7 @@ export const createSettingsStore = (): SettingsStore => {
           rawConfidence: stored.rawConfidence,
           consoleDiagnostics: stored.consoleDiagnostics,
           saveDetections: stored.saveDetections,
+          profileOperations: stored.profileOperations,
         }
       : DEVELOPER_OPTIONS_OFF),
     developerOptions: stored.developerOptions,

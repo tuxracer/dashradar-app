@@ -93,7 +93,9 @@ const testEngine = ({
   deferModelLoad = false,
   model = DEFAULT_MODEL,
   detectionSaver,
+  profileOperations,
 }: {
+  profileOperations?: boolean;
   deferModelLoad?: boolean;
   model?: DetectionModel;
   detectionSaver?: DetectionSaver;
@@ -110,6 +112,7 @@ const testEngine = ({
     telemetry,
     detectionSaver,
     deferModelLoad,
+    profileOperations,
   });
   built.push(engine);
   engine.activate();
@@ -674,7 +677,7 @@ describe("worker recycle", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(workers[1].posted).toEqual([
       { type: "probe" },
-      { type: "load", model: DEFAULT_MODEL },
+      { type: "load", model: DEFAULT_MODEL, profile: false },
     ]);
     // The old worker was mid-run at recycle, so no paced frame was scheduled on
     // it: the pump only resumes once the new worker reports ready.
@@ -1949,5 +1952,45 @@ describe("the scan interval", () => {
     worker.emit(result);
     // The reading from before the pause stands until two scans span a gap.
     expect(engine.getDebugSnapshot().scanIntervalMs).toBe(1_000);
+  });
+});
+
+describe("operation profiling", () => {
+  const profile = {
+    scans: 5,
+    gpuTimed: true,
+    operations: [{ op: "Conv", site: "gpu" as const, ms: 12, count: 4 }],
+  };
+
+  it("asks every worker it spawns to profile, including a recycled one", async () => {
+    const { engine, workers } = testEngine({ profileOperations: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(workers[0].posted).toContainEqual(
+      expect.objectContaining({ type: "load", profile: true }),
+    );
+    workers[0].emit({ type: "ready" });
+    engine.setInputs({ video: fakeVideo() });
+    await vi.advanceTimersByTimeAsync(0);
+    workers[0].emit({ type: "operation-profile", profile });
+    await vi.advanceTimersByTimeAsync(WORKER_RECYCLE_AFTER_MS);
+    workers[0].emit({
+      type: "detections",
+      detections: [],
+      timing: { preprocessMs: 0, inferenceMs: 0, decodeMs: 0 },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(workers[1].posted).toContainEqual(
+      expect.objectContaining({ type: "load", profile: true }),
+    );
+    // The last profile stays readable while the new worker measures its own.
+    expect(engine.getSnapshot().operationProfile).toEqual(profile);
+  });
+
+  it("does not ask for a profile unless built to", async () => {
+    const { worker } = testEngine();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worker.posted).toContainEqual(
+      expect.objectContaining({ type: "load", profile: false }),
+    );
   });
 });

@@ -7,6 +7,8 @@ import {
   STORAGE_KEY,
 } from "@/context/SettingsContext";
 import type { DebugSnapshot } from "@/context/DetectionContext";
+import type { OperationProfile } from "@/lib/operationProfile";
+import { OPERATION_ROWS_MAX } from "./consts";
 
 afterEach(() => {
   window.localStorage.clear();
@@ -34,11 +36,15 @@ const debug: DebugSnapshot = {
   skipsTotal: 0,
 };
 
-const renderOverlay = (getDebug: () => DebugSnapshot = () => debug) =>
+const renderOverlay = (
+  getDebug: () => DebugSnapshot = () => debug,
+  operationProfile?: OperationProfile,
+) =>
   render(
     <SettingsProvider>
       <DebugOverlay
         backendProbe={undefined}
+        operationProfile={operationProfile}
         modelProgress={{ loadedBytes: 0, totalBytes: 0 }}
         getDebug={getDebug}
         videoSize={{ width: 1280, height: 720 }}
@@ -89,5 +95,29 @@ describe("DebugOverlay", () => {
       expect(screen.getByText("42.3 ms")).toBeInTheDocument(),
     );
     expect(frame).not.toHaveBeenCalled();
+  });
+
+  it("lists the slowest operations with their share and leaves the tail out", () => {
+    enableDebugOverlay();
+    // One operation carrying three quarters of the time, then a long tail.
+    const tail = Array.from({ length: OPERATION_ROWS_MAX }, (_, index) => ({
+      op: `Tail${index}`,
+      site: "gpu" as const,
+      ms: 1,
+      count: 1,
+    }));
+    renderOverlay(() => debug, {
+      scans: 5,
+      gpuTimed: true,
+      operations: [
+        { op: "GridSample", site: "gpu", ms: 3 * tail.length, count: 3 },
+        ...tail,
+      ],
+    });
+    expect(screen.getByText(/GridSample/).nextSibling).toHaveTextContent("75%");
+    expect(screen.getByText(/Tail0/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(new RegExp(`Tail${tail.length - 1}`)),
+    ).not.toBeInTheDocument();
   });
 });

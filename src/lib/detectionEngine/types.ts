@@ -3,6 +3,7 @@ import type { ActiveView } from "@/lib/crashSentinel";
 import type { HudModel, Size } from "@/lib/detection";
 import type { DetectionClass } from "@/lib/detectionModels";
 import type { Track } from "@/lib/detectionTracker";
+import type { OperationProfile } from "@/lib/operationProfile";
 import type { Contact } from "@/lib/processDetectionResult";
 import type { Detection, IdentifiedDetection } from "@/types";
 import type {
@@ -134,6 +135,11 @@ export type DetectionSnapshot = {
    * afterwards for a file that names nothing.
    */
   loadedClasses: readonly DetectionClass[] | undefined;
+  /**
+   * Per-operation timing of the running model, when the engine was built to
+   * profile. Kept across a worker recycle until the next one replaces it.
+   */
+  operationProfile: OperationProfile | undefined;
   /** True only while the weights stream over the network (never for cache). */
   downloadingModel: boolean;
   modelProgress: ModelProgress;

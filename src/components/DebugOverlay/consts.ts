@@ -4,3 +4,9 @@
  * apart, so a per-frame poll would be wake-ups spent on nothing.
  */
 export const READOUT_INTERVAL_MS = 120;
+
+/**
+ * Most operations the profile panel lists. A model has dozens of kinds and the
+ * tail is noise; the panel exists to show which few carry the time.
+ */
+export const OPERATION_ROWS_MAX = 10;
