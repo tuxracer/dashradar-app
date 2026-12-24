@@ -251,7 +251,7 @@ export const DeveloperScreen = ({
       row: (
         <ToggleRow
           label="Skip still frames"
-          description="Saves inference while the view holds steady."
+          description="Pauses inference while the view holds steady."
           on={sceneChangeGate}
           onToggle={toggleSceneChangeGate}
         />
