@@ -13,3 +13,22 @@ export const SAVED_FILE_PREFIX = "dashradar";
  * the same tick as the click cancels the download in some browsers.
  */
 export const DOWNLOAD_URL_LIFETIME_MS = 10_000;
+
+/**
+ * Identifier that opens the JPEG APP1 segment holding an XMP packet, as the XMP
+ * specification fixes it, including the terminating NUL.
+ */
+export const XMP_SEGMENT_HEADER = "http://ns.adobe.com/xap/1.0/\0";
+
+/**
+ * Largest payload a JPEG segment can carry: its length field is two bytes and
+ * counts itself.
+ */
+export const JPEG_SEGMENT_MAX_PAYLOAD_BYTES = 65_533;
+
+/**
+ * Namespace of the fields no standard defines: the detector's score per region
+ * and the scan settings. Read with `exiftool -xmp:all`.
+ */
+export const DASHRADAR_XMP_NAMESPACE =
+  "https://github.com/tuxracer/dashradar-app/ns/1.0/";

@@ -741,7 +741,6 @@ export const createDetectionEngine = ({
         if (message.frame && frame && settings$.value.saveDetections) {
           detectionSaver?.save({
             image: message.frame,
-            frame: { width: frame.width, height: frame.height },
             zoom: frame.zoom,
             confidenceThreshold: settings$.value.confidenceThreshold,
             model: reportedModel,

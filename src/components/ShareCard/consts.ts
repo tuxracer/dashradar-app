@@ -1,5 +1,7 @@
-/** Canonical public URL, encoded in the share QR code and shown as text. */
-export const SHARE_URL = "https://dashradar.app";
+import { APP_URL } from "@/lib/branding";
+
+/** What the share QR code encodes and the share sheet sends. */
+export const SHARE_URL = APP_URL;
 
 /** Bare host shown under the QR; the https scheme is implied. */
 export const SHARE_URL_LABEL = "dashradar.app";
