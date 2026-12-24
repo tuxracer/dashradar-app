@@ -1,7 +1,14 @@
 import type { Detection } from "@/types";
 
-/** One scanned frame that held a detection, as the engine hands it over. */
+/**
+ * Why a frame was saved: the detector found something in it, or someone tapped
+ * the screen because it should have and did not.
+ */
+export type CaptureTrigger = "detection" | "manual";
+
+/** One frame to save, with what the detector made of it. */
 export type DetectionCapture = {
+  trigger: CaptureTrigger;
   /** The whole frame the boxes are normalized against, JPEG-encoded. */
   image: Blob;
   /** Crop factor the frame was scanned at. */
@@ -21,4 +28,9 @@ export type DetectionSaver = {
   due: () => boolean;
   /** Save a capture, unless one was saved too recently. */
   save: (capture: DetectionCapture) => void;
+  /**
+   * Save a capture whatever was saved before it and whether or not it holds a
+   * detection, for a frame someone asked for by hand.
+   */
+  saveNow: (capture: DetectionCapture) => void;
 };

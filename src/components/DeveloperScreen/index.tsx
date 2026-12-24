@@ -86,6 +86,8 @@ export const DeveloperScreen = ({
     toggleConsoleDiagnostics,
     saveDetections,
     toggleSaveDetections,
+    tapToSaveFrame,
+    toggleTapToSaveFrame,
     profileOperations,
     toggleProfileOperations,
   } = useSettings();
@@ -230,6 +232,17 @@ export const DeveloperScreen = ({
           description="Downloads each detection's frame for training."
           on={saveDetections}
           onToggle={toggleSaveDetections}
+        />
+      ),
+    },
+    {
+      key: "tapToSaveFrame",
+      row: (
+        <ToggleRow
+          label="Tap to save frame"
+          description="Downloads the frame in view on a tap anywhere."
+          on={tapToSaveFrame}
+          onToggle={toggleTapToSaveFrame}
         />
       ),
     },

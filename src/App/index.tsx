@@ -20,6 +20,7 @@ import { RadarBackdrop } from "@/components/RadarBackdrop";
 import { RadarDetectorScreen } from "@/components/RadarDetectorScreen";
 import { RoundTripIndicator } from "@/components/RoundTripIndicator";
 import { ScanIntervalIndicator } from "@/components/ScanIntervalIndicator";
+import { TapToSaveFrame } from "@/components/TapToSaveFrame";
 import { SceneView } from "@/components/SceneView";
 import { SettingsScreen } from "@/components/SettingsScreen";
 import { StatusBar } from "@/components/StatusBar";
@@ -382,6 +383,7 @@ const App = () => {
             engine's video before the element it captured from unmounts. */}
         <VideoSourceProvider>
           <VideoDropTarget />
+          <TapToSaveFrame />
           <RadarScreen />
         </VideoSourceProvider>
       </DetectionProvider>

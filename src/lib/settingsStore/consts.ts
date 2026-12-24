@@ -40,6 +40,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   rawConfidence: false,
   consoleDiagnostics: false,
   saveDetections: false,
+  tapToSaveFrame: false,
   profileOperations: false,
 };
 

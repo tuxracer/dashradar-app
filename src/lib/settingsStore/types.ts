@@ -136,6 +136,11 @@ export type Settings = {
    */
   saveDetections: boolean;
   /**
+   * Whether a tap anywhere on the glass downloads the frame in view, to collect
+   * what the detector should have found and did not.
+   */
+  tapToSaveFrame: boolean;
+  /**
    * Whether the worker times each kind of model operation over its first scans
    * and the debug overlay lists them. Read at launch only, since the runtime
    * has to be told before it starts.
@@ -173,6 +178,7 @@ export type DeveloperOptions = Pick<
   | "rawConfidence"
   | "consoleDiagnostics"
   | "saveDetections"
+  | "tapToSaveFrame"
   | "profileOperations"
 >;
 
@@ -262,6 +268,7 @@ const FIELD_VALIDATORS: {
   rawConfidence: isBoolean,
   consoleDiagnostics: isBoolean,
   saveDetections: isBoolean,
+  tapToSaveFrame: isBoolean,
   profileOperations: isBoolean,
 };
 

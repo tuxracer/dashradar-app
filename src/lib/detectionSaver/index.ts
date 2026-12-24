@@ -1,5 +1,6 @@
 import { APP_RELEASE } from "@/lib/appRelease";
 import { APP_URL } from "@/lib/branding";
+import { SAVED_FRAME_JPEG_QUALITY } from "@/workers/detection/consts";
 import {
   DASHRADAR_XMP_NAMESPACE,
   DETECTION_SAVE_MIN_INTERVAL_MS,
@@ -9,18 +10,21 @@ import {
   XMP_NUMBER_DECIMALS,
   XMP_SEGMENT_HEADER,
 } from "./consts";
-import type { DetectionCapture, DetectionSaver } from "./types";
+import type { CaptureTrigger, DetectionCapture, DetectionSaver } from "./types";
 
 export * from "./consts";
 export * from "./types";
 
 const pad = (value: number, length = 2) => String(value).padStart(length, "0");
 
-/** A saved image's name, from the local time it was taken, so names sort. */
-export const savedFileName = (at: Date): string =>
+/**
+ * A saved image's name, from the local time it was taken, so names sort. A
+ * frame saved by hand says so, since those are the ones to label from scratch.
+ */
+export const savedFileName = (at: Date, trigger: CaptureTrigger): string =>
   `${SAVED_FILE_PREFIX}-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}` +
   `-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}` +
-  `-${pad(at.getMilliseconds(), 3)}.jpg`;
+  `-${pad(at.getMilliseconds(), 3)}${trigger === "manual" ? "-manual" : ""}.jpg`;
 
 /**
  * A number as XMP text. Rounded because a box edge computed by subtraction picks
@@ -79,6 +83,7 @@ export const buildXmpPacket = (capture: DetectionCapture, at: Date): string => {
     // Name, version, and commit of the build, which says which decode and
     // filters produced these boxes.
     ` xmp:CreatorTool="${escapeXml(APP_RELEASE)}"`,
+    ` dashradar:Trigger="${capture.trigger}"`,
     ` dashradar:Model="${escapeXml(capture.model)}"`,
     ` dashradar:Zoom="${capture.zoom}"`,
     ` dashradar:ConfidenceThreshold="${capture.confidenceThreshold}">`,
@@ -132,6 +137,42 @@ export const embedXmp = async (image: Blob, packet: string): Promise<Blob> => {
   );
 };
 
+/**
+ * JPEG-encode the frame a video element is showing right now, at the video's
+ * own size. Undefined when there is no frame to take or the encode fails.
+ */
+export const encodeVideoFrame = (
+  video: HTMLVideoElement,
+): Promise<Blob | undefined> =>
+  new Promise((resolve) => {
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+      resolve(undefined);
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const release = () => {
+      // WebKit reclaims a dropped canvas's backing store lazily.
+      canvas.width = 0;
+      canvas.height = 0;
+    };
+    try {
+      canvas.getContext("2d")?.drawImage(video, 0, 0);
+      canvas.toBlob(
+        (blob) => {
+          release();
+          resolve(blob ?? undefined);
+        },
+        "image/jpeg",
+        SAVED_FRAME_JPEG_QUALITY,
+      );
+    } catch {
+      release();
+      resolve(undefined);
+    }
+  });
+
 /** Hand a blob to the browser's download manager under a file name. */
 const downloadBlob = (blob: Blob, name: string): void => {
   const url = URL.createObjectURL(blob);
@@ -159,6 +200,16 @@ export const createDetectionSaver = ({
   const due = () =>
     lastSavedAt === undefined ||
     performance.now() - lastSavedAt >= DETECTION_SAVE_MIN_INTERVAL_MS;
+  const write = (capture: DetectionCapture) => {
+    const at = new Date();
+    const name = savedFileName(at, capture.trigger);
+    void embedXmp(capture.image, buildXmpPacket(capture, at))
+      // The picture is worth keeping even if its metadata could not be added.
+      .catch(() => capture.image)
+      .then((image) => {
+        download(image, name);
+      });
+  };
   return {
     due,
     save: (capture) => {
@@ -166,14 +217,10 @@ export const createDetectionSaver = ({
         return;
       }
       lastSavedAt = performance.now();
-      const at = new Date();
-      const name = savedFileName(at);
-      void embedXmp(capture.image, buildXmpPacket(capture, at))
-        // The picture is worth keeping even if its metadata could not be added.
-        .catch(() => capture.image)
-        .then((image) => {
-          download(image, name);
-        });
+      write(capture);
     },
+    // Leaves the interval alone: a frame taken by hand is no reason to hold
+    // back the next one the detector finds.
+    saveNow: write,
   };
 };

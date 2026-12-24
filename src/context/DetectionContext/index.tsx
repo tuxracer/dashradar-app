@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -11,8 +12,8 @@ import type { ReactNode } from "react";
 import { useSettings } from "@/context/SettingsContext";
 import { createDetectionEngine } from "@/lib/detectionEngine";
 import type { DetectionWorkerLike } from "@/lib/detectionEngine";
-import { resolveModels } from "@/lib/detectionModels";
-import { createDetectionSaver } from "@/lib/detectionSaver";
+import { reportableModelName, resolveModels } from "@/lib/detectionModels";
+import { createDetectionSaver, encodeVideoFrame } from "@/lib/detectionSaver";
 import { createDetectionTelemetry } from "@/lib/detectionTelemetry";
 import { ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
 import type { DetectionContextValue } from "./types";
@@ -83,6 +84,7 @@ export const DetectionProvider = ({
   // the scanning clock. Creating it has no side effects, so a discarded
   // StrictMode duplicate costs nothing; the engine is inert until activated.
   const [telemetry] = useState(() => createDetectionTelemetry(activeModel));
+  const [detectionSaver] = useState(createDetectionSaver);
   const [engine] = useState(() =>
     // Read here and never again: the download has to be withheld before the
     // first worker exists, which is earlier than any effect runs.
@@ -90,7 +92,7 @@ export const DetectionProvider = ({
       model: activeModel,
       createWorker,
       telemetry,
-      detectionSaver: createDetectionSaver(),
+      detectionSaver,
       deferModelLoad,
       // Pinned at mount like the model: a worker can only be told at load.
       profileOperations,
@@ -179,15 +181,39 @@ export const DetectionProvider = ({
     };
   }, [telemetry]);
 
+  // The element the engine captures from, kept so a frame saved by hand comes
+  // off the same feed the detector is reading.
+  const videoRef = useRef<HTMLVideoElement>(undefined);
   const attachVideo = useCallback(
     (video: HTMLVideoElement) => {
+      videoRef.current = video;
       engine.setInputs({ video });
     },
     [engine],
   );
   const detachVideo = useCallback(() => {
+    videoRef.current = undefined;
     engine.setInputs({ video: undefined });
   }, [engine]);
+
+  const saveCurrentFrame = useCallback(async () => {
+    const video = videoRef.current;
+    const image = video && (await encodeVideoFrame(video));
+    if (!image) {
+      return false;
+    }
+    detectionSaver.saveNow({
+      trigger: "manual",
+      image,
+      zoom: zoomMode === "2x" ? ZOOM_2X : ZOOM_OFF,
+      confidenceThreshold,
+      model: reportableModelName(activeModel),
+      // None on purpose: the frame is saved because the detector missed
+      // something, and a later scan's boxes would describe a different frame.
+      detections: [],
+    });
+    return true;
+  }, [detectionSaver, zoomMode, confidenceThreshold, activeModel]);
 
   // Gated here rather than in the consumer, so turning the setting off drops the
   // card already on screen the same instant it stops new cutouts, and every
@@ -203,8 +229,17 @@ export const DetectionProvider = ({
       activeModel,
       attachVideo,
       detachVideo,
+      saveCurrentFrame,
     }),
-    [snapshot, shownContact, engine, activeModel, attachVideo, detachVideo],
+    [
+      snapshot,
+      shownContact,
+      engine,
+      activeModel,
+      attachVideo,
+      detachVideo,
+      saveCurrentFrame,
+    ],
   );
 
   return (

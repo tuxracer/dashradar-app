@@ -1866,6 +1866,7 @@ describe("what the pump captures", () => {
   const fakeSaver = (due: boolean) => ({
     due: () => due,
     save: vi.fn<DetectionSaver["save"]>(),
+    saveNow: vi.fn<DetectionSaver["saveNow"]>(),
   });
 
   it("sends the whole frame and asks for it back while a save is due", async () => {

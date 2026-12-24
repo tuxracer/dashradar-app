@@ -763,6 +763,7 @@ export const createDetectionEngine = ({
         // is one the driver was actually alerted to.
         if (message.frame && frame && settings$.value.saveDetections) {
           detectionSaver?.save({
+            trigger: "detection",
             image: message.frame,
             zoom: frame.zoom,
             confidenceThreshold: settings$.value.confidenceThreshold,
