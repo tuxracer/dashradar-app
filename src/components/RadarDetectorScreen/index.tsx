@@ -233,7 +233,7 @@ export const RadarDetectorScreen = ({
         ? (display.heldLabel ?? "Alert")
         : initializingRef.current === true
           ? "Starting up"
-          : "Watching";
+          : "Scanning";
 
       // A photo takes the name's place in the brackets, so the line carries it.
       const where =
@@ -364,7 +364,7 @@ export const RadarDetectorScreen = ({
             data-testid="signal-status"
             className="whitespace-nowrap text-[min(16vh,11vw,7rem)] font-bold uppercase leading-none text-white/10 transition-colors duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[contact=true]:hidden group-data-[phase=idle]:group-data-[starting=true]:text-white/60 group-data-[phase=live]:text-white group-data-[phase=live]:duration-150 group-data-[phase=tail]:text-white motion-reduce:transition-none"
           >
-            {initializing ? "Starting up" : "Watching"}
+            {initializing ? "Starting up" : "Scanning"}
           </span>
           {contact && (
             <canvas
