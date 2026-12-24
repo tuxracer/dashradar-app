@@ -55,6 +55,7 @@ export const SettingsProvider = ({ children }: SettingsProviderProps) => {
       setSceneFov: (deg) => store.setSceneFov(deg),
       toggleZoomIndicator: () => store.toggle("zoomIndicator"),
       toggleRoundTripIndicator: () => store.toggle("roundTripIndicator"),
+      toggleScanIntervalIndicator: () => store.toggle("scanIntervalIndicator"),
       toggleConsoleDiagnostics: () => store.toggle("consoleDiagnostics"),
       toggleSaveDetections: () => store.toggle("saveDetections"),
       toggleCameraPreview: () => store.toggle("cameraPreview"),

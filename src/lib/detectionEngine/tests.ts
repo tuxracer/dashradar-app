@@ -1913,3 +1913,41 @@ describe("what the pump captures", () => {
     expect(saver.save).not.toHaveBeenCalled();
   });
 });
+
+describe("the scan interval", () => {
+  const timing = { preprocessMs: 0, inferenceMs: 0, decodeMs: 0 };
+  const result: WorkerResponse = { type: "detections", detections: [], timing };
+
+  const scanning = async () => {
+    const built = testEngine();
+    built.worker.emit({ type: "ready" });
+    built.engine.setInputs({ video: fakeVideo() });
+    await vi.advanceTimersByTimeAsync(0);
+    return built;
+  };
+
+  it("measures from one answered frame to the next, skipped or scanned", async () => {
+    const { engine, worker } = await scanning();
+    worker.emit(result);
+    await vi.advanceTimersByTimeAsync(1_200);
+    worker.emit({ type: "scan-skipped", gateMs: 0, delta: 0 });
+    expect(engine.getDebugSnapshot().scanIntervalMs).toBe(1_200);
+    await vi.advanceTimersByTimeAsync(1_500);
+    worker.emit(result);
+    expect(engine.getDebugSnapshot().scanIntervalMs).toBe(1_500);
+  });
+
+  it("does not count a pause as an interval", async () => {
+    const { engine, worker } = await scanning();
+    worker.emit(result);
+    await vi.advanceTimersByTimeAsync(1_000);
+    worker.emit(result);
+    engine.setInputs({ settingsOpen: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    engine.setInputs({ settingsOpen: false });
+    await vi.advanceTimersByTimeAsync(0);
+    worker.emit(result);
+    // The reading from before the pause stands until two scans span a gap.
+    expect(engine.getDebugSnapshot().scanIntervalMs).toBe(1_000);
+  });
+});

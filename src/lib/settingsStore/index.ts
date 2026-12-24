@@ -113,6 +113,7 @@ export const createSettingsStore = (): SettingsStore => {
           sceneFov: stored.sceneFov,
           zoomIndicator: stored.zoomIndicator,
           roundTripIndicator: stored.roundTripIndicator,
+          scanIntervalIndicator: stored.scanIntervalIndicator,
           cameraPreview: stored.cameraPreview,
           detectionView: stored.detectionView,
           rawConfidence: stored.rawConfidence,

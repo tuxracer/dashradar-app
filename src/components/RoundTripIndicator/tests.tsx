@@ -10,6 +10,7 @@ const snapshot = (roundTripMs: number): DebugSnapshot => ({
   inferenceMs: 0,
   decodeMs: 0,
   roundTripMs,
+  scanIntervalMs: 0,
   rawCount: 0,
   filteredCount: 0,
   shownCount: 0,

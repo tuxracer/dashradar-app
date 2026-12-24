@@ -34,6 +34,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   sceneFov: SCENE_FOV_DEG_DEFAULT,
   zoomIndicator: false,
   roundTripIndicator: false,
+  scanIntervalIndicator: false,
   cameraPreview: false,
   detectionView: false,
   rawConfidence: false,

@@ -141,6 +141,7 @@ export const DebugOverlay = ({
         </div>
       )}
       <Row label="round-trip" value={ms(debug.roundTripMs)} />
+      <Row label="interval" value={ms(debug.scanIntervalMs)} />
       <Row label="throttle" value={throttleInference ? "on" : "off"} />
       <Row
         label="scene gate"
