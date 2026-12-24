@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSettings } from "@/context/SettingsContext";
 import type { DebugSnapshot, ModelProgress } from "@/context/DetectionContext";
 import type { Size } from "@/lib/detection";
+import { browserName, deviceKind, readDeviceModel } from "@/lib/deviceInfo";
 import type { OperationProfile } from "@/lib/operationProfile";
 import type { BackendProbe } from "@/workers/detection/types";
 import {
@@ -143,10 +144,28 @@ export const DebugOverlay = ({
     return () => window.clearInterval(readout);
   }, [getDebug, showDebug]);
 
+  // Asked for only while the panel is shown, and once: a model does not change.
+  const [deviceModel, setDeviceModel] = useState<string>();
+  useEffect(() => {
+    if (!showDebug) {
+      return;
+    }
+    let cancelled = false;
+    void readDeviceModel().then((model) => {
+      if (!cancelled) {
+        setDeviceModel(model);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showDebug]);
+
   if (!showDebug) {
     return null;
   }
 
+  const kind = deviceKind(navigator.userAgent, navigator.maxTouchPoints);
   const modelPercent =
     modelProgress.totalBytes > 0
       ? `${Math.round((modelProgress.loadedBytes / modelProgress.totalBytes) * 100)}%`
@@ -163,6 +182,11 @@ export const DebugOverlay = ({
         <div className="mb-1 font-semibold tracking-[0.2em] text-white/60">
           DEBUG
         </div>
+        <Row label="browser" value={browserName(navigator.userAgent)} />
+        <Row
+          label="device"
+          value={deviceModel ? `${kind} · ${deviceModel}` : kind}
+        />
         <Row label="graph capture" value={captureSupport(backendProbe)} />
         {backendProbe?.runtimeVersion && (
           <Row
