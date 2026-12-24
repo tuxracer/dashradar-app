@@ -102,6 +102,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "tapToSaveFrame",
+    toggle: "toggleTapToSaveFrame",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "saveDetections",
     toggle: "toggleSaveDetections",
     fresh: false,
@@ -195,6 +201,7 @@ describe("SettingsContext", () => {
       rawConfidence: false,
       consoleDiagnostics: false,
       saveDetections: false,
+      tapToSaveFrame: false,
       profileOperations: false,
     });
   });

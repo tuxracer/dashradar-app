@@ -20,6 +20,19 @@ A few things decide what gets saved:
 - It works on a clip picked from the **Video file** row too, so a recorded
   drive can be mined after the fact.
 
+### Saving what the detector missed
+
+Saved detections only cover what the detector found. For what it should have
+found and did not, switch on **Tap to save frame**: a tap anywhere on the
+screen downloads the frame in view. Taps on a control, such as the settings
+gear, still go to the control.
+
+The whole screen flashes amber and a large SAVED badge shows in the middle for
+about a second, so the result can be read in a glance. A red NO FRAME badge
+means there was no camera frame to take. These files end in `-manual.jpg`,
+carry `dashradar:Trigger` set to `manual`, and have no boxes, since the point
+of saving them is that the model had none to offer. Taps are not rate limited.
+
 Chrome on Android asks once for permission to download multiple files. iOS
 Safari asks before every download, which makes the option impractical there.
 
@@ -43,6 +56,7 @@ re-encoded to add it.
 | Label                         | `Iptc4xmpExt:ImageRegion` / `Name`            | IPTC         |
 | Score                         | `dashradar:Score`, inside the region          | App-specific |
 | The model's own class name    | `dashradar:RawLabel`, inside the region       | App-specific |
+| Why it was saved              | `dashradar:Trigger`, `detection` or `manual`  | App-specific |
 | Model                         | `dashradar:Model`                             | App-specific |
 | Crop factor scanned at        | `dashradar:Zoom`                              | App-specific |
 | Confidence floor              | `dashradar:ConfidenceThreshold`               | App-specific |

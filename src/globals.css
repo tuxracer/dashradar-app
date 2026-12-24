@@ -25,6 +25,44 @@
      unmounts the row. */
   --animate-row-out: row-out 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 
+  /* The answer to a tap that saved a frame: a wash over the whole glass that
+     is gone almost at once, and a badge that arrives, holds long enough to be
+     read in a glance, and leaves by itself. The badge's duration is mirrored
+     by CAPTURE_NOTICE_MS, which is what unmounts it. */
+  --animate-capture-flash: capture-flash 0.7s cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+  --animate-capture-badge: capture-badge 1.4s cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+
+  @keyframes capture-flash {
+    0%,
+    25% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes capture-badge {
+    0% {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+    18% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    72% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.04);
+    }
+  }
+
   @keyframes rise-in {
     from {
       opacity: 0;

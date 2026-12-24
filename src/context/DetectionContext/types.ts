@@ -47,4 +47,9 @@ export type DetectionContextValue = DetectionSnapshot & {
   attachVideo: (video: HTMLVideoElement) => void;
   /** Detach the video element, stopping detection. */
   detachVideo: () => void;
+  /**
+   * Download the frame the feed is showing right now, marked as saved by hand.
+   * Resolves false when there was no frame to take.
+   */
+  saveCurrentFrame: () => Promise<boolean>;
 };

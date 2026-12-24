@@ -76,6 +76,7 @@ const TOGGLE_ROWS: ReadonlyArray<{
   { label: "Round-trip", key: "roundTripIndicator", afterTap: true },
   { label: "Scan interval", key: "scanIntervalIndicator", afterTap: true },
   { label: "Profile operations", key: "profileOperations", afterTap: true },
+  { label: "Tap to save frame", key: "tapToSaveFrame", afterTap: true },
   { label: "Raw confidence", key: "rawConfidence", afterTap: true },
   { label: "Camera preview", key: "cameraPreview", afterTap: true },
   { label: "Detection view", key: "detectionView", afterTap: true },

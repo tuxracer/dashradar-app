@@ -34,6 +34,7 @@ const capture = (
     },
   ],
 ): DetectionCapture => ({
+  trigger: "detection",
   image: jpeg(SOI, JFIF, REST),
   zoom: 1,
   confidenceThreshold: 0.7,
@@ -146,6 +147,21 @@ describe("createDetectionSaver", () => {
     });
   });
 
+  it("saves a frame taken by hand at once, even one with nothing detected in it", async () => {
+    const { save, saveNow, due, download } = saver();
+    save(capture());
+    saveNow({ ...capture([]), trigger: "manual" });
+    await vi.waitFor(() => {
+      expect(download).toHaveBeenCalledTimes(2);
+    });
+    // Told apart by name, since these are the ones to label from scratch.
+    expect(download.mock.calls[1][1]).toMatch(/-manual\.jpg$/);
+    expect(download.mock.calls[0][1]).not.toMatch(/manual/);
+    // And it does not push back the detector's own next save.
+    vi.advanceTimersByTime(DETECTION_SAVE_MIN_INTERVAL_MS);
+    expect(due()).toBe(true);
+  });
+
   it("neither saves nor starts the interval for a frame with no detections", async () => {
     const { save, due, download } = saver();
     save(capture([]));
@@ -157,8 +173,8 @@ describe("createDetectionSaver", () => {
 
 describe("savedFileName", () => {
   it("zero-pads local time so names sort in the order they were taken", () => {
-    const early = savedFileName(new Date(2026, 0, 5, 9, 3, 7, 4));
-    const late = savedFileName(new Date(2026, 10, 5, 9, 3, 7, 4));
+    const early = savedFileName(new Date(2026, 0, 5, 9, 3, 7, 4), "detection");
+    const late = savedFileName(new Date(2026, 10, 5, 9, 3, 7, 4), "detection");
     expect(early).toMatch(/-20260105-090307-004\.jpg$/);
     expect(early < late).toBe(true);
   });

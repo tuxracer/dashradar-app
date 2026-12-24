@@ -52,6 +52,7 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleScanIntervalIndicator: () => void;
   toggleConsoleDiagnostics: () => void;
   toggleSaveDetections: () => void;
+  toggleTapToSaveFrame: () => void;
   toggleProfileOperations: () => void;
   toggleCameraPreview: () => void;
   toggleDetectionView: () => void;
