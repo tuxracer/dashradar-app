@@ -135,6 +135,12 @@ export type Settings = {
    * writes camera frames to the device's storage.
    */
   saveDetections: boolean;
+  /**
+   * Whether the worker times each kind of model operation over its first scans
+   * and the debug overlay lists them. Read at launch only, since the runtime
+   * has to be told before it starts.
+   */
+  profileOperations: boolean;
 };
 
 /**
@@ -167,6 +173,7 @@ export type DeveloperOptions = Pick<
   | "rawConfidence"
   | "consoleDiagnostics"
   | "saveDetections"
+  | "profileOperations"
 >;
 
 /**
@@ -255,6 +262,7 @@ const FIELD_VALIDATORS: {
   rawConfidence: isBoolean,
   consoleDiagnostics: isBoolean,
   saveDetections: isBoolean,
+  profileOperations: isBoolean,
 };
 
 /**

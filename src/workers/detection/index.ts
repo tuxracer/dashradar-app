@@ -12,6 +12,7 @@ import {
 import type { DetectionModel, LoadedModel } from "@/lib/detectionModels";
 import { readOnnxMetadata } from "@/lib/onnxMetadata";
 import type { OnnxMetadata } from "@/lib/onnxMetadata";
+import { PROFILE_SCANS, parseOperationProfile } from "@/lib/operationProfile";
 import { compareScenes, sceneSignature } from "@/lib/sceneChange";
 import type { SceneSignature } from "@/lib/sceneChange";
 import {
@@ -110,6 +111,52 @@ let lastScanned: SceneSignature | undefined;
 
 const post = (message: WorkerResponse, transfer: Transferable[] = []) => {
   self.postMessage(message, transfer);
+};
+
+/**
+ * Operation profiling for this worker's session. On the web the runtime's only
+ * way to hand a profile over is to print it, and it binds `console.log` once as
+ * it starts, so the interception has to be in place before the first session is
+ * created and cannot be added to a running one.
+ */
+const profiling: {
+  enabled: boolean;
+  /** Scans still to time before the profile is collected. */
+  scansLeft: number;
+  /** Where printed lines go while the profile is being written out. */
+  sink: string[] | undefined;
+} = { enabled: false, scansLeft: 0, sink: undefined };
+
+const enableProfiling = () => {
+  profiling.enabled = true;
+  profiling.scansLeft = PROFILE_SCANS;
+  const log = console.log.bind(console);
+  console.log = (...args: unknown[]) => {
+    if (profiling.sink) {
+      profiling.sink.push(args.join(" "));
+    } else {
+      log(...args);
+    }
+  };
+};
+
+/**
+ * End the session's profile and report it. Ending it also stops the runtime
+ * timing each dispatch, so every scan after this one runs at full speed.
+ */
+const reportOperationProfile = (session: InferenceSession) => {
+  profiling.sink = [];
+  try {
+    session.endProfiling();
+    post({
+      type: "operation-profile",
+      profile: parseOperationProfile(profiling.sink),
+    });
+  } catch {
+    // Diagnostic only; a profile that cannot be read must not stop scanning.
+  } finally {
+    profiling.sink = undefined;
+  }
 };
 
 /** wasm-runtime facts reported alongside every session result. */
@@ -274,6 +321,7 @@ const createCaptureModel = async (
     executionProviders: ["webgpu"],
     enableGraphCapture: true,
     preferredOutputLocation: "gpu-buffer",
+    enableProfiling: profiling.enabled,
   });
   onSessionCreated();
   let inputGpuBuffer: GPUBuffer | undefined;
@@ -408,6 +456,7 @@ const createModel = async (
     }
     const session = await InferenceSession.create(weights, {
       executionProviders: ["webgpu"],
+      enableProfiling: profiling.enabled,
     });
     releaseWeights();
     const plain = { session, ...resolveIoNames(session), captureError };
@@ -455,7 +504,13 @@ const watchDeviceLoss = async () => {
   }
 };
 
-const loadModel = async (requested: DetectionModel | undefined) => {
+const loadModel = async (
+  requested: DetectionModel | undefined,
+  profile: boolean,
+) => {
+  if (profile && !profiling.enabled) {
+    enableProfiling();
+  }
   // A different model reads the same road differently.
   lastScanned = undefined;
   if (!(await gpuProbe())) {
@@ -643,6 +698,12 @@ const detect = async ({
       labels = outputs[model.labelsName].data as Float32Array;
     }
     const inferenceMs = performance.now() - inferenceStart;
+    if (profiling.scansLeft > 0) {
+      profiling.scansLeft -= 1;
+      if (profiling.scansLeft === 0) {
+        reportOperationProfile(model.session);
+      }
+    }
 
     const decodeStart = performance.now();
     const decoded = decodeDetections(
@@ -756,7 +817,7 @@ self.onmessage = (event: MessageEvent<unknown>) => {
     return;
   }
   if (request.type === "load") {
-    void loadModel(request.model);
+    void loadModel(request.model, request.profile ?? false);
     return;
   }
   void detect({

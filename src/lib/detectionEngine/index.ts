@@ -139,6 +139,7 @@ export const createDetectionEngine = ({
   telemetry,
   detectionSaver,
   deferModelLoad = false,
+  profileOperations = false,
 }: {
   model: DetectionModel;
   createWorker: () => DetectionWorkerLike;
@@ -147,6 +148,11 @@ export const createDetectionEngine = ({
   detectionSaver?: DetectionSaver;
   /** Start with the weights held back; see `modelLoadAllowed$` below. */
   deferModelLoad?: boolean;
+  /**
+   * Have each worker time the model's operations over its first scans. Fixed
+   * for the engine's life, since a worker can only be told at load.
+   */
+  profileOperations?: boolean;
 }): DetectionEngine => {
   /** How this engine's model is named anywhere it is reported. */
   const reportedModel = reportableModelName(model);
@@ -610,7 +616,7 @@ export const createDetectionEngine = ({
     ])
       .pipe(take(1))
       .subscribe(() => {
-        target.postMessage({ type: "load", model });
+        target.postMessage({ type: "load", model, profile: profileOperations });
       });
     subscriber.next({
       post: (message, transfer) => {
@@ -688,6 +694,10 @@ export const createDetectionEngine = ({
         setStatus(
           wantsToRun(active$.value, inputs$.value) ? "running" : "ready",
         );
+        break;
+      }
+      case "operation-profile": {
+        publish({ operationProfile: message.profile });
         break;
       }
       case "scan-skipped": {

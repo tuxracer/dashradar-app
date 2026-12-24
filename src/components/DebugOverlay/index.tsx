@@ -2,14 +2,17 @@ import { useEffect, useState } from "react";
 import { useSettings } from "@/context/SettingsContext";
 import type { DebugSnapshot, ModelProgress } from "@/context/DetectionContext";
 import type { Size } from "@/lib/detection";
+import type { OperationProfile } from "@/lib/operationProfile";
 import type { BackendProbe } from "@/workers/detection/types";
-import { READOUT_INTERVAL_MS } from "./consts";
+import { OPERATION_ROWS_MAX, READOUT_INTERVAL_MS } from "./consts";
 
 export * from "./consts";
 
 /** Props for DebugOverlay. Data is passed in so it renders without the worker. */
 type DebugOverlayProps = {
   backendProbe: BackendProbe | undefined;
+  /** Per-operation timing, once a profiled session has reported it. */
+  operationProfile: OperationProfile | undefined;
   modelProgress: ModelProgress;
   /** Latest per-frame diagnostics; polled on the readout tick. */
   getDebug: () => DebugSnapshot;
@@ -51,6 +54,38 @@ const modelFile = (probe: BackendProbe | undefined): string => {
 /** Milliseconds to one decimal place, e.g. "5.6 ms". */
 const ms = (value: number): string => `${value.toFixed(1)} ms`;
 
+/** The panel chrome both the readout and the operations list sit in. */
+const PANEL_CLASS =
+  "min-w-40 rounded-lg border border-white/15 bg-black/70 px-3 py-2 font-mono text-[11px] leading-relaxed text-white/85 backdrop-blur-sm";
+
+/**
+ * The slowest operations of a profiled session, each with its share of all the
+ * time measured. The share is what points at a culprit: a device that is slow
+ * across the board keeps the same shares as a fast one, while a driver that
+ * handles one kind of shader badly shows it as one row swallowing the rest.
+ */
+const OperationsPanel = ({ profile }: { profile: OperationProfile }) => {
+  const totalMs = profile.operations.reduce((sum, { ms }) => sum + ms, 0);
+  return (
+    <div className={PANEL_CLASS}>
+      <div className="mb-1 font-semibold tracking-[0.2em] text-white/60">
+        OPERATIONS
+      </div>
+      <Row label="timed" value={`${ms(totalMs)} · ${profile.scans} scans`} />
+      {!profile.gpuTimed && <Row label="gpu timing" value="unsupported" />}
+      {profile.operations
+        .slice(0, OPERATION_ROWS_MAX)
+        .map(({ op, site, ms: opMs, count }) => (
+          <Row
+            key={`${site}:${op}`}
+            label={`${op}${site === "cpu" ? " (cpu)" : ""} ×${Math.round(count)}`}
+            value={`${ms(opMs)} · ${totalMs > 0 ? Math.round((opMs / totalMs) * 100) : 0}%`}
+          />
+        ))}
+    </div>
+  );
+};
+
 /**
  * The gate's running tally. The raw pair rather than the share alone, because a
  * high rate over four scans means nothing.
@@ -75,13 +110,19 @@ const Row = ({ label, value }: { label: string; value: string }) => (
  */
 export const DebugOverlay = ({
   backendProbe,
+  operationProfile,
   modelProgress,
   getDebug,
   videoSize,
   viewportSize,
 }: DebugOverlayProps) => {
-  const { showDebug, throttleInference, sceneChangeGate, zoomMode } =
-    useSettings();
+  const {
+    showDebug,
+    throttleInference,
+    sceneChangeGate,
+    zoomMode,
+    profileOperations,
+  } = useSettings();
 
   const [debug, setDebug] = useState<DebugSnapshot>(getDebug);
   useEffect(() => {
@@ -111,72 +152,80 @@ export const DebugOverlay = ({
     : "unknown";
 
   return (
-    <div className="pointer-events-none absolute left-4 top-[max(3.5rem,calc(env(safe-area-inset-top)+2.75rem))] z-20 min-w-40 rounded-lg border border-white/15 bg-black/70 px-3 py-2 font-mono text-[11px] leading-relaxed text-white/85 backdrop-blur-sm">
-      <div className="mb-1 font-semibold tracking-[0.2em] text-white/60">
-        DEBUG
-      </div>
-      <Row label="graph capture" value={captureSupport(backendProbe)} />
-      {backendProbe && (
+    // Wraps, so the operations list sits beside the readout in landscape, where
+    // there is no height for it below, and under it in portrait.
+    <div className="pointer-events-none absolute left-4 right-4 top-[max(3.5rem,calc(env(safe-area-inset-top)+2.75rem))] z-20 flex flex-wrap items-start gap-2">
+      <div className={PANEL_CLASS}>
+        <div className="mb-1 font-semibold tracking-[0.2em] text-white/60">
+          DEBUG
+        </div>
+        <Row label="graph capture" value={captureSupport(backendProbe)} />
+        {backendProbe && (
+          <Row
+            label="ort wasm"
+            value={`${backendProbe.threads}T · ${
+              backendProbe.crossOriginIsolated ? "isolated" : "not isolated"
+            }`}
+          />
+        )}
+        {backendProbe?.sessionError && (
+          <div className="mt-1 border-t border-white/10 pt-1">
+            <div className="text-white/50">wgpu session error</div>
+            <div className="break-words text-hud-amber">
+              {backendProbe.sessionError}
+            </div>
+          </div>
+        )}
+        {backendProbe?.graphCaptureError && (
+          <div className="mt-1 border-t border-white/10 pt-1">
+            <div className="text-white/50">graph capture error</div>
+            <div className="break-words text-hud-amber">
+              {backendProbe.graphCaptureError}
+            </div>
+          </div>
+        )}
+        <Row label="round-trip" value={ms(debug.roundTripMs)} />
+        <Row label="interval" value={ms(debug.scanIntervalMs)} />
+        <Row label="throttle" value={throttleInference ? "on" : "off"} />
         <Row
-          label="ort wasm"
-          value={`${backendProbe.threads}T · ${
-            backendProbe.crossOriginIsolated ? "isolated" : "not isolated"
-          }`}
+          label="scene gate"
+          value={
+            sceneChangeGate
+              ? `Δ${debug.sceneDelta.toFixed(1)} · ${debug.scanSkips} held`
+              : "off"
+          }
         />
-      )}
-      {backendProbe?.sessionError && (
-        <div className="mt-1 border-t border-white/10 pt-1">
-          <div className="text-white/50">wgpu session error</div>
-          <div className="break-words text-hud-amber">
-            {backendProbe.sessionError}
-          </div>
-        </div>
-      )}
-      {backendProbe?.graphCaptureError && (
-        <div className="mt-1 border-t border-white/10 pt-1">
-          <div className="text-white/50">graph capture error</div>
-          <div className="break-words text-hud-amber">
-            {backendProbe.graphCaptureError}
-          </div>
-        </div>
-      )}
-      <Row label="round-trip" value={ms(debug.roundTripMs)} />
-      <Row label="interval" value={ms(debug.scanIntervalMs)} />
-      <Row label="throttle" value={throttleInference ? "on" : "off"} />
-      <Row
-        label="scene gate"
-        value={
-          sceneChangeGate
-            ? `Δ${debug.sceneDelta.toFixed(1)} · ${debug.scanSkips} held`
-            : "off"
-        }
-      />
-      {sceneChangeGate && <Row label="gate scans" value={gateScans(debug)} />}
-      <Row label="zoom" value={`${zoomMode} · ${debug.zoom}x`} />
-      <Row
-        label="pacing"
-        value={`${ms(debug.pacingDelayMs)} · ${debug.pacingRule}`}
-      />
-      <Row label="capture" value={ms(debug.captureMs)} />
-      {debug.captureFailures > 0 && (
-        <Row label="capture retries" value={`${debug.captureFailures}`} />
-      )}
-      <Row label="preprocess" value={ms(debug.preprocessMs)} />
-      <Row label="inference" value={ms(debug.inferenceMs)} />
-      <Row label="decode" value={ms(debug.decodeMs)} />
-      <Row label="overhead" value={ms(debug.overheadMs)} />
-      <Row
-        label="detections"
-        value={`${debug.shownCount} / ${debug.filteredCount} / ${debug.rawCount}`}
-      />
-      <Row
-        label="viewport"
-        value={`${viewportSize.width}x${viewportSize.height}`}
-      />
-      <Row label="video" value={videoLabel} />
-      <Row label="dpr" value={`${window.devicePixelRatio}`} />
-      <Row label="model" value={modelPercent} />
-      <Row label="weights" value={modelFile(backendProbe)} />
+        {sceneChangeGate && <Row label="gate scans" value={gateScans(debug)} />}
+        <Row label="zoom" value={`${zoomMode} · ${debug.zoom}x`} />
+        <Row
+          label="pacing"
+          value={`${ms(debug.pacingDelayMs)} · ${debug.pacingRule}`}
+        />
+        <Row label="capture" value={ms(debug.captureMs)} />
+        {debug.captureFailures > 0 && (
+          <Row label="capture retries" value={`${debug.captureFailures}`} />
+        )}
+        <Row label="preprocess" value={ms(debug.preprocessMs)} />
+        <Row label="inference" value={ms(debug.inferenceMs)} />
+        <Row label="decode" value={ms(debug.decodeMs)} />
+        <Row label="overhead" value={ms(debug.overheadMs)} />
+        <Row
+          label="detections"
+          value={`${debug.shownCount} / ${debug.filteredCount} / ${debug.rawCount}`}
+        />
+        <Row
+          label="viewport"
+          value={`${viewportSize.width}x${viewportSize.height}`}
+        />
+        <Row label="video" value={videoLabel} />
+        <Row label="dpr" value={`${window.devicePixelRatio}`} />
+        <Row label="model" value={modelPercent} />
+        <Row label="weights" value={modelFile(backendProbe)} />
+        {profileOperations && !operationProfile && (
+          <Row label="operations" value="timing" />
+        )}
+      </div>
+      {operationProfile && <OperationsPanel profile={operationProfile} />}
     </div>
   );
 };

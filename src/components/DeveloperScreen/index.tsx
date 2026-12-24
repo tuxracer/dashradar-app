@@ -86,6 +86,8 @@ export const DeveloperScreen = ({
     toggleConsoleDiagnostics,
     saveDetections,
     toggleSaveDetections,
+    profileOperations,
+    toggleProfileOperations,
   } = useSettings();
   const { source, setVideoFile, clearVideoFile } = useVideoSource();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -129,6 +131,17 @@ export const DeveloperScreen = ({
           description="Shows timing and detection diagnostics."
           on={showDebug}
           onToggle={toggleShowDebug}
+        />
+      ),
+    },
+    {
+      key: "profileOperations",
+      row: (
+        <ToggleRow
+          label="Profile operations"
+          description="Times each model operation from the next launch."
+          on={profileOperations}
+          onToggle={toggleProfileOperations}
         />
       ),
     },

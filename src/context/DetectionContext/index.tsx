@@ -69,6 +69,7 @@ export const DetectionProvider = ({
     confidenceThreshold,
     consoleDiagnostics,
     saveDetections,
+    profileOperations,
     modelIds,
     settingsOpen,
     detectionView,
@@ -91,6 +92,8 @@ export const DetectionProvider = ({
       telemetry,
       detectionSaver: createDetectionSaver(),
       deferModelLoad,
+      // Pinned at mount like the model: a worker can only be told at load.
+      profileOperations,
     }),
   );
 

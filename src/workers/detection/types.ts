@@ -2,6 +2,8 @@ import { isBoolean, isNumber, isPlainObject, isString } from "remeda";
 import { isDetectionClass, isDetectionModel } from "@/lib/detectionModels";
 import type { DetectionClass, DetectionModel } from "@/lib/detectionModels";
 import { isOnnxMetadata } from "@/lib/onnxMetadata";
+import { isOperationProfile } from "@/lib/operationProfile";
+import type { OperationProfile } from "@/lib/operationProfile";
 import type { OnnxMetadata } from "@/lib/onnxMetadata";
 import type { RawDetection } from "@/types";
 import { isRawDetection } from "@/types";
@@ -84,7 +86,16 @@ export type WorkerRequest =
    * localStorage to read the selection from; an omitted entry loads
    * DEFAULT_MODEL, keeping a recycle safe whatever storage does.
    */
-  | { type: "load"; model?: DetectionModel }
+  | {
+      type: "load";
+      model?: DetectionModel;
+      /**
+       * Build the session with profiling on and report per-operation timing
+       * after its first scans. Decided at load because the runtime's console
+       * output has to be intercepted before the runtime starts.
+       */
+      profile?: boolean;
+    }
   | {
       type: "detect";
       frame: ImageBitmap;
@@ -137,7 +148,10 @@ export const isWorkerRequest = (value: unknown): value is WorkerRequest => {
     return true;
   }
   if (value.type === "load") {
-    return value.model === undefined || isDetectionModel(value.model);
+    return (
+      (value.model === undefined || isDetectionModel(value.model)) &&
+      (value.profile === undefined || isBoolean(value.profile))
+    );
   }
   return (
     value.type === "detect" &&
@@ -304,6 +318,8 @@ export type WorkerResponse =
       delta: number;
       wasmHeapBytes?: number;
     }
+  /** Sent once per profiled session, after its first scans. */
+  | { type: "operation-profile"; profile: OperationProfile }
   | {
       type: "worker-error";
       code: DetectionErrorCode;
@@ -357,6 +373,8 @@ export const isWorkerResponse = (value: unknown): value is WorkerResponse => {
         (value.sceneDelta === undefined || isNumber(value.sceneDelta)) &&
         (value.wasmHeapBytes === undefined || isNumber(value.wasmHeapBytes))
       );
+    case "operation-profile":
+      return isOperationProfile(value.profile);
     case "scan-skipped":
       return (
         isNumber(value.gateMs) &&

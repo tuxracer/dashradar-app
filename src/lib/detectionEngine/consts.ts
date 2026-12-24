@@ -102,6 +102,7 @@ export const INITIAL_SNAPSHOT: DetectionSnapshot = {
   status: "loading-model",
   backendProbe: undefined,
   loadedClasses: undefined,
+  operationProfile: undefined,
   downloadingModel: false,
   modelProgress: { loadedBytes: 0, totalBytes: 0 },
   hud: undefined,

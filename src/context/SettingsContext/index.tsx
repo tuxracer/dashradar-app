@@ -58,6 +58,7 @@ export const SettingsProvider = ({ children }: SettingsProviderProps) => {
       toggleScanIntervalIndicator: () => store.toggle("scanIntervalIndicator"),
       toggleConsoleDiagnostics: () => store.toggle("consoleDiagnostics"),
       toggleSaveDetections: () => store.toggle("saveDetections"),
+      toggleProfileOperations: () => store.toggle("profileOperations"),
       toggleCameraPreview: () => store.toggle("cameraPreview"),
       toggleDetectionView: () => store.toggle("detectionView"),
       toggleRawConfidence: () => store.toggle("rawConfidence"),
