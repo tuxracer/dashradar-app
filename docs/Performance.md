@@ -96,6 +96,10 @@ reading, and no operation ran on the CPU.
 | SkipLayerNormalization | 7             | 13.9 ms  | 2%    | 2.0 ms  |
 | Div                    | 18            | 12.7 ms  | 1%    | 0.7 ms  |
 
+A second profile eleven minutes later, after a relaunch, came back within 1% on
+every row: 874.4 ms timed, layer normalization 421.3 ms and 48%. The result is
+repeatable, not one odd run.
+
 ### What this says
 
 **The slowness is not uniform.** Layer normalization is light arithmetic and
