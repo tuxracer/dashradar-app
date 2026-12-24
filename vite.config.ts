@@ -148,8 +148,8 @@ const pwa = () =>
         "Turn your phone into a dashcam with live on-device object detection. Runs entirely in the browser, works offline, and no data leaves your device.",
       display: "standalone",
       start_url: "/",
-      background_color: "#0B0A10",
-      theme_color: "#0B0A10",
+      background_color: "#000000",
+      theme_color: "#000000",
       icons: [
         { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
         { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
