@@ -30,7 +30,7 @@ const capture = (
     {
       label: "police",
       score: 0.8,
-      box: { xmin: 0.125, ymin: 0.25, xmax: 0.375, ymax: 0.75 },
+      box: { xmin: 0.4, ymin: 0.5, xmax: 0.6, ymax: 0.8 },
     },
   ],
 ): DetectionCapture => ({
@@ -76,12 +76,13 @@ describe("embedXmp", () => {
 });
 
 describe("buildXmpPacket", () => {
-  it("writes each box as a corner plus a size, in fractions of the image", () => {
+  // 0.6 - 0.4 and 0.8 - 0.5 are not 0.2 and 0.3 in floating point.
+  it("writes each box as a corner plus a size, free of float noise", () => {
     const packet = buildXmpPacket(capture(), new Date());
-    expect(packet).toContain("<Iptc4xmpExt:rbX>0.125</Iptc4xmpExt:rbX>");
-    expect(packet).toContain("<Iptc4xmpExt:rbY>0.25</Iptc4xmpExt:rbY>");
-    expect(packet).toContain("<Iptc4xmpExt:rbW>0.25</Iptc4xmpExt:rbW>");
-    expect(packet).toContain("<Iptc4xmpExt:rbH>0.5</Iptc4xmpExt:rbH>");
+    expect(packet).toContain("<Iptc4xmpExt:rbX>0.4</Iptc4xmpExt:rbX>");
+    expect(packet).toContain("<Iptc4xmpExt:rbY>0.5</Iptc4xmpExt:rbY>");
+    expect(packet).toContain("<Iptc4xmpExt:rbW>0.2</Iptc4xmpExt:rbW>");
+    expect(packet).toContain("<Iptc4xmpExt:rbH>0.3</Iptc4xmpExt:rbH>");
   });
 
   it("stays well-formed XML whatever a model names its classes", () => {
