@@ -5,9 +5,11 @@ inside the model, and what we have learned about why. Add a section here
 whenever a device is profiled, so a regression or a driver fix has something to
 be compared against.
 
-Status as of December 2026: one device profiled, a Pixel 11 Pro Fold, which runs
-the model several times slower than an iPhone. About half of that time is one
-kind of operation, layer normalization. No fix has been tried yet.
+Status as of December 2026: two devices profiled. A Pixel 11 Pro Fold runs the
+model about eight times slower than an iPhone 17 Pro Max. Nearly half of the
+Fold's time is one kind of operation, layer normalization, which is over a
+hundred times slower there than on the iPhone while everything else is three to
+twenty-five times slower. No fix has been tried yet.
 
 ## Taking a profile
 
@@ -74,10 +76,6 @@ Inference is about 95% of the round trip. Capturing the frame, moving it to the
 worker, and decoding the result are all negligible, so nothing in the app's own
 pipeline accounts for the slowness.
 
-For comparison, an iPhone 16e turns in round trips of 250 to 280 ms on the same
-model (see [iPhone.md](iPhone.md)). No operation profile has been taken on an
-iPhone yet.
-
 ### Where inference's time goes
 
 Averaged over 5 scans. The timed total was 878.5 ms, matching the inference
@@ -104,8 +102,9 @@ repeatable, not one odd run.
 
 **The slowness is not uniform.** Layer normalization is light arithmetic and
 should be a few percent of a transformer's time, well behind the matrix
-multiplies. Here one run costs four to six times what a matrix multiply does,
-and the 38 of them are nearly half the scan.
+multiplies, which is what the iPhone profile below shows: 3% there. Here one
+run costs four to six times what a matrix multiply does, and the 38 of them are
+nearly half the scan.
 
 **The likely cause is the shape of the runtime's shader, not the amount of
 work.** In onnxruntime 1.27.0 the WebGPU layer normalization shader
@@ -119,7 +118,8 @@ documented, and have not confirmed it by changing the shader.
 
 **The GPU is also slower at ordinary work.** With layer normalization at zero a
 scan would still take about 460 ms, so the fused and plain matrix multiplies
-(Gemm and MatMul) are slow here too.
+(Gemm and MatMul) are slow here too. The comparison with the iPhone below puts
+numbers on both halves.
 
 **Graph capture is not the problem.** It is on, and its fallback was not taken.
 
@@ -162,8 +162,94 @@ Cheapest first. Each one is judged by taking the profile again.
    gain is uncertain.
 3. **Take the same profile with Throttle inference on and the phone cool**, to
    separate heat from the driver. Both readings above were taken unthrottled.
-4. **Take a profile on an iPhone**, to see what share layer normalization takes
-   on a GPU where the model runs well.
+
+## iPhone 17 Pro Max
+
+Measured 24 December 2026, in Safari, portrait, minutes after the Fold's second
+profile and on the same build.
+
+| Setup        | Value                                                                          |
+| ------------ | ------------------------------------------------------------------------------ |
+| Chip         | Apple A19 Pro                                                                  |
+| Model        | `tuxracer/las-vegas-metro-rfdetr-nano`, `onnx/model_fp16.onnx`, weights `v1.0` |
+| Runtime      | onnxruntime-web 1.27.0, WebGPU, graph capture disabled (WebKit never uses it)  |
+| wasm runtime | 4 threads, cross-origin isolated                                               |
+| Camera frame | 1024x1024, zoom 1x                                                             |
+| Throttle     | Off                                                                            |
+| iOS version  | Not recorded                                                                   |
+
+| Stage      | Reading  |
+| ---------- | -------- |
+| Round trip | 111.5 ms |
+| Inference  | 106.9 ms |
+| Preprocess | 2.5 ms   |
+| Capture    | 2.1 ms   |
+| Decode     | 0.0 ms   |
+| Overhead   | 2.1 ms   |
+
+Averaged over 5 scans, 95.7 ms timed, no operation on the CPU:
+
+| Operation          | Runs per scan | Per scan | Share |
+| ------------------ | ------------- | -------- | ----- |
+| Gemm               | 102           | 40.3 ms  | 42%   |
+| MatMul             | 28            | 23.9 ms  | 25%   |
+| Transpose          | 81            | 10.7 ms  | 11%   |
+| Conv               | 9             | 4.7 ms   | 5%    |
+| Mul                | 70            | 3.5 ms   | 4%    |
+| Softmax            | 16            | 3.2 ms   | 3%    |
+| LayerNormalization | 38            | 3.1 ms   | 3%    |
+| Slice              | 24            | 2.3 ms   | 2%    |
+| Add                | 45            | 1.3 ms   | 1%    |
+| Div                | 18            | 0.5 ms   | 1%    |
+
+This is the shape the model should have: the matrix multiplies carry two thirds
+of the time and layer normalization is 3%. `SkipLayerNormalization` is absent
+from the list because it fell below the ten slowest, not because it did not run.
+
+## The Fold against the iPhone
+
+Same model, same runtime, same build, same operation counts. The Fold's figures
+are from its second profile.
+
+| Operation          | Fold     | iPhone   | Times slower |
+| ------------------ | -------- | -------- | ------------ |
+| LayerNormalization | 421.3 ms | 3.1 ms   | 136          |
+| Div                | 12.5 ms  | 0.5 ms   | 25           |
+| Add                | 21.2 ms  | 1.3 ms   | 16           |
+| Mul                | 37.4 ms  | 3.5 ms   | 11           |
+| Softmax            | 26.0 ms  | 3.2 ms   | 8            |
+| Conv               | 22.1 ms  | 4.7 ms   | 4.7          |
+| Gemm               | 180.1 ms | 40.3 ms  | 4.5          |
+| MatMul             | 80.1 ms  | 23.9 ms  | 3.4          |
+| Transpose          | 27.5 ms  | 10.7 ms  | 2.6          |
+| **Inference**      | 858.3 ms | 106.9 ms | 8.0          |
+| **Preprocess**     | 78.9 ms  | 2.5 ms   | 32           |
+
+Three separate things are going on.
+
+**Heavy arithmetic is three to five times slower.** Conv, Gemm, and MatMul are
+where raw GPU throughput shows, and that ratio is about what the hardware gap
+between these two chips would predict. Nothing about it looks broken.
+
+**Layer normalization is a different kind of slow.** At 136 times it is thirty
+times worse than the heavy operations on the same phone, running the same
+shader that costs the iPhone 0.08 ms a time. That rules out the model and the
+runtime's shader being slow in themselves, and leaves how the PowerVR driver
+executes it. If it ran at the Gemm ratio instead, it would cost about 14 ms and
+the Fold's scan would be near 470 ms: still five times the iPhone, but half of
+what it is.
+
+**The small element-wise operations are ten to twenty-five times slower.** Add,
+Mul, and Div do almost no arithmetic, so their cost is mostly the fixed price of
+dispatching a GPU pass at all. The Fold pays roughly half a millisecond for
+each, the iPhone a few hundredths. Profiling puts every operation in its own
+pass, so a normal scan may pay less of this than the profile shows.
+
+Preprocessing is outside the model and outside the profile, but it is the
+largest ratio after layer normalization. That stage draws the frame to a canvas
+and reads the pixels back, and the readback is a likely place for the Fold's
+time to go. It is under a tenth of the Fold's round trip, so it is not the
+first thing to fix.
 
 ## Adding a device
 
