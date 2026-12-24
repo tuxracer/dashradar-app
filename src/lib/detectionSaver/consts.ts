@@ -32,3 +32,9 @@ export const JPEG_SEGMENT_MAX_PAYLOAD_BYTES = 65_533;
  */
 export const DASHRADAR_XMP_NAMESPACE =
   "https://github.com/tuxracer/dashradar-app/ns/1.0/";
+
+/**
+ * Decimal places kept on a saved box edge or score. A millionth of a frame is
+ * far below a pixel.
+ */
+export const XMP_NUMBER_DECIMALS = 6;

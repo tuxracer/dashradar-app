@@ -6,6 +6,7 @@ import {
   DOWNLOAD_URL_LIFETIME_MS,
   JPEG_SEGMENT_MAX_PAYLOAD_BYTES,
   SAVED_FILE_PREFIX,
+  XMP_NUMBER_DECIMALS,
   XMP_SEGMENT_HEADER,
 } from "./consts";
 import type { DetectionCapture, DetectionSaver } from "./types";
@@ -20,6 +21,13 @@ export const savedFileName = (at: Date): string =>
   `${SAVED_FILE_PREFIX}-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}` +
   `-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}` +
   `-${pad(at.getMilliseconds(), 3)}.jpg`;
+
+/**
+ * A number as XMP text. Rounded because a box edge computed by subtraction picks
+ * up float noise, and readers hand a 17-digit value back as a string.
+ */
+const xmpNumber = (value: number): string =>
+  String(Number(value.toFixed(XMP_NUMBER_DECIMALS)));
 
 // Labels come out of a model file's metadata, so they are untrusted text.
 const escapeXml = (value: string): string =>
@@ -43,13 +51,13 @@ export const buildXmpPacket = (capture: DetectionCapture, at: Date): string => {
         `<Iptc4xmpExt:RegionBoundary rdf:parseType="Resource">`,
         `<Iptc4xmpExt:rbShape>rectangle</Iptc4xmpExt:rbShape>`,
         `<Iptc4xmpExt:rbUnit>relative</Iptc4xmpExt:rbUnit>`,
-        `<Iptc4xmpExt:rbX>${box.xmin}</Iptc4xmpExt:rbX>`,
-        `<Iptc4xmpExt:rbY>${box.ymin}</Iptc4xmpExt:rbY>`,
-        `<Iptc4xmpExt:rbW>${box.xmax - box.xmin}</Iptc4xmpExt:rbW>`,
-        `<Iptc4xmpExt:rbH>${box.ymax - box.ymin}</Iptc4xmpExt:rbH>`,
+        `<Iptc4xmpExt:rbX>${xmpNumber(box.xmin)}</Iptc4xmpExt:rbX>`,
+        `<Iptc4xmpExt:rbY>${xmpNumber(box.ymin)}</Iptc4xmpExt:rbY>`,
+        `<Iptc4xmpExt:rbW>${xmpNumber(box.xmax - box.xmin)}</Iptc4xmpExt:rbW>`,
+        `<Iptc4xmpExt:rbH>${xmpNumber(box.ymax - box.ymin)}</Iptc4xmpExt:rbH>`,
         `</Iptc4xmpExt:RegionBoundary>`,
         `<Iptc4xmpExt:Name><rdf:Alt><rdf:li xml:lang="x-default">${escapeXml(label)}</rdf:li></rdf:Alt></Iptc4xmpExt:Name>`,
-        `<dashradar:Score>${score}</dashradar:Score>`,
+        `<dashradar:Score>${xmpNumber(score)}</dashradar:Score>`,
         rawLabel === undefined
           ? ""
           : `<dashradar:RawLabel>${escapeXml(rawLabel)}</dashradar:RawLabel>`,
