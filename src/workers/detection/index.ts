@@ -40,7 +40,8 @@ import { installWasmMemoryCapture, wasmHeapBytes } from "./wasmMemory";
 declare const self: DedicatedWorkerGlobalScope;
 
 // Same-origin rather than a CDN, so cross-origin isolation does not block it.
-env.wasm.wasmPaths = `${import.meta.env.BASE_URL}ort/`;
+// The version is in the path so a cached binary can never be an older one.
+env.wasm.wasmPaths = `${import.meta.env.BASE_URL}ort/${__ORT_VERSION__}/`;
 
 // Must run before the runtime instantiates; see ./wasmMemory.
 installWasmMemoryCapture();

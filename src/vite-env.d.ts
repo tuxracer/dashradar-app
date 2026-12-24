@@ -22,3 +22,10 @@ declare const __APP_VERSION__: string;
  * vite.config.ts `define`). "unknown" when git/Vercel provided no SHA.
  */
 declare const __COMMIT_SHA__: string;
+
+/**
+ * Version of the installed onnxruntime-web, injected at build time (see
+ * vite.config.ts `define`). Names the directory its runtime files are served
+ * from.
+ */
+declare const __ORT_VERSION__: string;
