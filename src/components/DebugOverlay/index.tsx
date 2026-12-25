@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSettings } from "@/context/SettingsContext";
 import type { DebugSnapshot, ModelProgress } from "@/context/DetectionContext";
 import type { Size } from "@/lib/detection";
@@ -9,6 +9,9 @@ import type { OperationProfile } from "@/lib/operationProfile";
 import type { BackendProbe } from "@/workers/detection/types";
 import {
   CLASS_LABELS_MAX,
+  FONT_SIZE_MAX_PX,
+  FONT_SIZE_MIN_PX,
+  FONT_SIZE_STEP_PX,
   OPERATION_ROWS_MAX,
   READOUT_INTERVAL_MS,
   RUNTIME_NAME,
@@ -88,9 +91,17 @@ const exporter = (probe: BackendProbe | undefined): string | undefined => {
 /** Milliseconds to one decimal place, e.g. "5.6 ms". */
 const ms = (value: number): string => `${value.toFixed(1)} ms`;
 
-/** The panel chrome both the readout and the operations list sit in. */
+/**
+ * The chrome every panel sits in. Sized in em with no font size of its own, so
+ * the whole panel follows the size the overlay fits onto its container.
+ */
 const PANEL_CLASS =
-  "min-w-40 rounded-lg border border-white/15 bg-black/70 px-3 py-2 font-mono text-[11px] leading-relaxed text-white/85 backdrop-blur-sm";
+  "min-w-[14em] rounded-lg border border-white/15 bg-black/70 px-[1em] py-[0.7em] font-mono leading-relaxed text-white/85 backdrop-blur-sm";
+
+/** Whether the panels spill past the box the overlay is given. */
+const overflows = (element: HTMLElement): boolean =>
+  element.scrollHeight > element.clientHeight ||
+  element.scrollWidth > element.clientWidth;
 
 /**
  * The slowest operations of a profiled session, each with its share of all the
@@ -173,7 +184,7 @@ const gateScans = ({ scansTotal, skipsTotal }: DebugSnapshot): string => {
 
 /** One label/value line in the panel. */
 const Row = ({ label, value }: { label: string; value: string }) => (
-  <div className="flex justify-between gap-4">
+  <div className="flex justify-between gap-[1.4em]">
     <span className="text-white/50">{label}</span>
     <span className="text-hud-amber">{value}</span>
   </div>
@@ -233,6 +244,28 @@ export const DebugOverlay = ({
     };
   }, [showDebug]);
 
+  // Shrinks the type until every panel is on screen. Written to the DOM rather
+  // than held in state, so a fit costs no extra render. Growing back needs a
+  // remeasure from the top, so it happens only when the room or the panel set
+  // changes; every other render pays one overflow read.
+  const container = useRef<HTMLDivElement>(null);
+  const fitted = useRef({ key: "", size: FONT_SIZE_MAX_PX });
+  const fitKey = `${viewportSize.width}x${viewportSize.height}:${operationProfile !== undefined}`;
+  useLayoutEffect(() => {
+    const element = container.current;
+    if (!element) {
+      return;
+    }
+    let size =
+      fitted.current.key === fitKey ? fitted.current.size : FONT_SIZE_MAX_PX;
+    element.style.fontSize = `${size}px`;
+    while (size > FONT_SIZE_MIN_PX && overflows(element)) {
+      size = Math.max(FONT_SIZE_MIN_PX, size - FONT_SIZE_STEP_PX);
+      element.style.fontSize = `${size}px`;
+    }
+    fitted.current = { key: fitKey, size };
+  });
+
   if (!showDebug) {
     return null;
   }
@@ -245,7 +278,10 @@ export const DebugOverlay = ({
   return (
     // Wraps, so the other panels sit beside the readout in landscape, where
     // there is no height for them below, and under it in portrait.
-    <div className="pointer-events-none absolute left-4 right-4 top-[max(3.5rem,calc(env(safe-area-inset-top)+2.75rem))] z-20 flex flex-wrap items-start gap-2">
+    <div
+      ref={container}
+      className="pointer-events-none absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-4 right-4 top-[max(3.5rem,calc(env(safe-area-inset-top)+2.75rem))] z-20 flex flex-wrap content-start items-start gap-2"
+    >
       <div className={PANEL_CLASS}>
         <div className="mb-1 font-semibold tracking-[0.2em] text-white/60">
           DEBUG
