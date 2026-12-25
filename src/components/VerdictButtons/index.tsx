@@ -4,7 +4,11 @@ import { useSampleUpload } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
 import { offerCutoutRegion } from "@/lib/roboflowUpload";
 import type { Verdict } from "@/lib/roboflowUpload";
-import { VERDICT_CONFIRM_MS, VERDICT_PICTURE_MAX_SIDE_PX } from "./consts";
+import {
+  MS_PER_SECOND,
+  VERDICT_CONFIRM_MS,
+  VERDICT_PICTURE_MAX_SIDE_PX,
+} from "./consts";
 
 export * from "./consts";
 
@@ -38,11 +42,39 @@ const HALVES: readonly {
   },
 ];
 
+const secondsUntil = (endsAt: number) =>
+  Math.max(0, Math.ceil((endsAt - Date.now()) / MS_PER_SECOND));
+
+/**
+ * The seconds left before silence is taken as a thumbs down. A stepped
+ * number on a one-second timer, so an open question costs a frame a second
+ * rather than a running animation. Keyed by its deadline, so a new one starts
+ * it over.
+ */
+const Countdown = ({ endsAt }: { endsAt: number }) => {
+  const [seconds, setSeconds] = useState(() => secondsUntil(endsAt));
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSeconds(secondsUntil(endsAt));
+    }, MS_PER_SECOND);
+    return () => window.clearInterval(timer);
+  }, [endsAt]);
+  return (
+    <span
+      data-testid="verdict-countdown"
+      className="text-[min(9vh,2.75rem)] font-bold leading-none tabular-nums"
+    >
+      {seconds}
+    </span>
+  );
+};
+
 /**
  * Developer option: while a detection is waiting to upload, the glass itself
  * is the question. A tap anywhere on the left half says the detection was
  * wrong and sends the frame as holding nothing; anywhere on the right says it
- * was right and sends it with the model's boxes. Half a screen is a target a
+ * was right and sends it with the model's boxes. No tap is taken as wrong, and
+ * the number under that thumb counts down to it. Half a screen is a target a
  * hand finds without a look. Between them sits the picture being asked about,
  * which lets taps through to the half under it. The halves are tinted, not
  * opaque, so the meter stays readable underneath, and they stop short of the
@@ -127,6 +159,14 @@ export const VerdictButtons = () => {
               <span className="pl-[0.24em] text-[min(5vh,1.5rem)] font-bold tracking-[0.24em]">
                 {word}
               </span>
+              {verdict === "wrong" &&
+                !chosen &&
+                upload.offerEndsAt !== undefined && (
+                  <Countdown
+                    key={upload.offerEndsAt}
+                    endsAt={upload.offerEndsAt}
+                  />
+                )}
             </span>
           </button>
         ),

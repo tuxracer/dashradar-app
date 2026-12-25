@@ -510,8 +510,9 @@ export const createIndexedDbUploadLog = (): UploadLog => {
  * detector scanned. A frame someone asked for by hand
  * is queued unlabeled at once. A detection first waits for a thumbs up or
  * down: up attaches the model's boxes, down marks the image as holding
- * nothing, and no answer within VERDICT_OFFER_MS uploads it unlabeled, as
- * does a detection inside VERDICT_COOLDOWN_MS of the last question. Every
+ * nothing, and no answer within VERDICT_OFFER_MS counts as a thumbs down. A
+ * detection inside VERDICT_COOLDOWN_MS of the last question uploads
+ * unlabeled. Every
  * frame goes through the stored queue, so one taken with no signal uploads
  * when the connection returns, on a later launch if need be.
  */
@@ -675,7 +676,11 @@ export const createRoboflowUploader = ({
     pending = [];
     if (taken.length > 0) {
       quietUntil = Date.now() + VERDICT_COOLDOWN_MS;
-      publish({ awaitingVerdict: 0, offered: undefined });
+      publish({
+        awaitingVerdict: 0,
+        offered: undefined,
+        offerEndsAt: undefined,
+      });
     }
     return taken;
   };
@@ -719,10 +724,16 @@ export const createRoboflowUploader = ({
         void queueSaved(oldest, undefined);
       }
       window.clearTimeout(offerTimer);
+      // Silence counts as a thumbs down; the glass counts it down so it is
+      // never a surprise.
       offerTimer = window.setTimeout(() => {
-        settlePending(undefined);
+        settlePending("wrong");
       }, VERDICT_OFFER_MS);
-      publish({ awaitingVerdict: pending.length, offered: saved.capture });
+      publish({
+        awaitingVerdict: pending.length,
+        offered: saved.capture,
+        offerEndsAt: Date.now() + VERDICT_OFFER_MS,
+      });
       return true;
     },
     resolve: settlePending,
