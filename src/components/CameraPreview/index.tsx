@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { isFunction } from "remeda";
-import type { ZoomLevel } from "@/workers/detection/types";
 
 /**
  * A video element that can mirror its playback into a MediaStream. captureStream
@@ -24,7 +23,7 @@ type CameraPreviewProps = {
    */
   source: HTMLVideoElement;
   /** Crop factor the next capture scans at; the preview narrows to match. */
-  zoom: ZoomLevel;
+  zoom: number;
 };
 
 /**

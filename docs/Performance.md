@@ -348,6 +348,16 @@ measured. It matters because phones run throttled in normal use: an
 unthrottled profile may understate what a paced scan costs, the opposite of
 the heat effect.
 
+## Long range, not yet measured
+
+Long range (the third Zoom option) runs the same number of scans at the same pacing, so its inference cost is the profiles above. What it changes is capture, and none of that has been measured on a phone yet:
+
+- The camera is asked for 1920x1080 instead of 1024x1024, which is about twice the pixels through the sensor pipeline for the whole session.
+- With the detection image on, the whole frame crosses to the worker each scan, and that frame is now twice the size.
+- Each scan's `captureMs` in the debug overlay covers the crop and resize, so the first check is that row with Zoom on 1x and on LONG, on the same phone, in the same light.
+
+The check that decides whether it ships as the default is the usual one: a dash-mounted phone in the sun for a full drive, comparing round trip drift and battery draw between the two settings. Add a device section here when that is done.
+
 ## Adding a device
 
 Copy the Pixel section's three tables: the setup, the debug panel's stages, and

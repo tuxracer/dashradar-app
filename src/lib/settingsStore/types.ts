@@ -16,12 +16,12 @@ import {
 import { CONFIDENCE_LEVELS } from "./consts";
 
 /**
- * Crop-factor modes the zoom setting offers. "1x" scans the full centered
- * square, "2x" scans the half-side crop.
+ * Modes the zoom setting offers. "1x" scans the full centered square, "2x" the
+ * half-side crop, and "range" lets the engine pick each scan's region.
  */
-export type ZoomMode = "1x" | "2x";
+export type ZoomMode = "1x" | "2x" | "range";
 
-const ZOOM_MODES: readonly ZoomMode[] = ["1x", "2x"];
+const ZOOM_MODES: readonly ZoomMode[] = ["1x", "2x", "range"];
 
 /** Validates a persisted or otherwise untrusted value as a ZoomMode. */
 export const isZoomMode = (value: unknown): value is ZoomMode => {
@@ -216,7 +216,7 @@ export type SettingsStore = {
   /** Register for snapshot changes; returns the unsubscribe. */
   subscribe: (onChange: () => void) => () => void;
   toggle: (key: BooleanSettingKey) => void;
-  /** Sets the zoom mode (1x or 2x). */
+  /** Sets the zoom mode. */
   setZoomMode: (mode: ZoomMode) => void;
   /** Sets the main view (radar brackets or 3D scene). */
   setViewMode: (mode: ViewMode) => void;

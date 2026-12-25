@@ -58,6 +58,7 @@ export const INITIAL_DEBUG: DebugSnapshot = {
   pacingDelayMs: 0,
   pacingRule: "floor",
   zoom: ZOOM_OFF,
+  view: "wide",
   sceneDelta: 0,
   scanSkips: 0,
   scansTotal: 0,

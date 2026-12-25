@@ -1,4 +1,4 @@
-import type { ZoomLevel } from "@/workers/detection/types";
+import type { FramePoint } from "@/workers/detection/inference";
 import type { Size } from "@/lib/detection";
 import { mapBoxToViewport, scanRegionBox } from "@/lib/detection";
 import type { IdentifiedDetection } from "@/types";
@@ -15,7 +15,9 @@ type DetectionViewProps = {
   /** Current viewport size, which the feed fits into with object-fit: contain. */
   viewport: Size;
   /** Crop factor the frame was captured at, which sizes the region outline. */
-  zoom: ZoomLevel;
+  zoom: number;
+  /** Where that crop was centered; the frame's middle when absent. */
+  center?: FramePoint;
 };
 
 /**
@@ -31,8 +33,13 @@ export const DetectionView = ({
   frame,
   viewport,
   zoom,
+  center,
 }: DetectionViewProps) => {
-  const region = mapBoxToViewport(scanRegionBox(frame, zoom), frame, viewport);
+  const region = mapBoxToViewport(
+    scanRegionBox(frame, zoom, center),
+    frame,
+    viewport,
+  );
   return (
     <div
       data-testid="detection-view"

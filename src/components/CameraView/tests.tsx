@@ -1,7 +1,7 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CameraView } from "@/components/CameraView";
-import { isCameraError } from "@/lib/camera";
+import { CAMERA_CONSTRAINTS_LONG_RANGE, isCameraError } from "@/lib/camera";
 import type { CameraFeedEvent } from "@/lib/camera";
 
 afterEach(() => {
@@ -99,6 +99,29 @@ describe("CameraView", () => {
       finishPlay();
     });
     expect(onEvent).not.toHaveBeenCalled();
+  });
+
+  it("reopens the camera at the long-range size when the mode changes", async () => {
+    const stop = vi.fn();
+    const fakeStream = {
+      getTracks: () => [{ stop }],
+    } as unknown as MediaStream;
+    const getUserMedia = vi.fn(() => Promise.resolve(fakeStream));
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+
+    const onEvent = vi.fn();
+    const { rerender } = render(
+      <CameraView onEvent={onEvent} onError={() => {}} />,
+    );
+    await waitFor(() => expect(onEvent).toHaveBeenCalledTimes(1));
+    rerender(<CameraView longRange onEvent={onEvent} onError={() => {}} />);
+    // The first stream is released before the larger one is live.
+    expect(stop).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onEvent).toHaveBeenCalledTimes(2));
+    expect(getUserMedia).toHaveBeenLastCalledWith(
+      CAMERA_CONSTRAINTS_LONG_RANGE,
+    );
   });
 
   it("does not restart the camera when handlers change identity", async () => {

@@ -40,12 +40,14 @@ export const waitForNextVideoFrame = (video: HTMLVideoElement): Promise<void> =>
   });
 
 /** Open the rear camera (or any webcam on desktop) as a MediaStream. */
-export const getCameraStream = async (): Promise<MediaStream> => {
+export const getCameraStream = async (
+  constraints: MediaStreamConstraints = CAMERA_CONSTRAINTS,
+): Promise<MediaStream> => {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new CameraError("UNSUPPORTED");
   }
   try {
-    return await navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS);
+    return await navigator.mediaDevices.getUserMedia(constraints);
   } catch (error) {
     throw toCameraError(error);
   }
@@ -59,6 +61,7 @@ export const getCameraStream = async (): Promise<MediaStream> => {
  */
 export const cameraFeed = (
   video: HTMLVideoElement,
+  constraints: MediaStreamConstraints = CAMERA_CONSTRAINTS,
 ): Observable<CameraFeedEvent> =>
   new Observable<CameraFeedEvent>((subscriber) => {
     let cancelled = false;
@@ -68,7 +71,7 @@ export const cameraFeed = (
     };
     void (async () => {
       try {
-        const acquired = await getCameraStream();
+        const acquired = await getCameraStream(constraints);
         if (cancelled) {
           for (const track of acquired.getTracks()) {
             track.stop();

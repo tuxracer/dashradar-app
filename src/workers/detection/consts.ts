@@ -86,3 +86,10 @@ export const CROP_MAX_EDGE = 320;
  * training run should not learn from.
  */
 export const SAVED_FRAME_JPEG_QUALITY = 0.92;
+
+/**
+ * Scene-change baselines kept at once, one per view scanned. The long-range
+ * rotation has two standing views; the rest is slack for a one-off look, whose
+ * baseline is never compared against again.
+ */
+export const SCENE_BASELINES_MAX = 4;

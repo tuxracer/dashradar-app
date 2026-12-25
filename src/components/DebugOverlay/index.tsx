@@ -91,6 +91,10 @@ const exporter = (probe: BackendProbe | undefined): string | undefined => {
 /** Milliseconds to one decimal place, e.g. "5.6 ms". */
 const ms = (value: number): string => `${value.toFixed(1)} ms`;
 
+/** A long-range tile's crop factor is fractional; the fixed ones are whole. */
+const formatZoom = (zoom: number): string =>
+  Number.isInteger(zoom) ? String(zoom) : zoom.toFixed(2);
+
 /**
  * The chrome every panel sits in. Sized in em with no font size of its own, so
  * the whole panel follows the size the overlay fits onto its container.
@@ -334,7 +338,10 @@ export const DebugOverlay = ({
           }
         />
         {sceneChangeGate && <Row label="gate scans" value={gateScans(debug)} />}
-        <Row label="zoom" value={`${zoomMode} · ${debug.zoom}x`} />
+        <Row
+          label="zoom"
+          value={`${zoomMode} · ${formatZoom(debug.zoom)}x · ${debug.view}`}
+        />
         <Row
           label="pacing"
           value={`${ms(debug.pacingDelayMs)} · ${debug.pacingRule}`}

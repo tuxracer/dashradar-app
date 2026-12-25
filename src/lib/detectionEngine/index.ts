@@ -33,7 +33,11 @@ import {
   writeHeartbeat,
 } from "@/lib/crashSentinel";
 import type { SessionEvent, SessionEventKind } from "@/lib/crashSentinel";
-import { CONFIDENCE_THRESHOLD, scanRegionBox } from "@/lib/detection";
+import {
+  CONFIDENCE_THRESHOLD,
+  enrichDetections,
+  scanRegionBox,
+} from "@/lib/detection";
 import type { Size } from "@/lib/detection";
 import { reportableModelName } from "@/lib/detectionModels";
 import type { DetectionSaver } from "@/lib/detectionSaver";
@@ -42,13 +46,22 @@ import type { DetectionTelemetry } from "@/lib/detectionTelemetry";
 import { createDetectionTracker } from "@/lib/detectionTracker";
 import type { Contact } from "@/lib/processDetectionResult";
 import { processDetectionResult } from "@/lib/processDetectionResult";
+import {
+  CANDIDATE_FLOOR,
+  fixedView,
+  initialPlannerState,
+  observeScan,
+  observeSkip,
+  planView,
+} from "@/lib/scanPlanner";
+import type { ScanView } from "@/lib/scanPlanner";
 import { waitForServiceWorkerControl } from "@/lib/serviceWorker";
 import { screenWakeLock } from "@/lib/wakeLock";
 import { INPUT_SIZE, ZOOM_OFF } from "@/workers/detection/consts";
 // Safe where the worker's own index is not (no onnxruntime behind it). The crop
 // geometry must be identical on both sides of the message.
 import { centerCropRegion } from "@/workers/detection/inference";
-import type { WorkerResponse, ZoomLevel } from "@/workers/detection/types";
+import type { WorkerResponse } from "@/workers/detection/types";
 import { isWorkerResponse } from "@/workers/detection/types";
 import type { Detection } from "@/types";
 import {
@@ -114,9 +127,14 @@ export const pacingDelay = (roundTripMs: number): PacingDecision => {
 const captureModelInput = (
   video: HTMLVideoElement,
   source: Size,
-  zoom: ZoomLevel,
+  view: ScanView,
 ): Promise<ImageBitmap> => {
-  const { sx, sy, side } = centerCropRegion(source.width, source.height, zoom);
+  const { sx, sy, side } = centerCropRegion(
+    source.width,
+    source.height,
+    view.zoom,
+    view.center,
+  );
   return createImageBitmap(video, sx, sy, side, side, {
     resizeWidth: INPUT_SIZE,
     resizeHeight: INPUT_SIZE,
@@ -176,6 +194,7 @@ export const createDetectionEngine = ({
     throttled: true,
     sceneGate: true,
     zoom: ZOOM_OFF,
+    longRange: false,
     confidenceThreshold: CONFIDENCE_THRESHOLD,
     consoleDiagnostics: false,
   });
@@ -212,7 +231,7 @@ export const createDetectionEngine = ({
    */
   let postedFrame:
     | {
-        zoom: ZoomLevel;
+        view: ScanView;
         width: number;
         height: number;
         captureMs: number;
@@ -221,6 +240,11 @@ export const createDetectionEngine = ({
     | undefined;
   // Recreated on every pump stop, so a resumed session re-earns confirmation.
   let tracker = createDetectionTracker();
+  /**
+   * Where long range looks next; stepped once per reply and reset with the
+   * tracker, since a pause can sit on any amount of unobserved road.
+   */
+  let planner = initialPlannerState();
 
   /** One emission per completed scan, feeding the identity stream below. */
   const rawDetections = new Subject<RawDetections>();
@@ -331,10 +355,11 @@ export const createDetectionEngine = ({
     ownedBitmaps -= 1;
   };
   /**
-   * When the model last ran, or undefined since the pump started. Kept here
-   * rather than in the worker, which cannot see a pause or a recycle.
+   * When the model last ran on each kind of view; empty since the pump started.
+   * Kept here rather than in the worker, which cannot see a pause or a recycle.
+   * Per view, or a busy wide view would vouch for a far tile nobody has scanned.
    */
-  let lastScanAt: number | undefined;
+  const lastScanAt = new Map<ScanView["kind"], number>();
   let debug: DebugSnapshot = INITIAL_DEBUG;
   /**
    * When the worker last answered a frame. Cleared with the pump, so the first
@@ -471,12 +496,14 @@ export const createDetectionEngine = ({
    */
   const captureFrame = (
     video: HTMLVideoElement,
-    cropTo: ZoomLevel | undefined,
+    viewFor: (source: Size) => ScanView,
+    preCrop: boolean,
   ) =>
     new Observable<{
       frame: ImageBitmap;
       captureMs: number;
       source: Size;
+      view: ScanView;
     }>((subscriber) => {
       let cancelled = false;
       void (async () => {
@@ -489,10 +516,13 @@ export const createDetectionEngine = ({
             width: video.videoWidth,
             height: video.videoHeight,
           };
+          // Chosen against the frame about to be read, so a tile is sized off
+          // the stream as granted and never off the one that was asked for.
+          const view = viewFor(source);
           const captureStart = performance.now();
-          const frame = await (cropTo === undefined
-            ? createImageBitmap(video)
-            : captureModelInput(video, source, cropTo));
+          const frame = await (preCrop
+            ? captureModelInput(video, source, view)
+            : createImageBitmap(video));
           ownedBitmaps += 1;
           if (cancelled) {
             releaseBitmap(frame);
@@ -502,6 +532,7 @@ export const createDetectionEngine = ({
             frame,
             captureMs: performance.now() - captureStart,
             source,
+            view,
           });
           subscriber.complete();
         } catch (error) {
@@ -528,14 +559,20 @@ export const createDetectionEngine = ({
 
   /**
    * Whether this frame must be scanned whatever the gate makes of it: the gate is
-   * off, nothing has been scanned since the pump started (a resume can sit on any
-   * amount of unobserved movement), or skipping has run past the backstop. All
-   * three are the engine's to see and none the worker's.
+   * off, the view is a deliberate second look, the view has not been scanned
+   * since the pump started (a resume can sit on any amount of unobserved
+   * movement), or skipping it has run past the backstop. All of these are the
+   * engine's to see and none the worker's.
    */
-  const forceScan = (sceneGate: boolean): boolean =>
-    !sceneGate ||
-    lastScanAt === undefined ||
-    performance.now() - lastScanAt >= SCENE_GATE_MAX_SKIP_MS;
+  const forceScan = (sceneGate: boolean, view: ScanView): boolean => {
+    const scannedAt = lastScanAt.get(view.kind);
+    return (
+      !sceneGate ||
+      view.kind === "look" ||
+      scannedAt === undefined ||
+      performance.now() - scannedAt >= SCENE_GATE_MAX_SKIP_MS
+    );
+  };
 
   /** One spawned worker: its post channel, parsed messages, and load state. */
   type WorkerSession = {
@@ -704,6 +741,9 @@ export const createDetectionEngine = ({
         framesTotal += 1;
         recordWasmHeap(message.wasmHeapBytes);
         recordEvent("skip");
+        if (postedFrame) {
+          planner = observeSkip(planner, postedFrame.view);
+        }
         // A skip publishes nothing: a frame that did not change cannot have lost
         // what the last one found, and coasting the tracker would drop it.
         debug = {
@@ -726,18 +766,40 @@ export const createDetectionEngine = ({
           ownedBitmaps += 1;
         }
         const at = performance.now();
-        lastScanAt = at;
         const frame = postedFrame;
+        const scanRegion = frame
+          ? scanRegionBox(
+              { width: frame.width, height: frame.height },
+              frame.view.zoom,
+              frame.view.center,
+            )
+          : undefined;
+        const { confidenceThreshold, longRange } = settings$.value;
+        if (frame) {
+          lastScanAt.set(frame.view.kind, at);
+          // The planner alone sees the weak sightings a long-range scan decodes.
+          // processDetectionResult below filters at the real threshold, so none
+          // of them reaches the tracker, the meter, or the beeper.
+          planner = longRange
+            ? observeScan(
+                planner,
+                frame.view,
+                { width: frame.width, height: frame.height },
+                enrichDetections(
+                  message.detections,
+                  Math.min(confidenceThreshold, CANDIDATE_FLOOR),
+                  scanRegion,
+                ),
+                confidenceThreshold,
+                at,
+              )
+            : initialPlannerState();
+        }
         const result = processDetectionResult({
           detections: message.detections,
           crop: message.crop,
-          confidenceThreshold: settings$.value.confidenceThreshold,
-          scanRegion: frame
-            ? scanRegionBox(
-                { width: frame.width, height: frame.height },
-                frame.zoom,
-              )
-            : undefined,
+          confidenceThreshold,
+          scanRegion,
           identifyDetections: (detections) => identifyScan(detections, at),
           includeContact: settings$.value.includeContact,
           at,
@@ -752,7 +814,8 @@ export const createDetectionEngine = ({
             detections: result.detections,
             tracks: result.tracked,
             frame: { width: frame.width, height: frame.height },
-            zoom: frame.zoom,
+            zoom: frame.view.zoom,
+            center: frame.view.center,
             at,
           };
         }
@@ -761,11 +824,18 @@ export const createDetectionEngine = ({
         }
         // Only what survived the same filters the meter reads, so a saved frame
         // is one the driver was actually alerted to.
-        if (message.frame && frame && settings$.value.saveDetections) {
+        if (
+          message.frame &&
+          frame &&
+          settings$.value.saveDetections &&
+          // A long-range scan also returns a frame for a sighting too weak to
+          // alert on, which is not one the driver saw.
+          result.detections.length > 0
+        ) {
           detectionSaver?.save({
             trigger: "detection",
             image: message.frame,
-            zoom: frame.zoom,
+            zoom: frame.view.zoom,
             confidenceThreshold: settings$.value.confidenceThreshold,
             model: reportedModel,
             detections: result.detections,
@@ -793,7 +863,8 @@ export const createDetectionEngine = ({
           rawCount: message.detections.length,
           filteredCount: result.detections.length,
           shownCount: result.tracked.length,
-          zoom: frame?.zoom ?? ZOOM_OFF,
+          zoom: frame?.view.zoom ?? ZOOM_OFF,
+          view: frame?.view.kind ?? "wide",
           // Owned by the pump's retry loop, so a result never erases a streak.
           captureFailures: debug.captureFailures,
           // Carried for one line; paceDelay writes this frame's own decision.
@@ -887,6 +958,7 @@ export const createDetectionEngine = ({
       // boxes out of a crop it was never told about.
       const {
         zoom,
+        longRange,
         includeContact,
         saveDetections,
         confidenceThreshold,
@@ -897,15 +969,17 @@ export const createDetectionEngine = ({
       const includeFrame = saveDetections && (detectionSaver?.due() ?? false);
       // A cutout and a saved frame both need the picture the boxes map onto.
       const wholeFrame = includeContact || includeFrame;
-      return captureFrame(video, wholeFrame ? undefined : zoom).pipe(
-        switchMap(({ frame, captureMs, source }) =>
+      const viewFor = (source: Size) =>
+        longRange ? planView(planner, source) : fixedView(zoom);
+      return captureFrame(video, viewFor, !wholeFrame).pipe(
+        switchMap(({ frame, captureMs, source, view }) =>
           merge(
             nextResult$,
             defer(() => {
               // The video's size, not the bitmap's: everything downstream works
               // against the frame, not the model's input.
               postedFrame = {
-                zoom,
+                view,
                 width: source.width,
                 height: source.height,
                 captureMs,
@@ -919,10 +993,16 @@ export const createDetectionEngine = ({
                   frame,
                   includeCrop: includeContact,
                   includeFrame,
-                  zoom,
+                  zoom: view.zoom,
+                  center: view.center,
                   source: wholeFrame ? undefined : source,
-                  confidenceThreshold,
-                  forceScan: forceScan(sceneGate),
+                  // Decoded lower in long range so the planner can see what is
+                  // worth a second look; nothing below the real threshold is
+                  // published.
+                  confidenceThreshold: longRange
+                    ? Math.min(confidenceThreshold, CANDIDATE_FLOOR)
+                    : confidenceThreshold,
+                  forceScan: forceScan(sceneGate, view),
                 },
                 [frame],
               );
@@ -1059,7 +1139,8 @@ export const createDetectionEngine = ({
     // A pause of any length can sit between these two frames, so a resumed
     // session re-earns confirmation and scans rather than measuring.
     tracker = createDetectionTracker();
-    lastScanAt = undefined;
+    planner = initialPlannerState();
+    lastScanAt.clear();
     lastReplyAt = undefined;
     if (snapshot$.value.status === "running") {
       setStatus("ready");
@@ -1075,7 +1156,8 @@ export const createDetectionEngine = ({
     fileProgress.clear();
     debug = INITIAL_DEBUG;
     tracker = createDetectionTracker();
-    lastScanAt = undefined;
+    planner = initialPlannerState();
+    lastScanAt.clear();
     lastReplyAt = undefined;
     active$.next(true);
   };

@@ -118,10 +118,13 @@ const RadarScreen = () => {
   }>();
   const cameraError =
     feedFailure?.feedId === feedId ? feedFailure.error : undefined;
-  // Kept so the developer camera preview can mirror it.
+  // Kept so the developer camera preview can mirror it. `activations` counts
+  // the streams the element has carried, since a camera restart swaps the
+  // stream under an element whose identity does not change.
   const [feedElement, setFeedElement] = useState<{
     feedId: number;
     video: HTMLVideoElement;
+    activations: number;
   }>();
   const feedVideo =
     feedElement?.feedId === feedId ? feedElement.video : undefined;
@@ -181,7 +184,11 @@ const RadarScreen = () => {
     (event: CameraFeedEvent | VideoFileFeedEvent) => {
       updateVideoSize(event.video);
       if (event.type === "active") {
-        setFeedElement({ feedId, video: event.video });
+        setFeedElement((previous) => ({
+          feedId,
+          video: event.video,
+          activations: (previous?.activations ?? 0) + 1,
+        }));
         attachVideo(event.video);
       }
     },
@@ -289,6 +296,7 @@ const RadarScreen = () => {
         updateSettled && (
           <CameraView
             visible={detectionView}
+            longRange={zoomMode === "range"}
             onEvent={handleFeedEvent}
             onError={handleCameraError}
           />
@@ -304,6 +312,7 @@ const RadarScreen = () => {
           frame={scan?.frame ?? videoSize ?? viewportSize}
           viewport={viewportSize}
           zoom={scan?.zoom ?? ZOOM_OFF}
+          center={scan?.center}
         />
       ) : sceneMode ? (
         <SceneView
@@ -333,11 +342,15 @@ const RadarScreen = () => {
       )}
 
       {/* The zoom mirrors what the engine posts on each detect message, so the
-          preview narrows to the region the next capture actually scans. Never in
+          preview narrows to the region the next capture actually scans; long
+          range moves its tile every scan, so it shows the wide square. Never in
           the detection view, where the full feed is already on screen and the
           inset would be a second live video surface cropping the first. */}
       {!modelLoading && cameraPreview && !detectionView && feedVideo && (
         <CameraPreview
+          // Remounted per stream: it borrows the source's stream once, and a
+          // restarted camera leaves it holding the stopped one.
+          key={feedElement?.activations}
           source={feedVideo}
           zoom={zoomMode === "2x" ? ZOOM_2X : ZOOM_OFF}
         />

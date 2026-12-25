@@ -5,7 +5,9 @@ import type { DetectionClass } from "@/lib/detectionModels";
 import type { Track } from "@/lib/detectionTracker";
 import type { OperationProfile } from "@/lib/operationProfile";
 import type { Contact } from "@/lib/processDetectionResult";
+import type { ScanViewKind } from "@/lib/scanPlanner";
 import type { Detection, IdentifiedDetection } from "@/types";
+import type { FramePoint } from "@/workers/detection/inference";
 import type {
   BackendProbe,
   DetectionErrorCode,
@@ -62,8 +64,10 @@ export type DebugSnapshot = {
   /** Idle delay scheduled after the last result before the next capture. */
   pacingDelayMs: number;
   pacingRule: PacingRule;
-  /** Crop factor the frame was scanned at (ZOOM_OFF or ZOOM_2X). */
+  /** Crop factor the frame was scanned at; a long-range tile's is fractional. */
   zoom: number;
+  /** What the scan was for; always "wide" with long range off. */
+  view: ScanViewKind;
   /**
    * Largest per-tile luma shift the gate measured on the last frame, skip or
    * scan. The number the threshold is tuned against: something still reads the
@@ -116,7 +120,9 @@ export type ScanResult = {
   /** Intrinsic size of the captured frame, in pixels. */
   frame: Size;
   /** Crop factor the frame was captured at. */
-  zoom: ZoomLevel;
+  zoom: number;
+  /** Where the crop was centered, in full-frame normalized coordinates. */
+  center: FramePoint;
   /** performance.now() when the result arrived. */
   at: number;
 };
@@ -190,8 +196,14 @@ export type EngineSettings = {
    * against on a device.
    */
   sceneGate: boolean;
-  /** Crop factor to capture at (ZOOM_OFF or ZOOM_2X). */
+  /** Crop factor to capture at (ZOOM_OFF or ZOOM_2X); unused in long range. */
   zoom: ZoomLevel;
+  /**
+   * Let the scan planner choose each scan's view: the wide square, a native tile
+   * on the horizon, or a closer look at a weak sighting. Same scan count and
+   * pacing either way.
+   */
+  longRange: boolean;
   /** Minimum detection confidence for decode and enrichment. */
   confidenceThreshold: number;
   /** Mirror the session log to the console, for tethered Inspector sessions. */

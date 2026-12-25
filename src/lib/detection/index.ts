@@ -1,8 +1,8 @@
 import type { Detection, NormalizedBox } from "@/types";
 import { isRawDetection } from "@/types";
-import type { ZoomLevel } from "@/workers/detection/types";
 import { ZOOM_OFF } from "@/workers/detection/consts";
 import { centerCropRegion } from "@/workers/detection/inference";
+import type { FramePoint } from "@/workers/detection/inference";
 import { iou } from "@/lib/detectionTracker";
 import {
   CONFIDENCE_THRESHOLD,
@@ -174,9 +174,15 @@ export const mapBoxToViewport = (
  */
 export const scanRegionBox = (
   frame: Size,
-  zoom: ZoomLevel = ZOOM_OFF,
+  zoom: number = ZOOM_OFF,
+  center?: FramePoint,
 ): NormalizedBox => {
-  const { sx, sy, side } = centerCropRegion(frame.width, frame.height, zoom);
+  const { sx, sy, side } = centerCropRegion(
+    frame.width,
+    frame.height,
+    zoom,
+    center,
+  );
   return {
     xmin: sx / frame.width,
     ymin: sy / frame.height,
