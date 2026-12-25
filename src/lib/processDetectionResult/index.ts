@@ -21,7 +21,7 @@ export type Contact = {
   /** Raw model score of the cropped detection. */
   score: number;
   /** Score remapped onto the meter's signal band (signalFromScore); the same
-   * semantic as the dial readout so the two can never disagree. */
+   * band the brackets read, so the two can never disagree. */
   signal: number;
   box: NormalizedBox;
   direction: ContactDirection;

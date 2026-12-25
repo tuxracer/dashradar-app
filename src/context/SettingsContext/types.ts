@@ -34,7 +34,7 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleSceneChangeGate: () => void;
   /** Sets the zoom mode (1x or 2x). */
   setZoomMode: (mode: ZoomMode) => void;
-  /** Sets the main view (radar dial or 3D scene). */
+  /** Sets the main view (radar brackets or 3D scene). */
   setViewMode: (mode: ViewMode) => void;
   /**
    * Writes a model selection straight to localStorage and reports whether the

@@ -28,7 +28,7 @@ export const isZoomMode = (value: unknown): value is ZoomMode => {
   return isString(value) && ZOOM_MODES.includes(value as ZoomMode);
 };
 
-/** The main views: the radar dial, or the 3D scene behind a developer option. */
+/** The main views: the radar brackets, or the 3D scene behind a developer option. */
 export type ViewMode = "radar" | "scene";
 
 const VIEW_MODES: readonly ViewMode[] = ["radar", "scene"];
@@ -64,7 +64,7 @@ export type Settings = {
   detectionImage: boolean;
   /**
    * Which main view is on the glass. Gated, so a stored "scene" shows the radar
-   * dial once developer options go off, where no control could switch it back.
+   * view once developer options go off, where no control could switch it back.
    */
   viewMode: ViewMode;
   /**
@@ -119,9 +119,9 @@ export type Settings = {
    */
   detectionView: boolean;
   /**
-   * Whether the dial reads out the model's raw score instead of the percentage.
-   * The percentage comes off a remapped signal band, so it never matches the
-   * model's own confidence; this is for judging the model rather than the meter.
+   * Whether the radar view shows the model's raw score in a corner. The
+   * brackets read a remapped signal band and show no number, so this is for
+   * judging the model rather than the meter.
    */
   rawConfidence: boolean;
   /**
@@ -218,7 +218,7 @@ export type SettingsStore = {
   toggle: (key: BooleanSettingKey) => void;
   /** Sets the zoom mode (1x or 2x). */
   setZoomMode: (mode: ZoomMode) => void;
-  /** Sets the main view (radar dial or 3D scene). */
+  /** Sets the main view (radar brackets or 3D scene). */
   setViewMode: (mode: ViewMode) => void;
   /** Sets the minimum-confidence level, snapping to the nearest allowed step. */
   setConfidenceThreshold: (level: number) => void;

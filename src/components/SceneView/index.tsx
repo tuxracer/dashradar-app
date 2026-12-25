@@ -149,7 +149,7 @@ const applyFade = (group: Group, fade: number) => {
 /**
  * Routes render-time errors from the canvas subtree into the failure ladder.
  * Without it a throw inside the Canvas unmounts the whole app, and a detector
- * must degrade to the dial rather than a black screen.
+ * must degrade to the radar view rather than a black screen.
  */
 class SceneErrorBoundary extends Component<
   { onError: (error: unknown) => void; children: ReactNode },
@@ -365,7 +365,7 @@ const SceneGlyphs = ({
  * low-poly glyphs under a chase camera. The abstract register is deliberate,
  * since range comes off a height prior and is good only to tens of percent.
  *
- * Glyph motion is last-scan truth, so this disagrees with the coasting dial by
+ * Glyph motion is last-scan truth, so this disagrees with the coasting meter by
  * design: a glyph left standing is a false statement about where something is.
  *
  * The one view that follows the phone's color scheme, so chrome drawn over it

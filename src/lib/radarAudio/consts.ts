@@ -19,7 +19,7 @@ export const RELEASE_SEC = 0.03;
 /**
  * Signal level at or below which the beeper is silent, just above zero so noise
  * does not beep. Must stay at or above CONTACT_THRESHOLD, or a beep can sound
- * while the dial still reads SCANNING.
+ * while the screen still reads SCANNING.
  */
 export const AUDIO_FLOOR = 0.02;
 

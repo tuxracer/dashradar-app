@@ -120,7 +120,7 @@
 
 /* The 3D scene is the one view that follows the phone's color scheme, and a
    light scheme puts it on a white ground (see SceneView). Text and buttons
-   drawn over it are shared with the radar dial, which stays dark whatever the
+   drawn over it are shared with the radar view, which stays dark whatever the
    OS says, so they switch to dark ink through this variant rather than a
    plain "light" one. The app root carries the marker class while the scene is
    the view being rendered. */
