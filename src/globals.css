@@ -25,22 +25,29 @@
      unmounts the row. */
   --animate-row-out: row-out 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 
-  /* The answer to a tap that saved a frame: a wash over the whole glass that
-     is gone almost at once, and a badge that arrives, holds long enough to be
-     read in a glance, and leaves by itself. The badge's duration is mirrored
-     by CAPTURE_NOTICE_MS, which is what unmounts it. */
-  --animate-capture-flash: capture-flash 0.7s cubic-bezier(0.22, 1, 0.36, 1)
+  /* The answer to a tap that saved a frame: rings spreading from the finger
+     like a drop in water, and a mark that arrives, holds long enough to be
+     read in a glance, and leaves by itself. The mark's duration is mirrored by
+     CAPTURE_NOTICE_MS, which is what unmounts it. */
+  /* Not the shared curve: that one covers most of its distance in the first
+     tenth of its time, which turns a spreading ring into a flash. Water
+     spreads at a near-steady speed. */
+  --animate-capture-ripple: capture-ripple 1.3s cubic-bezier(0.3, 0.5, 0.5, 1)
     both;
   --animate-capture-badge: capture-badge 1.4s cubic-bezier(0.22, 1, 0.36, 1)
     both;
 
-  @keyframes capture-flash {
-    0%,
-    25% {
+  @keyframes capture-ripple {
+    0% {
       opacity: 1;
+      transform: scale(0);
+    }
+    45% {
+      opacity: 0.8;
     }
     100% {
       opacity: 0;
+      transform: scale(1);
     }
   }
 

@@ -2,35 +2,78 @@ import { useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
 import { useDetection } from "@/context/DetectionContext";
 import { useSettings } from "@/context/SettingsContext";
-import { CAPTURE_NOTICE_MS, INTERACTIVE_SELECTOR } from "./consts";
+import {
+  CAPTURE_NOTICE_MS,
+  INTERACTIVE_SELECTOR,
+  RIPPLE_DELAYS_MS,
+  RIPPLE_STROKE_PX,
+} from "./consts";
 
 export * from "./consts";
 
+/** Where on the glass a tap landed, in viewport pixels. */
+type TapPoint = { x: number; y: number };
+
 /**
- * What a tap did, drawn to be read in one glance from the driver's seat: the
- * whole glass washes amber for an instant inside a viewfinder frame, the way a
- * camera answers its shutter, and a badge the size of a fist holds the verdict
- * in the middle of the screen. A failed save gets the badge in red and no
- * wash, so the two cannot be mistaken for each other at the edge of vision.
+ * Rings spreading from the tap like a drop in water. Each grows to reach the
+ * farthest corner, so the last of it crosses the whole glass wherever the
+ * finger landed. Drawn as SVG strokes that do not scale with the ring, so the
+ * line stays one crisp width from the first frame to the last, and only
+ * transform and opacity animate.
  */
-export const CaptureNotice = ({ saved }: { saved: boolean }) => {
+const Ripple = ({ at }: { at: TapPoint }) => {
+  const radius = Math.hypot(
+    Math.max(at.x, window.innerWidth - at.x),
+    Math.max(at.y, window.innerHeight - at.y),
+  );
+  return (
+    <svg className="absolute inset-0 h-full w-full motion-reduce:hidden">
+      {RIPPLE_DELAYS_MS.map((delay) => (
+        <circle
+          key={delay}
+          cx={at.x}
+          cy={at.y}
+          r={radius}
+          fill="none"
+          strokeWidth={RIPPLE_STROKE_PX}
+          vectorEffect="non-scaling-stroke"
+          style={{
+            transformOrigin: `${at.x}px ${at.y}px`,
+            animationDelay: `${delay}ms`,
+          }}
+          className="animate-capture-ripple stroke-hud-amber"
+        />
+      ))}
+    </svg>
+  );
+};
+
+/**
+ * What a tap did, drawn to be read in one glance from the driver's seat and
+ * otherwise as little as possible: the ripple says the tap landed, and a bare
+ * mark in the middle of the glass says how it went. No plate behind the mark,
+ * which would cut a hole in every ring that crossed it. A failed save gets the
+ * mark in red and no ripple, so the two cannot be mistaken for each other at
+ * the edge of vision.
+ */
+export const CaptureNotice = ({
+  saved,
+  at,
+}: {
+  saved: boolean;
+  at: TapPoint;
+}) => {
   const Icon = saved ? Check : X;
   return (
-    <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">
-      {saved && (
-        <div className="absolute inset-0 animate-capture-flash bg-hud-amber/30 motion-reduce:hidden">
-          <div className="absolute inset-3 rounded-[2rem] border-4 border-hud-amber" />
-        </div>
-      )}
+    <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center overflow-hidden">
+      {saved && <Ripple at={at} />}
       <div
-        className={`flex animate-capture-badge flex-col items-center gap-3 rounded-[2rem] border-2 bg-black/80 px-12 py-7 backdrop-blur-sm motion-reduce:animate-none ${
-          saved
-            ? "border-hud-amber text-hud-amber shadow-[0_0_60px_rgba(255,179,64,0.45)]"
-            : "border-red-500 text-red-500"
+        className={`relative flex animate-capture-badge flex-col items-center gap-2 motion-reduce:animate-none ${
+          saved ? "text-hud-amber" : "text-red-500"
         }`}
       >
-        <Icon className="h-24 w-24" strokeWidth={3} />
-        <span className="pl-[0.3em] text-4xl font-bold tracking-[0.3em]">
+        <Icon className="h-20 w-20" strokeWidth={2.5} />
+        <span className="pl-[0.3em] text-3xl font-semibold tracking-[0.3em]">
           {saved ? "SAVED" : "NO FRAME"}
         </span>
       </div>
@@ -38,7 +81,7 @@ export const CaptureNotice = ({ saved }: { saved: boolean }) => {
   );
 };
 
-type Notice = { id: number; saved: boolean };
+type Notice = { id: number; saved: boolean; at: TapPoint };
 
 /**
  * Developer option: a tap anywhere on the glass downloads the frame in view,
@@ -64,9 +107,10 @@ export const TapToSaveFrame = () => {
       ) {
         return;
       }
+      const at = { x: event.clientX, y: event.clientY };
       void saveCurrentFrame().then((saved) => {
         if (!cancelled) {
-          setNotice({ id: performance.now(), saved });
+          setNotice({ id: performance.now(), saved, at });
         }
       });
     };
@@ -91,5 +135,5 @@ export const TapToSaveFrame = () => {
     return null;
   }
   // Keyed by tap, so a second tap replays the whole answer.
-  return <CaptureNotice key={notice.id} saved={notice.saved} />;
+  return <CaptureNotice key={notice.id} saved={notice.saved} at={notice.at} />;
 };

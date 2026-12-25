@@ -9,3 +9,12 @@ export const CAPTURE_NOTICE_MS = 1_400;
  * settings; it must not also save a frame.
  */
 export const INTERACTIVE_SELECTOR = "button, a, input, select, textarea, label";
+
+/**
+ * When each ring of the ripple sets off, in milliseconds after the tap. Three
+ * rings a beat apart are what make it read as water and not as one flash.
+ */
+export const RIPPLE_DELAYS_MS = [0, 180, 360] as const;
+
+/** Width of each ring's line, in CSS pixels, held constant as the ring grows. */
+export const RIPPLE_STROKE_PX = 3;

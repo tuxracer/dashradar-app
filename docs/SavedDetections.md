@@ -27,9 +27,10 @@ found and did not, switch on **Tap to save frame**: a tap anywhere on the
 screen downloads the frame in view. Taps on a control, such as the settings
 gear, still go to the control.
 
-The whole screen flashes amber and a large SAVED badge shows in the middle for
-about a second, so the result can be read in a glance. A red NO FRAME badge
-means there was no camera frame to take. These files end in `-manual.jpg`,
+Amber rings spread across the screen from the tap, like a drop in water, and a
+large check with SAVED shows in the middle for about a second, so the result
+can be read in a glance. A red X with NO FRAME, and no rings, means there was
+no camera frame to take. These files end in `-manual.jpg`,
 carry `dashradar:Trigger` set to `manual`, and have no boxes, since the point
 of saving them is that the model had none to offer. Taps are not rate limited.
 
