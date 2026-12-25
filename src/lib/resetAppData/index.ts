@@ -29,8 +29,9 @@ const clearCacheStorage = async (): Promise<void> => {
 };
 
 /**
- * Deletes every IndexedDB database this origin owns. The app stores nothing there
- * itself, but onnxruntime-web and the browser's PWA plumbing can. A no-op on
+ * Deletes every IndexedDB database this origin owns. The app keeps only its
+ * queue of frames waiting to upload there, but onnxruntime-web and the
+ * browser's PWA plumbing can add their own. A no-op on
  * older WebKit, where `databases()` does not exist to enumerate them.
  */
 const clearIndexedDatabases = async (): Promise<void> => {

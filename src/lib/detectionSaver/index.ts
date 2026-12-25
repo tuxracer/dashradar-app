@@ -10,7 +10,12 @@ import {
   XMP_NUMBER_DECIMALS,
   XMP_SEGMENT_HEADER,
 } from "./consts";
-import type { CaptureTrigger, DetectionCapture, DetectionSaver } from "./types";
+import type {
+  CaptureTrigger,
+  DetectionCapture,
+  DetectionSaver,
+  SavedCapture,
+} from "./types";
 
 export * from "./consts";
 export * from "./types";
@@ -33,8 +38,8 @@ export const savedFileName = (at: Date, trigger: CaptureTrigger): string =>
 const xmpNumber = (value: number): string =>
   String(Number(value.toFixed(XMP_NUMBER_DECIMALS)));
 
-// Labels come out of a model file's metadata, so they are untrusted text.
-const escapeXml = (value: string): string =>
+/** Labels come out of a model file's metadata, so they are untrusted text. */
+export const escapeXml = (value: string): string =>
   value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -186,15 +191,21 @@ const downloadBlob = (blob: Blob, name: string): void => {
 };
 
 /**
- * Saves detection frames as downloads, one JPEG per capture with its boxes
- * embedded as XMP, no more often than DETECTION_SAVE_MIN_INTERVAL_MS. Nothing
- * is uploaded: the files go to the device's own downloads folder.
+ * Saves detection frames, one JPEG per capture with its boxes embedded as XMP,
+ * no more often than DETECTION_SAVE_MIN_INTERVAL_MS. A frame goes to the
+ * device's own downloads folder unless `upload` takes it.
  */
 export const createDetectionSaver = ({
   download = downloadBlob,
+  upload,
 }: {
   /** Test seam: defaults to a real browser download. */
   download?: (blob: Blob, name: string) => void;
+  /**
+   * Offered each frame first. Returning false leaves it to the download, which
+   * is how an uploader that is switched off stays out of the way.
+   */
+  upload?: (saved: SavedCapture) => boolean;
 } = {}): DetectionSaver => {
   let lastSavedAt: number | undefined;
   const due = () =>
@@ -207,7 +218,9 @@ export const createDetectionSaver = ({
       // The picture is worth keeping even if its metadata could not be added.
       .catch(() => capture.image)
       .then((image) => {
-        download(image, name);
+        if (!upload?.({ capture, image, name })) {
+          download(image, name);
+        }
       });
   };
   return {

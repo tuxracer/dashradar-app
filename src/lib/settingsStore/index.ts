@@ -120,6 +120,9 @@ export const createSettingsStore = (): SettingsStore => {
           consoleDiagnostics: stored.consoleDiagnostics,
           saveDetections: stored.saveDetections,
           tapToSaveFrame: stored.tapToSaveFrame,
+          roboflowUpload: stored.roboflowUpload,
+          roboflowProject: stored.roboflowProject,
+          roboflowApiKey: stored.roboflowApiKey,
           profileOperations: stored.profileOperations,
         }
       : DEVELOPER_OPTIONS_OFF),
@@ -173,6 +176,12 @@ export const createSettingsStore = (): SettingsStore => {
     },
     setSceneFov: (deg) => {
       update({ sceneFov: snapSceneFov(deg) });
+    },
+    setRoboflowProject: (project) => {
+      update({ roboflowProject: project });
+    },
+    setRoboflowApiKey: (apiKey) => {
+      update({ roboflowApiKey: apiKey });
     },
     commitModelIds: (ids) => {
       const wrote = writeSettings({ ...persisted(), modelIds: ids });

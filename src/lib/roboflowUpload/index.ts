@@ -1,0 +1,422 @@
+import { clamp, isPlainObject, isString } from "remeda";
+import type { Size } from "@/lib/detection";
+import { escapeXml } from "@/lib/detectionSaver";
+import type { SavedCapture } from "@/lib/detectionSaver";
+import type { Detection } from "@/types";
+import {
+  ROBOFLOW_API_ORIGIN,
+  ROBOFLOW_BATCH_NAME,
+  ROBOFLOW_SOURCE_TAG,
+  UPLOAD_QUEUE_DB_NAME,
+  UPLOAD_QUEUE_STORE_NAME,
+  UPLOAD_RETRY_DELAY_MS,
+  VERDICT_OFFER_MS,
+  VERDICT_PENDING_MAX,
+} from "./consts";
+import type {
+  QueuedSample,
+  RoboflowTarget,
+  RoboflowUploader,
+  RoboflowUploaderOptions,
+  SampleStore,
+  UploadFailure,
+  UploadSnapshot,
+  Verdict,
+} from "./types";
+import { isUploadError, UploadError } from "./types";
+
+export * from "./consts";
+export * from "./types";
+
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9-_]*$/i;
+
+/**
+ * Reads a project out of what someone typed or pasted: "workspace/project", or
+ * the address of the project's page on Roboflow. Undefined until both parts
+ * are there.
+ */
+export const parseRoboflowProject = (
+  text: string,
+): Pick<RoboflowTarget, "workspace" | "project"> | undefined => {
+  const path = text.trim().replace(/^https?:\/\/[^/]+\//i, "");
+  const [workspace, project] = path.split(/[/?#]/);
+  return workspace &&
+    project &&
+    SLUG_PATTERN.test(workspace) &&
+    SLUG_PATTERN.test(project)
+    ? { workspace, project }
+    : undefined;
+};
+
+/** The upload target the settings describe, or undefined while incomplete. */
+export const resolveRoboflowTarget = ({
+  enabled,
+  project,
+  apiKey,
+}: {
+  enabled: boolean;
+  project: string;
+  apiKey: string;
+}): RoboflowTarget | undefined => {
+  const parsed = parseRoboflowProject(project);
+  const key = apiKey.trim();
+  return enabled && parsed && key ? { ...parsed, apiKey: key } : undefined;
+};
+
+/**
+ * A Pascal VOC file for a frame, in whole pixels. With no detections it names
+ * no objects, which is how Roboflow is told the image holds nothing to find.
+ * Boxes carry the checkpoint's own class name, since that is the dataset's.
+ */
+export const buildVocAnnotation = (
+  name: string,
+  { width, height }: Size,
+  detections: readonly Detection[],
+): string => {
+  const objects = detections
+    .map(({ label, rawLabel, box }) => {
+      const x = (value: number) =>
+        Math.round(clamp(value, { min: 0, max: 1 }) * width);
+      const y = (value: number) =>
+        Math.round(clamp(value, { min: 0, max: 1 }) * height);
+      return [
+        `<object><name>${escapeXml(rawLabel ?? label)}</name>`,
+        `<bndbox><xmin>${x(box.xmin)}</xmin><ymin>${y(box.ymin)}</ymin>`,
+        `<xmax>${x(box.xmax)}</xmax><ymax>${y(box.ymax)}</ymax></bndbox></object>`,
+      ].join("");
+    })
+    .join("");
+  return [
+    `<annotation><filename>${escapeXml(name)}</filename>`,
+    `<size><width>${width}</width><height>${height}</height><depth>3</depth></size>`,
+    objects,
+    `</annotation>`,
+  ].join("");
+};
+
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVER_ERROR = 500;
+
+const failureForStatus = (status: number): UploadFailure => {
+  if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
+    return "unauthorized";
+  }
+  if (status === HTTP_NOT_FOUND) {
+    return "not-found";
+  }
+  return status === HTTP_TOO_MANY_REQUESTS || status >= HTTP_SERVER_ERROR
+    ? "busy"
+    : "rejected";
+};
+
+/**
+ * One request to Roboflow. The key travels as a header, never in the address,
+ * so it cannot end up in a crash report's record of requests made.
+ */
+const request = async (
+  fetchFn: typeof fetch,
+  target: RoboflowTarget,
+  url: URL,
+  init: RequestInit,
+): Promise<Response> => {
+  try {
+    return await fetchFn(url, {
+      ...init,
+      method: "POST",
+      headers: { ...init.headers, Authorization: `Bearer ${target.apiKey}` },
+    });
+  } catch {
+    throw new UploadError("offline");
+  }
+};
+
+/** Adds the picture to the project and returns Roboflow's id for it. */
+const uploadImage = async (
+  fetchFn: typeof fetch,
+  target: RoboflowTarget,
+  sample: QueuedSample,
+): Promise<string> => {
+  const url = new URL(
+    `/${target.workspace}/${target.project}/upload`,
+    ROBOFLOW_API_ORIGIN,
+  );
+  url.searchParams.set("batch", ROBOFLOW_BATCH_NAME);
+  for (const tag of sample.tags) {
+    url.searchParams.append("tag", tag);
+  }
+  const body = new FormData();
+  body.append("name", sample.id);
+  body.append("split", "train");
+  body.append("file", sample.image, sample.id);
+  const response = await request(fetchFn, target, url, { body });
+  if (!response.ok) {
+    throw new UploadError(failureForStatus(response.status));
+  }
+  // A picture the project already holds comes back with its existing id, which
+  // is what makes sending one twice harmless.
+  const result: unknown = await response.json().catch(() => undefined);
+  if (!isPlainObject(result) || !isString(result.id)) {
+    throw new UploadError("rejected");
+  }
+  return result.id;
+};
+
+/**
+ * Attaches the VOC file, which also moves the image into the dataset. Roboflow
+ * answers a second attempt with a conflict, so that counts as done.
+ */
+const uploadAnnotation = async (
+  fetchFn: typeof fetch,
+  target: RoboflowTarget,
+  imageId: string,
+  sample: QueuedSample,
+): Promise<void> => {
+  const url = new URL(
+    `/${target.workspace}/${target.project}/annotate/${imageId}`,
+    ROBOFLOW_API_ORIGIN,
+  );
+  url.searchParams.set("name", sample.id.replace(/\.jpg$/, ".xml"));
+  const response = await request(fetchFn, target, url, {
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ annotationFile: sample.annotation, labelmap: null }),
+  });
+  if (!response.ok && response.status !== HTTP_CONFLICT) {
+    throw new UploadError(failureForStatus(response.status));
+  }
+};
+
+const measureImage = async (image: Blob): Promise<Size> => {
+  const bitmap = await createImageBitmap(image);
+  const size = { width: bitmap.width, height: bitmap.height };
+  bitmap.close();
+  return size;
+};
+
+const idbRequest = <T>(request: IDBRequest<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      reject(request.error ?? new Error("IndexedDB request failed"));
+    };
+  });
+
+/**
+ * The on-device queue, in IndexedDB because that is the browser storage that
+ * holds image data and survives the app being closed mid-drive.
+ */
+export const createIndexedDbSampleStore = (): SampleStore => {
+  let opening: Promise<IDBDatabase> | undefined;
+  const open = () => {
+    opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+      const request = window.indexedDB.open(UPLOAD_QUEUE_DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore(UPLOAD_QUEUE_STORE_NAME, {
+          keyPath: "id",
+        });
+      };
+      request.onsuccess = () => {
+        resolve(request.result);
+      };
+      request.onerror = () => {
+        // Forgotten, so the next call tries again instead of failing forever.
+        opening = undefined;
+        reject(request.error ?? new Error("IndexedDB open failed"));
+      };
+    });
+    return opening;
+  };
+  const store = async (mode: IDBTransactionMode) =>
+    (await open())
+      .transaction(UPLOAD_QUEUE_STORE_NAME, mode)
+      .objectStore(UPLOAD_QUEUE_STORE_NAME);
+  return {
+    put: async (sample) => {
+      await idbRequest((await store("readwrite")).put(sample));
+    },
+    remove: async (id) => {
+      await idbRequest((await store("readwrite")).delete(id));
+    },
+    list: async () =>
+      idbRequest<QueuedSample[]>((await store("readonly")).getAll()),
+  };
+};
+
+/**
+ * Sends saved frames to a Roboflow project. A frame someone asked for by hand
+ * is queued unlabeled at once. A detection first waits for a thumbs up or
+ * down: up attaches the model's boxes, down marks the image as holding
+ * nothing, and no answer within VERDICT_OFFER_MS uploads it unlabeled. Every
+ * frame goes through the stored queue, so one taken with no signal uploads
+ * when the connection returns, on a later launch if need be.
+ */
+export const createRoboflowUploader = ({
+  store,
+  fetchFn = (...args) => fetch(...args),
+  measure = measureImage,
+}: RoboflowUploaderOptions): RoboflowUploader => {
+  let target: RoboflowTarget | undefined;
+  let pending: SavedCapture[] = [];
+  let offerTimer: number | undefined;
+  let retryTimer: number | undefined;
+  let draining = false;
+  let snapshot: UploadSnapshot = { awaitingVerdict: 0, queued: 0, uploaded: 0 };
+  const listeners = new Set<() => void>();
+
+  const publish = (patch: Partial<UploadSnapshot>) => {
+    snapshot = { ...snapshot, ...patch };
+    for (const listener of [...listeners]) {
+      listener();
+    }
+  };
+
+  const drain = async () => {
+    if (draining || !target) {
+      return;
+    }
+    draining = true;
+    window.clearTimeout(retryTimer);
+    try {
+      for (;;) {
+        const samples = await store.list();
+        publish({ queued: samples.length });
+        const destination = target;
+        const next = samples.at(0);
+        // Read again after the await: uploads may have been switched off.
+        if (!next || !destination) {
+          return;
+        }
+        try {
+          const imageId =
+            next.imageId ?? (await uploadImage(fetchFn, destination, next));
+          if (next.annotation !== undefined) {
+            if (next.imageId === undefined) {
+              await store.put({ ...next, imageId });
+            }
+            await uploadAnnotation(fetchFn, destination, imageId, next);
+          }
+          await store.remove(next.id);
+          publish({ uploaded: snapshot.uploaded + 1, failure: undefined });
+        } catch (error) {
+          const failure = isUploadError(error) ? error.code : "offline";
+          publish({ failure });
+          if (failure !== "rejected") {
+            if (failure === "offline" || failure === "busy") {
+              retryTimer = window.setTimeout(() => {
+                void drain();
+              }, UPLOAD_RETRY_DELAY_MS);
+            }
+            return;
+          }
+          // Dropped, or one frame Roboflow refuses would block every frame
+          // behind it for good.
+          await store.remove(next.id);
+        }
+      }
+    } catch {
+      // The queue itself could not be read or written; the next frame retries.
+    } finally {
+      draining = false;
+    }
+  };
+
+  const enqueue = async (sample: QueuedSample) => {
+    try {
+      await store.put(sample);
+      publish({ queued: snapshot.queued + 1 });
+    } catch {
+      // Storage refused the frame (private mode, quota). It is lost.
+    }
+    void drain();
+  };
+
+  const queueSaved = async (
+    { capture, image, name }: SavedCapture,
+    verdict: Verdict | undefined,
+  ) => {
+    const tags = [
+      ROBOFLOW_SOURCE_TAG,
+      capture.trigger,
+      ...(verdict ? [verdict] : []),
+    ];
+    const annotation = verdict
+      ? await measure(image)
+          .then((size) =>
+            buildVocAnnotation(
+              name,
+              size,
+              verdict === "correct" ? capture.detections : [],
+            ),
+          )
+          // Still worth uploading: the tag carries the verdict.
+          .catch(() => undefined)
+      : undefined;
+    await enqueue({ id: name, image, tags, annotation });
+  };
+
+  const takePending = (): SavedCapture[] => {
+    window.clearTimeout(offerTimer);
+    const taken = pending;
+    pending = [];
+    if (taken.length > 0) {
+      publish({ awaitingVerdict: 0 });
+    }
+    return taken;
+  };
+
+  const settlePending = (verdict: Verdict | undefined) => {
+    for (const saved of takePending()) {
+      void queueSaved(saved, verdict);
+    }
+  };
+
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: (onChange) => {
+      listeners.add(onChange);
+      return () => {
+        listeners.delete(onChange);
+      };
+    },
+    setTarget: (next) => {
+      target = next;
+      if (next) {
+        void drain();
+        return;
+      }
+      // Queued rather than dropped, so a frame waiting on a verdict still
+      // uploads once uploads are back on, on a later launch if need be.
+      settlePending(undefined);
+      window.clearTimeout(retryTimer);
+    },
+    accept: (saved) => {
+      if (!target) {
+        return false;
+      }
+      if (saved.capture.trigger === "manual") {
+        void queueSaved(saved, undefined);
+        return true;
+      }
+      pending = [...pending, saved];
+      const overflow = pending.splice(0, pending.length - VERDICT_PENDING_MAX);
+      for (const oldest of overflow) {
+        void queueSaved(oldest, undefined);
+      }
+      window.clearTimeout(offerTimer);
+      offerTimer = window.setTimeout(() => {
+        settlePending(undefined);
+      }, VERDICT_OFFER_MS);
+      publish({ awaitingVerdict: pending.length });
+      return true;
+    },
+    resolve: settlePending,
+    flush: () => {
+      void drain();
+    },
+  };
+};
