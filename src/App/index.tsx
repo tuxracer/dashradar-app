@@ -359,7 +359,9 @@ const RadarScreen = () => {
         center={
           zoomIndicator || roundTripIndicator || scanIntervalIndicator ? (
             <span className="flex items-center gap-2">
-              {zoomIndicator && <ZoomIndicator mode={zoomMode} />}
+              {zoomIndicator && (
+                <ZoomIndicator mode={zoomMode} view={scan?.view} />
+              )}
               {roundTripIndicator && (
                 <RoundTripIndicator getDebug={getDebugSnapshot} />
               )}

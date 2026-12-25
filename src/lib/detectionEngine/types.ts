@@ -123,6 +123,8 @@ export type ScanResult = {
   zoom: number;
   /** Where the crop was centered, in full-frame normalized coordinates. */
   center: FramePoint;
+  /** What the scan was for; always "wide" with long range off. */
+  view: ScanViewKind;
   /** performance.now() when the result arrived. */
   at: number;
 };

@@ -816,6 +816,7 @@ export const createDetectionEngine = ({
             frame: { width: frame.width, height: frame.height },
             zoom: frame.view.zoom,
             center: frame.view.center,
+            view: frame.view.kind,
             at,
           };
         }
