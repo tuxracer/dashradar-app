@@ -13,3 +13,9 @@ export const OPERATION_ROWS_MAX = 10;
 
 /** Name of the inference runtime, shown beside the version the worker reports. */
 export const RUNTIME_NAME = "onnxruntime-web";
+
+/**
+ * Most class labels the model panel spells out before falling back to a bare
+ * count, so a general-purpose checkpoint's 80 names do not fill the screen.
+ */
+export const CLASS_LABELS_MAX = 4;

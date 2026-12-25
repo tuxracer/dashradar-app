@@ -7,8 +7,10 @@ import {
   STORAGE_KEY,
 } from "@/context/SettingsContext";
 import type { DebugSnapshot } from "@/context/DetectionContext";
+import { DEFAULT_MODEL } from "@/lib/detectionModels";
+import type { DetectionClass } from "@/lib/detectionModels";
 import type { OperationProfile } from "@/lib/operationProfile";
-import { OPERATION_ROWS_MAX } from "./consts";
+import { CLASS_LABELS_MAX, OPERATION_ROWS_MAX } from "./consts";
 
 afterEach(() => {
   window.localStorage.clear();
@@ -39,6 +41,7 @@ const debug: DebugSnapshot = {
 const renderOverlay = (
   getDebug: () => DebugSnapshot = () => debug,
   operationProfile?: OperationProfile,
+  loadedClasses?: readonly DetectionClass[],
 ) =>
   render(
     <SettingsProvider>
@@ -46,6 +49,8 @@ const renderOverlay = (
         backendProbe={undefined}
         operationProfile={operationProfile}
         modelProgress={{ loadedBytes: 0, totalBytes: 0 }}
+        model={DEFAULT_MODEL}
+        loadedClasses={loadedClasses}
         getDebug={getDebug}
         videoSize={{ width: 1280, height: 720 }}
         viewportSize={{ width: 800, height: 400 }}
@@ -119,5 +124,25 @@ describe("DebugOverlay", () => {
     expect(
       screen.queryByText(new RegExp(`Tail${tail.length - 1}`)),
     ).not.toBeInTheDocument();
+  });
+
+  it("names the loaded classes only while the list is short", () => {
+    enableDebugOverlay();
+    const classes = (count: number): DetectionClass[] =>
+      Array.from({ length: count }, (_, index) => ({
+        index: index + 1,
+        label: `thing${index + 1}`,
+      }));
+    const { unmount } = renderOverlay(() => debug, undefined, classes(2));
+    expect(screen.getByText("classes").nextSibling).toHaveTextContent(
+      "2 · thing1, thing2",
+    );
+    unmount();
+
+    const many = CLASS_LABELS_MAX + 1;
+    renderOverlay(() => debug, undefined, classes(many));
+    expect(screen.getByText("classes").nextSibling).toHaveTextContent(
+      new RegExp(`^${many}$`),
+    );
   });
 });
