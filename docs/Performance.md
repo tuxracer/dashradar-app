@@ -11,7 +11,8 @@ Max, with nearly half of its time in one kind of operation, layer
 normalization. Upgrading to 1.31.1 cut the Fold's inference from about 860 ms
 to about 550 ms, mostly by making layer normalization 2.8 times faster. It is
 still the Fold's second largest cost and still far slower than on the iPhone,
-which has not been profiled on 1.31.1 yet.
+which has not been profiled on 1.31.1 yet. A MacBook Pro is also recorded
+below, only as a reference point for what fast hardware does with the model.
 
 ## Taking a profile
 
@@ -289,6 +290,57 @@ largest ratio after layer normalization. That stage draws the frame to a canvas
 and reads the pixels back, and the readback is a likely place for the Fold's
 time to go. It is under a tenth of the Fold's round trip, so it is not the
 first thing to fix.
+
+## MacBook Pro (M4 Max), for reference
+
+Measured 24 December 2026, in Safari on macOS. The app is built for a phone on
+a dash mount and a laptop is not a target, so nothing is tuned against these
+numbers. They are here to show what the model costs when the GPU is not the
+limit.
+
+| Setup         | Value                                                                          |
+| ------------- | ------------------------------------------------------------------------------ |
+| Chip          | Apple M4 Max, 36 GB                                                            |
+| Model         | `tuxracer/las-vegas-metro-rfdetr-nano`, `onnx/model_fp16.onnx`, weights `v1.0` |
+| Runtime       | onnxruntime-web 1.31.1, WebGPU, graph capture disabled (WebKit never uses it)  |
+| wasm runtime  | 4 threads, cross-origin isolated                                               |
+| Camera frame  | 1024x1024, zoom 1x                                                             |
+| Throttle      | On                                                                             |
+| macOS version | Not recorded                                                                   |
+
+| Stage      | Reading |
+| ---------- | ------- |
+| Round trip | 51.0 ms |
+| Inference  | 43.8 ms |
+| Preprocess | 1.9 ms  |
+| Capture    | 5.6 ms  |
+| Decode     | 0.0 ms  |
+| Overhead   | 5.3 ms  |
+
+Averaged over 5 scans, 42.2 ms timed, no operation on the CPU:
+
+| Operation          | Runs per scan | Per scan | Share |
+| ------------------ | ------------- | -------- | ----- |
+| Gemm               | 102           | 18.9 ms  | 45%   |
+| MatMul             | 28            | 12.3 ms  | 29%   |
+| Transpose          | 79            | 2.9 ms   | 7%    |
+| Conv               | 9             | 2.5 ms   | 6%    |
+| LayerNormalization | 38            | 1.3 ms   | 3%    |
+| Softmax            | 16            | 1.0 ms   | 2%    |
+| Slice              | 24            | 1.0 ms   | 2%    |
+| Mul                | 46            | 0.6 ms   | 1%    |
+| Add                | 33            | 0.5 ms   | 1%    |
+| Gelu               | 12            | 0.3 ms   | 1%    |
+
+The profile has the same shape as the iPhone's: the matrix multiplies carry
+about three quarters of the time and layer normalization is 3%. Inference is
+about 12 times faster than the Fold on the same runtime, and Gemm about 10
+times. The iPhone's 106.9 ms was measured on 1.27.0, so the two Apple devices
+are not a like-for-like pair yet.
+
+Unlike the phone profiles this one was taken with throttling on. At a 51 ms
+round trip the pacing sits on its one-second floor, so the GPU is busy about 5%
+of the time and heat plays no part in these readings.
 
 ## Adding a device
 
