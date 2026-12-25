@@ -23,6 +23,18 @@ export const VERDICT_OFFER_MS = 30_000;
 export const VERDICT_PENDING_MAX = 6;
 
 /**
+ * How much wider than the detected vehicle the picture beside the verdict
+ * question is cut, so enough road shows to judge the detection by.
+ */
+export const OFFER_CUTOUT_SCALE = 1.6;
+
+/**
+ * Smallest square that picture is cut from, in frame pixels, so a distant
+ * vehicle is not a few dozen pixels blown up to fill it.
+ */
+export const OFFER_CUTOUT_MIN_SIDE_PX = 192;
+
+/**
  * How long to wait before trying the queue again after a failure that may
  * clear by itself. Armed only while frames are waiting.
  */

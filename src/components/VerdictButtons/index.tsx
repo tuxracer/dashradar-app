@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
+import { offerCutoutRegion } from "@/lib/roboflowUpload";
 import type { Verdict } from "@/lib/roboflowUpload";
-import { VERDICT_CONFIRM_MS } from "./consts";
+import { VERDICT_CONFIRM_MS, VERDICT_PICTURE_MAX_SIDE_PX } from "./consts";
 
 export * from "./consts";
 
@@ -42,9 +43,10 @@ const HALVES: readonly {
  * is the question. A tap anywhere on the left half says the detection was
  * wrong and sends the frame as holding nothing; anywhere on the right says it
  * was right and sends it with the model's boxes. Half a screen is a target a
- * hand finds without a look. The halves are tinted, not opaque, so the meter
- * stays readable underneath, and they stop short of the status bar so the
- * settings gear keeps working.
+ * hand finds without a look. Between them sits the picture being asked about,
+ * which lets taps through to the half under it. The halves are tinted, not
+ * opaque, so the meter stays readable underneath, and they stop short of the
+ * status bar so the settings gear keeps working.
  */
 export const VerdictButtons = () => {
   const upload = useSampleUpload();
@@ -60,6 +62,44 @@ export const VerdictButtons = () => {
     }, VERDICT_CONFIRM_MS);
     return () => window.clearTimeout(timer);
   }, [chosen]);
+
+  // Drawn from the frame being asked about, not the meter's contact card,
+  // which leaves with the signal while the question stays up. Nothing clears
+  // the canvas once the answer is in, so the picture lasts as long as the
+  // lit half does.
+  const pictureRef = useRef<HTMLCanvasElement>(null);
+  const offered = upload?.offered;
+  useEffect(() => {
+    if (!offered) {
+      return;
+    }
+    let cancelled = false;
+    void createImageBitmap(offered.image)
+      .then((bitmap) => {
+        const canvas = pictureRef.current;
+        const context = cancelled ? undefined : canvas?.getContext("2d");
+        if (canvas && context) {
+          const { sx, sy, side } = offerCutoutRegion(
+            bitmap,
+            offered.detections,
+          );
+          const pixels = Math.round(
+            Math.min(side, VERDICT_PICTURE_MAX_SIDE_PX),
+          );
+          canvas.width = pixels;
+          canvas.height = pixels;
+          context.drawImage(bitmap, sx, sy, side, side, 0, 0, pixels, pixels);
+          canvas.dataset.drawn = "true";
+        }
+        bitmap.close();
+      })
+      .catch(() => {
+        // A frame that will not decode leaves the question without a picture.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [offered]);
 
   const offering = (upload?.awaitingVerdict ?? 0) > 0;
   if (!upload || settingsOpen || (!offering && !chosen)) {
@@ -91,6 +131,14 @@ export const VerdictButtons = () => {
           </button>
         ),
       )}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 top-16 z-40 flex items-center justify-center portrait:items-start portrait:pt-[6vh]">
+        <canvas
+          ref={pictureRef}
+          data-testid="verdict-picture"
+          data-drawn="false"
+          className="size-[min(56vh,40vw)] rounded border-2 border-white/40 bg-surface data-[drawn=false]:invisible portrait:size-[min(26vh,72vw)]"
+        />
+      </div>
     </>
   );
 };

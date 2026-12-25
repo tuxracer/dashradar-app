@@ -1,4 +1,4 @@
-import { clamp, isPlainObject, isString } from "remeda";
+import { clamp, firstBy, isPlainObject, isString } from "remeda";
 import { escapeXml } from "@/lib/detectionSaver";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import type { Detection, NormalizedBox } from "@/types";
@@ -6,6 +6,8 @@ import { SAVED_FRAME_JPEG_QUALITY } from "@/workers/detection/consts";
 import { centerCropRegion } from "@/workers/detection/inference";
 import type { FramePoint } from "@/workers/detection/inference";
 import {
+  OFFER_CUTOUT_MIN_SIDE_PX,
+  OFFER_CUTOUT_SCALE,
   ROBOFLOW_API_ORIGIN,
   ROBOFLOW_APP_ORIGIN,
   ROBOFLOW_BATCH_NAME,
@@ -23,6 +25,7 @@ import {
   VERDICT_PENDING_MAX,
 } from "./consts";
 import type {
+  CutoutRegion,
   LoggedUpload,
   QueuedSample,
   Rating,
@@ -318,6 +321,43 @@ const cropToScannedSquare = async (
     canvas.width = 0;
     canvas.height = 0;
   }
+};
+
+/**
+ * The square of a frame to show beside the verdict question: centered on the
+ * highest-scoring detection with some road around it, and slid back inside
+ * the frame instead of shrunk when the vehicle sits at an edge. With nothing
+ * detected it is the frame's middle.
+ */
+export const offerCutoutRegion = (
+  frame: { width: number; height: number },
+  detections: readonly Detection[],
+): CutoutRegion => {
+  const short = Math.min(frame.width, frame.height);
+  const top = firstBy(detections, [({ score }) => score, "desc"]);
+  if (!top) {
+    return {
+      sx: (frame.width - short) / 2,
+      sy: (frame.height - short) / 2,
+      side: short,
+    };
+  }
+  const { xmin, xmax, ymin, ymax } = top.box;
+  const side = clamp(
+    Math.max((xmax - xmin) * frame.width, (ymax - ymin) * frame.height) *
+      OFFER_CUTOUT_SCALE,
+    { min: Math.min(OFFER_CUTOUT_MIN_SIDE_PX, short), max: short },
+  );
+  const origin = (low: number, high: number, extent: number) =>
+    clamp(((low + high) / 2) * extent - side / 2, {
+      min: 0,
+      max: extent - side,
+    });
+  return {
+    sx: origin(xmin, xmax, frame.width),
+    sy: origin(ymin, ymax, frame.height),
+    side,
+  };
 };
 
 /**
@@ -631,7 +671,7 @@ export const createRoboflowUploader = ({
     const taken = pending;
     pending = [];
     if (taken.length > 0) {
-      publish({ awaitingVerdict: 0 });
+      publish({ awaitingVerdict: 0, offered: undefined });
     }
     return taken;
   };
@@ -678,7 +718,7 @@ export const createRoboflowUploader = ({
       offerTimer = window.setTimeout(() => {
         settlePending(undefined);
       }, VERDICT_OFFER_MS);
-      publish({ awaitingVerdict: pending.length });
+      publish({ awaitingVerdict: pending.length, offered: saved.capture });
       return true;
     },
     resolve: settlePending,

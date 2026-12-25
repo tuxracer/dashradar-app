@@ -3,6 +3,7 @@ import type { SavedCapture } from "@/lib/detectionSaver";
 import {
   buildVocAnnotation,
   createRoboflowUploader,
+  offerCutoutRegion,
   parseRoboflowProject,
   UPLOAD_QUEUE_MAX,
   UPLOAD_RETRY_DELAY_MS,
@@ -245,6 +246,27 @@ describe("createRoboflowUploader", () => {
     }
   });
 
+  it("offers the newest waiting frame as the picture until the verdict is in", async () => {
+    const { uploader } = harness(ok);
+    uploader.setTarget(TARGET);
+    const first = saved("a.jpg");
+    const second = saved("b.jpg");
+    uploader.accept(first);
+    expect(uploader.getSnapshot().offered).toBe(first.capture);
+    uploader.accept(second);
+    expect(uploader.getSnapshot().offered).toBe(second.capture);
+    uploader.resolve("wrong");
+    expect(uploader.getSnapshot().offered).toBeUndefined();
+  });
+
+  it("stops offering a picture once the offer runs out", async () => {
+    const { uploader } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS);
+    expect(uploader.getSnapshot().offered).toBeUndefined();
+  });
+
   it("uploads an unanswered detection unlabeled once the offer runs out", async () => {
     const { uploader, calls } = harness(ok);
     uploader.setTarget(TARGET);
@@ -411,5 +433,61 @@ describe("createRoboflowUploader", () => {
     await settle();
     expect(store.samples.size).toBe(1);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("offerCutoutRegion", () => {
+  const FRAME = { width: 2000, height: 1000 };
+  const detection = (
+    score: number,
+    box: { xmin: number; ymin: number; xmax: number; ymax: number },
+  ) => ({ label: "vehicle", score, box });
+
+  const inside = ({ sx, sy, side }: ReturnType<typeof offerCutoutRegion>) =>
+    sx >= 0 && sy >= 0 && sx + side <= FRAME.width && sy + side <= FRAME.height;
+
+  it("centers on the highest-scoring detection with room around it", () => {
+    const region = offerCutoutRegion(FRAME, [
+      detection(0.6, { xmin: 0.1, ymin: 0.1, xmax: 0.2, ymax: 0.3 }),
+      detection(0.9, { xmin: 0.4, ymin: 0.4, xmax: 0.6, ymax: 0.6 }),
+    ]);
+    expect(region.sx + region.side / 2).toBeCloseTo(1000);
+    expect(region.sy + region.side / 2).toBeCloseTo(500);
+    // The box is 400px wide, and the cutout shows more than the box.
+    expect(region.side).toBeGreaterThan(400);
+    expect(inside(region)).toBe(true);
+  });
+
+  it("slides back inside the frame for a vehicle at the edge", () => {
+    const region = offerCutoutRegion(FRAME, [
+      detection(0.9, { xmin: 0.9, ymin: 0.7, xmax: 1.05, ymax: 1.1 }),
+    ]);
+    expect(inside(region)).toBe(true);
+    expect(region.sx + region.side).toBeCloseTo(FRAME.width);
+  });
+
+  it("never asks for more than the frame holds", () => {
+    const region = offerCutoutRegion(FRAME, [
+      detection(0.9, { xmin: 0, ymin: 0, xmax: 1, ymax: 1 }),
+    ]);
+    expect(region.side).toBe(FRAME.height);
+    expect(inside(region)).toBe(true);
+  });
+
+  it("does not blow a distant vehicle up to fill the picture", () => {
+    const region = offerCutoutRegion(FRAME, [
+      detection(0.9, { xmin: 0.5, ymin: 0.5, xmax: 0.505, ymax: 0.51 }),
+    ]);
+    // A 10px box: the cutout stays many times wider than it.
+    expect(region.side).toBeGreaterThan(100);
+    expect(inside(region)).toBe(true);
+  });
+
+  it("falls back to the middle of the frame with nothing detected", () => {
+    expect(offerCutoutRegion(FRAME, [])).toEqual({
+      sx: 500,
+      sy: 0,
+      side: 1000,
+    });
   });
 });
