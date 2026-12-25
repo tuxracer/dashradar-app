@@ -305,42 +305,48 @@ limit.
 | Runtime       | onnxruntime-web 1.31.1, WebGPU, graph capture disabled (WebKit never uses it)  |
 | wasm runtime  | 4 threads, cross-origin isolated                                               |
 | Camera frame  | 1024x1024, zoom 1x                                                             |
-| Throttle      | On                                                                             |
+| Throttle      | Off                                                                            |
 | macOS version | Not recorded                                                                   |
 
 | Stage      | Reading |
 | ---------- | ------- |
-| Round trip | 51.0 ms |
-| Inference  | 43.8 ms |
-| Preprocess | 1.9 ms  |
-| Capture    | 5.6 ms  |
+| Round trip | 35.1 ms |
+| Inference  | 29.3 ms |
+| Preprocess | 2.9 ms  |
+| Capture    | 2.3 ms  |
 | Decode     | 0.0 ms  |
-| Overhead   | 5.3 ms  |
+| Overhead   | 2.9 ms  |
 
-Averaged over 5 scans, 42.2 ms timed, no operation on the CPU:
+Averaged over 5 scans, 28.5 ms timed, no operation on the CPU:
 
 | Operation          | Runs per scan | Per scan | Share |
 | ------------------ | ------------- | -------- | ----- |
-| Gemm               | 102           | 18.9 ms  | 45%   |
-| MatMul             | 28            | 12.3 ms  | 29%   |
-| Transpose          | 79            | 2.9 ms   | 7%    |
-| Conv               | 9             | 2.5 ms   | 6%    |
-| LayerNormalization | 38            | 1.3 ms   | 3%    |
-| Softmax            | 16            | 1.0 ms   | 2%    |
-| Slice              | 24            | 1.0 ms   | 2%    |
-| Mul                | 46            | 0.6 ms   | 1%    |
-| Add                | 33            | 0.5 ms   | 1%    |
-| Gelu               | 12            | 0.3 ms   | 1%    |
+| Gemm               | 102           | 12.8 ms  | 45%   |
+| MatMul             | 28            | 7.8 ms   | 27%   |
+| Conv               | 9             | 1.9 ms   | 7%    |
+| Transpose          | 79            | 1.8 ms   | 6%    |
+| LayerNormalization | 38            | 0.9 ms   | 3%    |
+| Slice              | 24            | 0.8 ms   | 3%    |
+| Softmax            | 16            | 0.7 ms   | 3%    |
+| Mul                | 46            | 0.4 ms   | 1%    |
+| Add                | 33            | 0.3 ms   | 1%    |
+| Gelu               | 12            | 0.2 ms   | 1%    |
 
 The profile has the same shape as the iPhone's: the matrix multiplies carry
-about three quarters of the time and layer normalization is 3%. Inference is
-about 12 times faster than the Fold on the same runtime, and Gemm about 10
+nearly three quarters of the time and layer normalization is 3%. Inference is
+about 19 times faster than the Fold on the same runtime, and Gemm about 14
 times. The iPhone's 106.9 ms was measured on 1.27.0, so the two Apple devices
 are not a like-for-like pair yet.
 
-Unlike the phone profiles this one was taken with throttling on. At a 51 ms
-round trip the pacing sits on its one-second floor, so the GPU is busy about 5%
-of the time and heat plays no part in these readings.
+**Throttling made the same work slower here.** A profile taken minutes earlier
+with Throttle inference on read 43.8 ms of inference and 42.2 ms timed, with
+every operation about 1.5 times its unthrottled cost and the shares unchanged.
+At one scan a second the GPU is busy about 5% of the time, so the likely
+reason is that it drops to a lower power state between scans and each scan
+starts cold. That is an inference from the two readings, not something we
+measured. It matters because phones run throttled in normal use: an
+unthrottled profile may understate what a paced scan costs, the opposite of
+the heat effect.
 
 ## Adding a device
 
