@@ -46,7 +46,12 @@ export type SquareCrop = {
 export type SampleStore = {
   put: (sample: QueuedSample) => Promise<void>;
   remove: (id: string) => Promise<void>;
-  list: () => Promise<QueuedSample[]>;
+  /**
+   * The oldest waiting frame. One at a time on purpose: reading the whole
+   * queue would decode every stored JPEG into memory at once.
+   */
+  first: () => Promise<QueuedSample | undefined>;
+  count: () => Promise<number>;
 };
 
 /**

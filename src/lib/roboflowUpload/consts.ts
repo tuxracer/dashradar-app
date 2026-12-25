@@ -25,6 +25,12 @@ export const VERDICT_PENDING_MAX = 6;
  */
 export const UPLOAD_RETRY_DELAY_MS = 60_000;
 
+/**
+ * Most frames the queue holds. A drive with a refused key or no signal would
+ * otherwise fill the phone's storage a frame every few seconds.
+ */
+export const UPLOAD_QUEUE_MAX = 200;
+
 /** IndexedDB database and object store holding frames that have not uploaded. */
 export const UPLOAD_QUEUE_DB_NAME = "roboflow-upload-queue";
 export const UPLOAD_QUEUE_STORE_NAME = "samples";

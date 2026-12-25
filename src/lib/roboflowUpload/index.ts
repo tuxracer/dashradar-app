@@ -10,6 +10,7 @@ import {
   ROBOFLOW_BATCH_NAME,
   ROBOFLOW_SOURCE_TAG,
   UPLOAD_QUEUE_DB_NAME,
+  UPLOAD_QUEUE_MAX,
   UPLOAD_QUEUE_STORE_NAME,
   UPLOAD_RETRY_DELAY_MS,
   VERDICT_OFFER_MS,
@@ -293,8 +294,11 @@ export const createIndexedDbSampleStore = (): SampleStore => {
     remove: async (id) => {
       await idbRequest((await store("readwrite")).delete(id));
     },
-    list: async () =>
-      idbRequest<QueuedSample[]>((await store("readonly")).getAll()),
+    first: async () => {
+      const cursor = await idbRequest((await store("readonly")).openCursor());
+      return cursor ? (cursor.value as QueuedSample) : undefined;
+    },
+    count: async () => idbRequest((await store("readonly")).count()),
   };
 };
 
@@ -335,10 +339,9 @@ export const createRoboflowUploader = ({
     window.clearTimeout(retryTimer);
     try {
       for (;;) {
-        const samples = await store.list();
-        publish({ queued: samples.length });
+        publish({ queued: await store.count() });
+        const next = await store.first();
         const destination = target;
-        const next = samples.at(0);
         // Read again after the await: uploads may have been switched off.
         if (!next || !destination) {
           return;
@@ -379,8 +382,12 @@ export const createRoboflowUploader = ({
 
   const enqueue = async (sample: QueuedSample) => {
     try {
-      await store.put(sample);
-      publish({ queued: snapshot.queued + 1 });
+      // A full queue turns the newest frame away, keeping the ones a verdict
+      // may already have been given for.
+      if ((await store.count()) < UPLOAD_QUEUE_MAX) {
+        await store.put(sample);
+      }
+      publish({ queued: await store.count() });
     } catch {
       // Storage refused the frame (private mode, quota). It is lost.
     }
