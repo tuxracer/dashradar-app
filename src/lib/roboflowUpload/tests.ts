@@ -193,6 +193,11 @@ describe("createRoboflowUploader", () => {
       annotationFile: string;
     };
     expect(body.annotationFile).toContain("<object>");
+    expect(uploader.getSnapshot().landed).toEqual({
+      correct: 1,
+      wrong: 0,
+      unrated: 0,
+    });
   });
 
   it("sends an empty annotation for every waiting frame on a thumbs down", async () => {

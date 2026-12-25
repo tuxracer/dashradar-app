@@ -1,4 +1,4 @@
-import type { UploadFailure } from "@/lib/roboflowUpload";
+import type { Rating, UploadFailure } from "@/lib/roboflowUpload";
 
 /**
  * How long the toast stays up after the last frame lands, in milliseconds.
@@ -17,3 +17,16 @@ export const UPLOAD_FAILURE_TEXT: Record<UploadFailure, string> = {
   "not-found": "NO SUCH PROJECT",
   rejected: "FRAME REFUSED",
 };
+
+/**
+ * The word for how an uploaded frame was labeled, matching the words on the
+ * two halves of the verdict question.
+ */
+export const RATING_TEXT: Record<Rating, string> = {
+  correct: "RIGHT",
+  wrong: "WRONG",
+  unrated: "NO RATING",
+};
+
+/** The order ratings are listed in when one toast covers several. */
+export const RATINGS: readonly Rating[] = ["correct", "wrong", "unrated"];

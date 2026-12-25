@@ -18,6 +18,7 @@ import {
 } from "./consts";
 import type {
   QueuedSample,
+  Rating,
   RoboflowTarget,
   RoboflowUploader,
   RoboflowUploaderOptions,
@@ -202,6 +203,18 @@ const uploadAnnotation = async (
 };
 
 /**
+ * How a queued frame was labeled, read off the verdict tag it carries. A frame
+ * whose annotation could not be built still counts by its verdict, since the
+ * tag reaches Roboflow either way.
+ */
+const ratingOf = ({ tags }: QueuedSample): Rating =>
+  tags.includes("correct")
+    ? "correct"
+    : tags.includes("wrong")
+      ? "wrong"
+      : "unrated";
+
+/**
  * Cuts out the square the detector scanned, at the frame's own resolution.
  * Roboflow trains on square images and stretches anything else to fit, so a
  * whole landscape frame would train on vehicles squashed narrower than any
@@ -321,7 +334,12 @@ export const createRoboflowUploader = ({
   let offerTimer: number | undefined;
   let retryTimer: number | undefined;
   let draining = false;
-  let snapshot: UploadSnapshot = { awaitingVerdict: 0, queued: 0, uploaded: 0 };
+  let snapshot: UploadSnapshot = {
+    awaitingVerdict: 0,
+    queued: 0,
+    uploaded: 0,
+    landed: { correct: 0, wrong: 0, unrated: 0 },
+  };
   const listeners = new Set<() => void>();
 
   const publish = (patch: Partial<UploadSnapshot>) => {
@@ -356,7 +374,15 @@ export const createRoboflowUploader = ({
             await uploadAnnotation(fetchFn, destination, imageId, next);
           }
           await store.remove(next.id);
-          publish({ uploaded: snapshot.uploaded + 1, failure: undefined });
+          const rating = ratingOf(next);
+          publish({
+            uploaded: snapshot.uploaded + 1,
+            landed: {
+              ...snapshot.landed,
+              [rating]: snapshot.landed[rating] + 1,
+            },
+            failure: undefined,
+          });
         } catch (error) {
           const failure = isUploadError(error) ? error.code : "offline";
           publish({ failure });
