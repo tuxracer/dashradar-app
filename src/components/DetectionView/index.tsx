@@ -23,7 +23,7 @@ type DetectionViewProps = {
 /**
  * Developer-only overlay drawing the model's boxes over the live feed. Boxes lag
  * by up to a scan and are not interpolated, since a box's real position is the
- * only honest thing to show. The faint outline is the region the model is shown
+ * only honest thing to show. The dashed outline is the region the model is shown
  * at all; without it a vehicle the crop never covered looks like a miss.
  * Geometry goes through mapBoxToViewport, so the feed has to be object-fit:
  * contain.
@@ -47,7 +47,7 @@ export const DetectionView = ({
     >
       <div
         data-testid="scan-region"
-        className="absolute border border-dashed border-white/30"
+        className="absolute border-2 border-dashed border-[#f0f]"
         style={{
           left: Math.round(region.left),
           top: Math.round(region.top),
