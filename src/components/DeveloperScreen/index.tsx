@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { track } from "@vercel/analytics";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ToggleRow } from "@/components/ToggleRow";
+import { useSampleUpload } from "@/context/SampleUploadContext";
+import type { SampleUploadContextValue } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useVideoSource } from "@/context/VideoSourceContext";
 import { resetAppData } from "@/lib/resetAppData";
@@ -31,6 +33,28 @@ const handleReset = () => {
   track("reset");
   void resetAppData().finally(() => window.location.reload());
 };
+
+/** Where the Roboflow uploads stand, as one line under the fields. */
+const uploadStatus = (upload: SampleUploadContextValue | undefined): string => {
+  if (!upload?.active) {
+    return "Needs a project and an API key.";
+  }
+  if (upload.failure === "unauthorized") {
+    return "Roboflow refused the API key.";
+  }
+  if (upload.failure === "not-found") {
+    return "Roboflow has no such project.";
+  }
+  if (upload.queued > 0) {
+    return upload.failure
+      ? `${upload.queued} waiting for a connection.`
+      : `${upload.queued} uploading.`;
+  }
+  return `${upload.uploaded} uploaded since launch.`;
+};
+
+const TEXT_FIELD_CLASS =
+  "h-14 w-full rounded-xl border border-white/25 bg-transparent px-4 text-base font-medium text-white/90 placeholder:text-white/30 focus:border-hud-amber focus:outline-none";
 
 type DeveloperScreenProps = {
   onClose: () => void;
@@ -88,9 +112,16 @@ export const DeveloperScreen = ({
     toggleSaveDetections,
     tapToSaveFrame,
     toggleTapToSaveFrame,
+    roboflowUpload,
+    toggleRoboflowUpload,
+    roboflowProject,
+    setRoboflowProject,
+    roboflowApiKey,
+    setRoboflowApiKey,
     profileOperations,
     toggleProfileOperations,
   } = useSettings();
+  const upload = useSampleUpload();
   const { source, setVideoFile, clearVideoFile } = useVideoSource();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -229,7 +260,7 @@ export const DeveloperScreen = ({
       row: (
         <ToggleRow
           label="Save detections"
-          description="Downloads each detection's frame for training."
+          description="Saves each detection's frame for training."
           on={saveDetections}
           onToggle={toggleSaveDetections}
         />
@@ -240,12 +271,61 @@ export const DeveloperScreen = ({
       row: (
         <ToggleRow
           label="Tap to save frame"
-          description="Downloads the frame in view on a tap anywhere."
+          description="Saves the frame in view on a tap anywhere."
           on={tapToSaveFrame}
           onToggle={toggleTapToSaveFrame}
         />
       ),
     },
+    {
+      key: "roboflowUpload",
+      row: (
+        <ToggleRow
+          label="Upload to Roboflow"
+          description="Sends saved frames to Roboflow, not to downloads."
+          on={roboflowUpload}
+          onToggle={toggleRoboflowUpload}
+        />
+      ),
+    },
+    ...(roboflowUpload
+      ? [
+          {
+            key: "roboflowTarget",
+            row: (
+              <div className="flex animate-rise-in flex-col gap-3 py-4 motion-reduce:animate-none">
+                <input
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={roboflowProject}
+                  onChange={(event) => setRoboflowProject(event.target.value)}
+                  placeholder="workspace/project"
+                  aria-label="Roboflow project"
+                  className={TEXT_FIELD_CLASS}
+                />
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={roboflowApiKey}
+                  onChange={(event) => setRoboflowApiKey(event.target.value)}
+                  placeholder="Private API key"
+                  aria-label="Roboflow API key"
+                  className={TEXT_FIELD_CLASS}
+                />
+                <span
+                  data-testid="roboflow-status"
+                  className="text-sm font-medium text-white/45"
+                >
+                  {uploadStatus(upload)}
+                </span>
+              </div>
+            ),
+          },
+        ]
+      : []),
     {
       key: "viewMode",
       row: (

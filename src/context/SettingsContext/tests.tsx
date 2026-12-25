@@ -202,6 +202,9 @@ describe("SettingsContext", () => {
       consoleDiagnostics: false,
       saveDetections: false,
       tapToSaveFrame: false,
+      roboflowUpload: false,
+      roboflowProject: "",
+      roboflowApiKey: "",
       profileOperations: false,
     });
   });

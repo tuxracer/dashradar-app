@@ -20,6 +20,14 @@ export type DetectionCapture = {
   detections: readonly Detection[];
 };
 
+/** A capture as it is written out: the JPEG with its metadata, and its name. */
+export type SavedCapture = {
+  capture: DetectionCapture;
+  /** The frame with the XMP packet embedded. */
+  image: Blob;
+  name: string;
+};
+
 export type DetectionSaver = {
   /**
    * Whether enough time has passed for another save. The engine reads it per

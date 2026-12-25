@@ -46,7 +46,7 @@ A custom **RF-DETR Small** checkpoint, published as ONNX at [`tuxracer/las-vegas
 
 The model is not baked in. [docs/Models.md](docs/Models.md) describes what a checkpoint has to look like to run here: tensor signature, head layout, precision, and how to register it.
 
-To collect training data from a drive, a developer option saves the frame behind each detection with its boxes embedded in the JPEG. [docs/SavedDetections.md](docs/SavedDetections.md) covers the file format and how to extract it.
+To collect training data from a drive, a developer option saves the frame behind each detection with its boxes embedded in the JPEG. [docs/SavedDetections.md](docs/SavedDetections.md) covers the file format and how to extract it. A second developer option uploads those frames to your own Roboflow project instead, with a thumbs up or down on each detection to label it on the spot; it is off unless you switch it on and enter a project and API key.
 
 ## History
 

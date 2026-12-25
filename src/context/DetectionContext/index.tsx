@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
+import { useSampleUpload } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
 import { createDetectionEngine } from "@/lib/detectionEngine";
 import type { DetectionWorkerLike } from "@/lib/detectionEngine";
@@ -84,7 +85,11 @@ export const DetectionProvider = ({
   // the scanning clock. Creating it has no side effects, so a discarded
   // StrictMode duplicate costs nothing; the engine is inert until activated.
   const [telemetry] = useState(() => createDetectionTelemetry(activeModel));
-  const [detectionSaver] = useState(createDetectionSaver);
+  // Stable for the provider's life, so the saver can hold it from creation.
+  const acceptUpload = useSampleUpload()?.accept;
+  const [detectionSaver] = useState(() =>
+    createDetectionSaver({ upload: acceptUpload }),
+  );
   const [engine] = useState(() =>
     // Read here and never again: the download has to be withheld before the
     // first worker exists, which is earlier than any effect runs.

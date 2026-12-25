@@ -25,10 +25,12 @@ import { SceneView } from "@/components/SceneView";
 import { SettingsScreen } from "@/components/SettingsScreen";
 import { StatusBar } from "@/components/StatusBar";
 import { UnsupportedScreen } from "@/components/UnsupportedScreen";
+import { VerdictButtons } from "@/components/VerdictButtons";
 import { VideoDropTarget } from "@/components/VideoDropTarget";
 import { VideoFileView } from "@/components/VideoFileView";
 import { ZoomIndicator } from "@/components/ZoomIndicator";
 import { DetectionProvider, useDetection } from "@/context/DetectionContext";
+import { SampleUploadProvider } from "@/context/SampleUploadContext";
 import { SettingsProvider, useSettings } from "@/context/SettingsContext";
 import {
   useVideoSource,
@@ -396,15 +398,19 @@ const App = () => {
       {/* A phone downloads the weights under the intro someone is still reading,
           since that download is the longest part of a first visit. A desktop
           holds them until RadarScreen says the intro is behind it. */}
-      <DetectionProvider deferModelLoad={isDesktopDevice()}>
-        {/* Inside DetectionProvider, which it consumes: a feed swap detaches the
-            engine's video before the element it captured from unmounts. */}
-        <VideoSourceProvider>
-          <VideoDropTarget />
-          <TapToSaveFrame />
-          <RadarScreen />
-        </VideoSourceProvider>
-      </DetectionProvider>
+      {/* Outside DetectionProvider, whose frame saver hands it frames. */}
+      <SampleUploadProvider>
+        <DetectionProvider deferModelLoad={isDesktopDevice()}>
+          {/* Inside DetectionProvider, which it consumes: a feed swap detaches
+              the engine's video before the element it captured from unmounts. */}
+          <VideoSourceProvider>
+            <VideoDropTarget />
+            <TapToSaveFrame />
+            <VerdictButtons />
+            <RadarScreen />
+          </VideoSourceProvider>
+        </DetectionProvider>
+      </SampleUploadProvider>
     </SettingsProvider>
   );
 };

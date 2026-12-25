@@ -8,7 +8,8 @@ that on, what is in a saved file, and how to get the boxes back out.
 
 Open Settings, then Developer options, switch developer options on, and switch
 on **Save detections**. From then on each detection downloads one JPEG to the
-device's downloads folder. Nothing is uploaded.
+device's downloads folder. Nothing is uploaded unless **Upload to Roboflow** is
+also on, which sends the same files to a Roboflow project of yours instead.
 
 A few things decide what gets saved:
 

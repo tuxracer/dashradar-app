@@ -141,6 +141,18 @@ export type Settings = {
    */
   tapToSaveFrame: boolean;
   /**
+   * Whether saved frames go to a Roboflow project instead of the downloads
+   * folder. Gated: it is the one path that sends camera frames off the device.
+   */
+  roboflowUpload: boolean;
+  /** The Roboflow project frames upload to, as "workspace/project". */
+  roboflowProject: string;
+  /**
+   * The Roboflow API key uploads are signed with. Typed in on the device and
+   * kept in its localStorage only, never part of a build.
+   */
+  roboflowApiKey: string;
+  /**
    * Whether the worker times each kind of model operation over its first scans
    * and the debug overlay lists them. Read at launch only, since the runtime
    * has to be told before it starts.
@@ -179,6 +191,9 @@ export type DeveloperOptions = Pick<
   | "consoleDiagnostics"
   | "saveDetections"
   | "tapToSaveFrame"
+  | "roboflowUpload"
+  | "roboflowProject"
+  | "roboflowApiKey"
   | "profileOperations"
 >;
 
@@ -224,6 +239,8 @@ export type SettingsStore = {
   setConfidenceThreshold: (level: number) => void;
   /** Sets the scene field of view in degrees, snapped to the allowed range. */
   setSceneFov: (deg: number) => void;
+  setRoboflowProject: (project: string) => void;
+  setRoboflowApiKey: (apiKey: string) => void;
   /**
    * Writes a model selection straight to localStorage and reports whether it
    * landed. Synchronous because the caller reloads on the next line: a false
@@ -269,6 +286,9 @@ const FIELD_VALIDATORS: {
   consoleDiagnostics: isBoolean,
   saveDetections: isBoolean,
   tapToSaveFrame: isBoolean,
+  roboflowUpload: isBoolean,
+  roboflowProject: isString,
+  roboflowApiKey: isString,
   profileOperations: isBoolean,
 };
 
