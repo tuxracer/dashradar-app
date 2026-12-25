@@ -8,6 +8,7 @@ import type { OnnxMetadata } from "@/lib/onnxMetadata";
 import type { RawDetection } from "@/types";
 import { isRawDetection } from "@/types";
 import type { ZOOM_2X, ZOOM_OFF } from "./consts";
+import type { FramePoint } from "./inference";
 
 /**
  * WEBGPU_UNSUPPORTED comes from the GPU probe, before any weights are fetched,
@@ -113,6 +114,12 @@ export type WorkerRequest =
       /** Crop factor for the square fed to the model; 1 is the full square. */
       zoom?: number;
       /**
+       * Where that square is centered, in full-frame normalized coordinates;
+       * the frame's middle when absent. Also keys the scene-change baseline, so
+       * a view is only ever compared against its own last scan.
+       */
+      center?: FramePoint;
+      /**
        * Size of the video frame `frame` was cut from, present only when the sender
        * already cropped and scaled. The worker then scales the bitmap straight on
        * and maps boxes through these dimensions, so detections stay in full-frame
@@ -140,6 +147,9 @@ const isFrameSize = (
   value.width > 0 &&
   value.height > 0;
 
+const isFramePoint = (value: unknown): value is FramePoint =>
+  isPlainObject(value) && isNumber(value.x) && isNumber(value.y);
+
 export const isWorkerRequest = (value: unknown): value is WorkerRequest => {
   if (!isPlainObject(value)) {
     return false;
@@ -160,6 +170,7 @@ export const isWorkerRequest = (value: unknown): value is WorkerRequest => {
     (value.includeCrop === undefined || isBoolean(value.includeCrop)) &&
     (value.includeFrame === undefined || isBoolean(value.includeFrame)) &&
     (value.zoom === undefined || isNumber(value.zoom)) &&
+    (value.center === undefined || isFramePoint(value.center)) &&
     (value.source === undefined || isFrameSize(value.source)) &&
     (value.confidenceThreshold === undefined ||
       isNumber(value.confidenceThreshold)) &&

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  CAMERA_CONSTRAINTS_LONG_RANGE,
   cameraFeed,
   getCameraStream,
   isCameraError,
@@ -119,6 +120,18 @@ describe("cameraFeed", () => {
       expect(events).toEqual([{ type: "active", video }]);
     });
     expect(video.srcObject).toBe(stream);
+    subscription.unsubscribe();
+  });
+
+  it("asks the camera for the constraints it was handed", async () => {
+    const { stream } = fakeStreamWithTrack();
+    const getUserMedia = stubGetUserMedia(Promise.resolve(stream));
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const subscription = cameraFeed(
+      document.createElement("video"),
+      CAMERA_CONSTRAINTS_LONG_RANGE,
+    ).subscribe();
+    expect(getUserMedia).toHaveBeenCalledWith(CAMERA_CONSTRAINTS_LONG_RANGE);
     subscription.unsubscribe();
   });
 

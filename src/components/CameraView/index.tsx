@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { CameraError, CameraFeedEvent } from "@/lib/camera";
 import {
+  CAMERA_CONSTRAINTS,
+  CAMERA_CONSTRAINTS_LONG_RANGE,
   cameraFeed,
   isCameraError,
   CameraError as CameraErrorClass,
@@ -20,6 +22,8 @@ type CameraViewProps = {
    * off the screen.
    */
   visible?: boolean;
+  /** Ask for the larger stream long-range scanning cuts its tiles from. */
+  longRange?: boolean;
 };
 
 /**
@@ -32,12 +36,13 @@ export const CameraView = ({
   onEvent,
   onError,
   visible = false,
+  longRange = false,
 }: CameraViewProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  // Subscribed once per mount, with handlers read through refs so a fresh
-  // callback identity cannot restart it: resubscribing stops and reacquires the
-  // camera, a visible stutter no mere re-render should cause.
+  // Handlers are read through refs so a fresh callback identity cannot restart
+  // the feed: resubscribing stops and reacquires the camera, a visible stutter
+  // no mere re-render should cause. Only a change of stream size restarts it.
   const onEventRef = useRef(onEvent);
   const onErrorRef = useRef(onError);
   useEffect(() => {
@@ -50,7 +55,10 @@ export const CameraView = ({
     if (!video) {
       return;
     }
-    const subscription = cameraFeed(video).subscribe({
+    const subscription = cameraFeed(
+      video,
+      longRange ? CAMERA_CONSTRAINTS_LONG_RANGE : CAMERA_CONSTRAINTS,
+    ).subscribe({
       next: (event) => {
         onEventRef.current(event);
       },
@@ -63,7 +71,7 @@ export const CameraView = ({
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  }, [longRange]);
 
   // Shrunk to a single pixel rather than only made transparent: a transparent
   // full-screen video is still composited every frame for nobody to see. Capture

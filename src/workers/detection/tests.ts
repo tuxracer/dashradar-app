@@ -602,6 +602,20 @@ describe("decodeDetections", () => {
 });
 
 describe("centerCropRegion", () => {
+  it("moves the square to an off-center point", () => {
+    expect(centerCropRegion(1920, 1080, 2, { x: 0.25, y: 0.5 })).toEqual({
+      sx: 210,
+      sy: 270,
+      side: 540,
+    });
+  });
+
+  it("slides the square back inside the frame near an edge", () => {
+    // Padding instead would feed the model pixels the camera never saw.
+    const region = centerCropRegion(1920, 1080, 2, { x: 0.99, y: 0.02 });
+    expect(region).toEqual({ sx: 1380, sy: 0, side: 540 });
+  });
+
   it("crops the width of a landscape frame, centered", () => {
     expect(centerCropRegion(1024, 512)).toEqual({ sx: 256, sy: 0, side: 512 });
   });
@@ -638,6 +652,26 @@ describe("centerCropRegion", () => {
 });
 
 describe("mapCropBoxToFrame", () => {
+  it("maps through the same off-center square the crop was taken from", () => {
+    // The whole crop, mapped back, must be exactly the region it was cut from.
+    const center = { x: 0.99, y: 0.02 };
+    const { sx, sy, side } = centerCropRegion(1920, 1080, 2, center);
+    expect(
+      mapCropBoxToFrame(
+        { xmin: 0, ymin: 0, xmax: 1, ymax: 1 },
+        1920,
+        1080,
+        2,
+        center,
+      ),
+    ).toEqual({
+      xmin: sx / 1920,
+      ymin: sy / 1080,
+      xmax: (sx + side) / 1920,
+      ymax: (sy + side) / 1080,
+    });
+  });
+
   it("maps the full crop onto the centered square of the frame", () => {
     const box = mapCropBoxToFrame(
       { xmin: 0, ymin: 0, xmax: 1, ymax: 1 },

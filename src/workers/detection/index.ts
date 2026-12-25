@@ -19,6 +19,7 @@ import {
   DEV_MODEL_CACHE_NAME,
   INPUT_SIZE,
   SAVED_FRAME_JPEG_QUALITY,
+  SCENE_BASELINES_MAX,
   WASM_THREAD_CAP,
   WEBGPU_GRAPH_CAPTURE,
   ZOOM_OFF,
@@ -33,6 +34,7 @@ import {
   resolveLoadedModel,
   topDetectionIndex,
 } from "./inference";
+import type { FramePoint } from "./inference";
 import type { DetectionCrop, WorkerResponse } from "./types";
 import { DetectionError, isDetectionError, isWorkerRequest } from "./types";
 import { installWasmMemoryCapture, wasmHeapBytes } from "./wasmMemory";
@@ -104,11 +106,23 @@ const inputContext = inputCanvas.getContext("2d", { willReadFrequently: true });
 const inputBuffer = new Float32Array(3 * INPUT_SIZE * INPUT_SIZE);
 
 /**
- * The gate's baseline: the last *scanned* frame, not the last frame seen. Against
- * its immediate predecessor a creeping scene could drift arbitrarily far without
- * any single step clearing the threshold. Undefined until a worker's first scan.
+ * The gate's baselines: the last *scanned* frame of each view, not the last
+ * frame seen. Against its immediate predecessor a creeping scene could drift
+ * arbitrarily far without any single step clearing the threshold. Keyed by
+ * view, because two regions of the road never look alike and comparing them
+ * would read every view switch as movement and scan through a red light.
  */
-let lastScanned: SceneSignature | undefined;
+const lastScanned = new Map<string, SceneSignature>();
+
+/** Record a view's baseline as the newest, dropping the stalest past the cap. */
+const rememberScene = (view: string, signature: SceneSignature) => {
+  lastScanned.delete(view);
+  lastScanned.set(view, signature);
+  if (lastScanned.size > SCENE_BASELINES_MAX) {
+    const [stalest] = lastScanned.keys();
+    lastScanned.delete(stalest);
+  }
+};
 
 const post = (message: WorkerResponse, transfer: Transferable[] = []) => {
   self.postMessage(message, transfer);
@@ -514,7 +528,7 @@ const loadModel = async (
     enableProfiling();
   }
   // A different model reads the same road differently.
-  lastScanned = undefined;
+  lastScanned.clear();
   if (!(await gpuProbe())) {
     reportUnsupported();
     return;
@@ -586,6 +600,7 @@ const detect = async ({
   includeCrop,
   includeFrame,
   zoom,
+  center,
   source,
   confidenceThreshold,
   forceScan,
@@ -594,6 +609,7 @@ const detect = async ({
   includeCrop: boolean;
   includeFrame: boolean;
   zoom: number;
+  center?: FramePoint;
   source?: { width: number; height: number };
   confidenceThreshold: number;
   forceScan: boolean;
@@ -614,7 +630,7 @@ const detect = async ({
     // no longer carries those dimensions itself, so its sender supplies them.
     const frameSize = source ?? { width: frame.width, height: frame.height };
     if (source) {
-      // Already the centered square, so scale the whole bitmap on rather than
+      // Already the view's square, so scale the whole bitmap on rather than
       // cropping again. Scaled rather than blitted 1:1 because
       // createImageBitmap's resize options are a request a platform may ignore,
       // leaving a full-size crop; an honored resize makes this a straight copy.
@@ -630,7 +646,7 @@ const detect = async ({
         INPUT_SIZE,
       );
     } else {
-      const region = centerCropRegion(frame.width, frame.height, zoom);
+      const region = centerCropRegion(frame.width, frame.height, zoom, center);
       inputContext.drawImage(
         frame,
         region.sx,
@@ -651,9 +667,9 @@ const detect = async ({
     // the draw, so it runs on the same pixels the model would have read.
     const gateStart = performance.now();
     const signature = sceneSignature(imageData);
-    const scene = lastScanned
-      ? compareScenes(lastScanned, signature)
-      : undefined;
+    const view = `${zoom}:${center?.x ?? ""}:${center?.y ?? ""}`;
+    const baseline = lastScanned.get(view);
+    const scene = baseline ? compareScenes(baseline, signature) : undefined;
     const gateMs = performance.now() - gateStart;
     if (!forceScan && scene && !scene.changed) {
       // The baseline stays put: advancing it per skip restarts the drift
@@ -666,7 +682,7 @@ const detect = async ({
       });
       return;
     }
-    lastScanned = signature;
+    rememberScene(view, signature);
 
     const inputData = preprocess(imageData, inputBuffer);
     const preprocessMs = performance.now() - preprocessStart;
@@ -723,6 +739,7 @@ const detect = async ({
         frameSize.width,
         frameSize.height,
         zoom,
+        center,
       ),
     }));
     const decodeMs = performance.now() - decodeStart;
@@ -827,6 +844,7 @@ self.onmessage = (event: MessageEvent<unknown>) => {
     includeCrop: request.includeCrop ?? true,
     includeFrame: request.includeFrame ?? false,
     zoom: request.zoom ?? ZOOM_OFF,
+    center: request.center,
     source: request.source,
     confidenceThreshold: request.confidenceThreshold ?? CONFIDENCE_THRESHOLD,
     forceScan: request.forceScan ?? false,
