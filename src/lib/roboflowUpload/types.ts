@@ -207,7 +207,7 @@ export type RoboflowUploader = {
   subscribe: (onChange: () => void) => () => void;
   /**
    * Point uploads at a project, or switch them off with undefined. Switching
-   * off queues whatever was waiting for a verdict and sends nothing more.
+   * off drops whatever was waiting for a verdict and sends nothing more.
    */
   setTarget: (target: RoboflowTarget | undefined) => void;
   /**
@@ -217,7 +217,7 @@ export type RoboflowUploader = {
   accept: (saved: SavedCapture) => boolean;
   /**
    * Whether a detection is held for a verdict. Off, which is how it starts,
-   * detections upload unlabeled and whatever was waiting is queued that way.
+   * detections upload unlabeled and whatever was waiting is dropped.
    */
   setAsking: (asking: boolean) => void;
   /** Label every detection waiting for a verdict and queue it. */

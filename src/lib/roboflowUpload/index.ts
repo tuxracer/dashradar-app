@@ -511,8 +511,8 @@ export const createIndexedDbUploadLog = (): UploadLog => {
  * is queued unlabeled at once, as is a detection while nobody is being asked.
  * Otherwise a detection first waits for a thumbs up or down: up attaches the model's boxes, down marks the image as holding
  * nothing, and no answer within VERDICT_OFFER_MS counts as a thumbs down. A
- * detection inside VERDICT_COOLDOWN_MS of the last question uploads
- * unlabeled. Every
+ * detection inside VERDICT_COOLDOWN_MS of the last question is not sent at
+ * all, so nothing detected while asking ever uploads unrated. Every
  * frame goes through the stored queue, so one taken with no signal uploads
  * when the connection returns, on a later launch if need be.
  */
@@ -686,7 +686,7 @@ export const createRoboflowUploader = ({
     return taken;
   };
 
-  const settlePending = (verdict: Verdict | undefined) => {
+  const settlePending = (verdict: Verdict) => {
     for (const saved of takePending()) {
       void queueSaved(saved, verdict);
     }
@@ -706,28 +706,25 @@ export const createRoboflowUploader = ({
         void drain();
         return;
       }
-      // Queued rather than dropped, so a frame waiting on a verdict still
-      // uploads once uploads are back on, on a later launch if need be.
-      settlePending(undefined);
+      // Dropped: a detection is only ever sent with a verdict on it.
+      takePending();
       window.clearTimeout(retryTimer);
     },
     accept: (saved) => {
       if (!target) {
         return false;
       }
-      if (
-        saved.capture.trigger === "manual" ||
-        !asking ||
-        Date.now() < quietUntil
-      ) {
+      if (saved.capture.trigger === "manual" || !asking) {
         void queueSaved(saved, undefined);
         return true;
       }
-      pending = [...pending, saved];
-      const overflow = pending.splice(0, pending.length - VERDICT_PENDING_MAX);
-      for (const oldest of overflow) {
-        void queueSaved(oldest, undefined);
+      // While asking, a detection is sent with a verdict or not at all: one
+      // that lands in the quiet spell is taken and dropped, never uploaded
+      // unrated, and the oldest waiting frame makes room the same way.
+      if (Date.now() < quietUntil) {
+        return true;
       }
+      pending = [...pending, saved].slice(-VERDICT_PENDING_MAX);
       window.clearTimeout(offerTimer);
       // Silence counts as a thumbs down; the glass counts it down so it is
       // never a surprise.
@@ -744,7 +741,7 @@ export const createRoboflowUploader = ({
     setAsking: (next) => {
       asking = next;
       if (!next) {
-        settlePending(undefined);
+        takePending();
       }
     },
     resolve: settlePending,
