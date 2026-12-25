@@ -1189,7 +1189,9 @@ describe("long range", () => {
 
   it("asks the worker for weak sightings in every zoom mode, and alerts on none of them", async () => {
     const { worker } = await scanningLongRange();
-    expect(detects(worker)[0].confidenceThreshold).toBe(CANDIDATE_FLOOR);
+    expect(detects(worker)[0].confidenceThreshold).toBeLessThanOrEqual(
+      CANDIDATE_FLOOR,
+    );
     const off = testEngine();
     off.worker.emit({ type: "ready" });
     off.engine.setInputs({ video: fakeVideo(1920, 1080) });

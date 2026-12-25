@@ -182,6 +182,7 @@ describe("SettingsContext", () => {
       JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null"),
     ).toEqual({
       settingsVersion: SETTINGS_VERSION,
+      confidenceDefault: DEVELOPER_OPTIONS_OFF.confidenceThreshold,
       developerOptions: false,
       showDebug: false,
       radarAudio: true,
@@ -405,14 +406,12 @@ describe("SettingsContext migrations", () => {
       cameraPreview: true,
       throttleInference: false,
       zoomMode: "2x",
-      confidenceThreshold: 0.2,
       radarAudio: false,
       detectionImage: true,
     });
     expect(result.current.cameraPreview).toBe(true);
     expect(result.current.throttleInference).toBe(false);
     expect(result.current.zoomMode).toBe("2x");
-    expect(result.current.confidenceThreshold).toBe(0.2);
     expect(result.current.radarAudio).toBe(false);
     expect(result.current.detectionImage).toBe(true);
   });

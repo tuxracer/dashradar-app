@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import {
   SCENE_FOV_DEG_DEFAULT,
   SCENE_FOV_DEG_MAX,
@@ -54,6 +55,43 @@ describe("scene FoV gating", () => {
   it("reports the stored lens once developer options are on", () => {
     const store = mountStore({ developerOptions: true, sceneFov: 80 });
     expect(store.getSnapshot().sceneFov).toBe(80);
+  });
+});
+
+describe("confidence threshold across a changed default", () => {
+  const chosen = CONFIDENCE_THRESHOLD - 0.2;
+
+  it("keeps a chosen threshold while the default is the one it was chosen under", () => {
+    const store = mountStore({
+      developerOptions: true,
+      confidenceThreshold: chosen,
+      confidenceDefault: CONFIDENCE_THRESHOLD,
+    });
+    expect(store.getSnapshot().confidenceThreshold).toBeCloseTo(chosen);
+  });
+
+  it("drops a threshold chosen under a different default", () => {
+    const store = mountStore({
+      developerOptions: true,
+      confidenceThreshold: chosen,
+      confidenceDefault: CONFIDENCE_THRESHOLD - 0.05,
+    });
+    expect(store.getSnapshot().confidenceThreshold).toBe(CONFIDENCE_THRESHOLD);
+  });
+
+  it("drops a threshold stored before the default was recorded", () => {
+    const store = mountStore({
+      developerOptions: true,
+      confidenceThreshold: chosen,
+    });
+    expect(store.getSnapshot().confidenceThreshold).toBe(CONFIDENCE_THRESHOLD);
+  });
+
+  it("holds a threshold chosen after the reset across the next launch", () => {
+    mountStore({ developerOptions: true }).setConfidenceThreshold(chosen);
+    expect(createSettingsStore().getSnapshot().confidenceThreshold).toBeCloseTo(
+      chosen,
+    );
   });
 });
 

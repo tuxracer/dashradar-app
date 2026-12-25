@@ -1,4 +1,5 @@
 import { isPlainObject } from "remeda";
+import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import {
   DEFAULT_SETTINGS,
   DEVELOPER_OPTIONS_OFF,
@@ -57,13 +58,16 @@ export const loadSettings = (): Settings => {
     if (!isPersistedSettings(parsed)) {
       return DEFAULT_SETTINGS;
     }
-    const { settingsVersion, ...stored } = parsed;
+    const { settingsVersion, confidenceDefault, ...stored } = parsed;
     const zoomMode =
       stored.zoomMode ?? (legacyZoom2x ? "2x" : DEFAULT_SETTINGS.zoomMode);
     const merged = { ...DEFAULT_SETTINGS, ...stored, zoomMode };
     const settings: Settings = {
       ...merged,
-      confidenceThreshold: snapConfidence(merged.confidenceThreshold),
+      confidenceThreshold:
+        confidenceDefault === CONFIDENCE_THRESHOLD
+          ? snapConfidence(merged.confidenceThreshold)
+          : CONFIDENCE_THRESHOLD,
       sceneFov: snapSceneFov(merged.sceneFov),
     };
     return (settingsVersion ?? 0) < SETTINGS_VERSION
@@ -142,6 +146,7 @@ export const createSettingsStore = (): SettingsStore => {
   };
   const persisted = (): PersistedSettings => ({
     settingsVersion: SETTINGS_VERSION,
+    confidenceDefault: CONFIDENCE_THRESHOLD,
     ...stored,
   });
   const update = (patch: Partial<Settings>) => {

@@ -171,6 +171,13 @@ export type Settings = {
  */
 export type PersistedSettings = Settings & {
   settingsVersion: number;
+  /**
+   * The default threshold in force when `confidenceThreshold` was stored. A
+   * blob whose value differs from this build's default has its threshold
+   * reset, since a number picked against the old default says nothing about
+   * the new one.
+   */
+  confidenceDefault: number;
 };
 
 /**
@@ -270,6 +277,7 @@ const FIELD_VALIDATORS: {
   ) => value is PersistedSettings[K];
 } = {
   settingsVersion: isNumber,
+  confidenceDefault: isNumber,
   developerOptions: isBoolean,
   showDebug: isBoolean,
   radarAudio: isBoolean,

@@ -1,23 +1,24 @@
 import { MATCH_THRESHOLD } from "@/lib/detectionTracker";
 
 /**
- * Detections below this score are discarded: the operating point the shipping
- * checkpoint's release notes measured precision and recall at, rounded to the
- * developer slider's grid so turning Developer options on cannot move it.
+ * Detections below this score are discarded. Set a step under the 0.85 the
+ * shipping checkpoint's release notes measured precision and recall at, by
+ * choice, and on the developer slider's grid so turning Developer options on
+ * cannot move it.
  *
  * It does not survive a checkpoint change. Every release recalibrates its own
  * score distribution, so a swap means moving this to the new recommended
  * threshold, and SIGNAL_FLOOR with it.
  */
-export const CONFIDENCE_THRESHOLD = 0.85;
+export const CONFIDENCE_THRESHOLD = 0.8;
 
 /**
  * Weakest score that counts as a faint sighting: something the model half
  * sees, short of a detection. No score is ever exactly zero, so "anything at
- * all" needs a floor, and below this one the model scores empty road. Only
- * the idle word's brightness reads it. On the confidence slider's grid.
+ * all" needs a floor. Only the idle word's brightness reads it. The bottom of
+ * the confidence slider's grid.
  */
-export const FAINT_THRESHOLD = 0.3;
+export const FAINT_THRESHOLD = 0.1;
 
 /**
  * Raw labels folded into one surfaced class, keyed lowercase. The model

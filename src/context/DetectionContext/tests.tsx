@@ -430,16 +430,26 @@ describe("DetectionProvider", () => {
     });
   });
 
-  it("posts the stored confidenceThreshold when developer options are on", async () => {
+  /** Scans one frame holding a detection under a stored 0.2 override. */
+  const scanUnderStoredOverride = async (developerOptions: boolean) => {
     window.localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ developerOptions: true, confidenceThreshold: 0.2 }),
+      JSON.stringify({
+        developerOptions,
+        confidenceThreshold: 0.2,
+        confidenceDefault: DEVELOPER_OPTIONS_OFF.confidenceThreshold,
+      }),
     );
     vi.stubGlobal(
       "createImageBitmap",
       vi.fn(() => Promise.resolve(fakeBitmap())),
     );
-    const worker = renderWithProvider(<StartOnReady />);
+    const worker = renderWithProvider(
+      <>
+        <StartOnReady />
+        <Probe />
+      </>,
+    );
     act(() => {
       worker.emit({ type: "ready" });
     });
@@ -451,38 +461,31 @@ describe("DetectionProvider", () => {
         worker.posted.filter((message) => message.type === "detect"),
       ).toHaveLength(1);
     });
-    expect(
-      worker.posted.find((message) => message.type === "detect"),
-    ).toMatchObject({ confidenceThreshold: 0.2 });
+    act(() => {
+      worker.emit({
+        type: "detections",
+        // Between the override and the production floor.
+        detections: [
+          {
+            label: "police",
+            score: (0.2 + DEVELOPER_OPTIONS_OFF.confidenceThreshold) / 2,
+            box: { xmin: 0.4, ymin: 0.4, xmax: 0.6, ymax: 0.6 },
+          },
+        ],
+        timing: { preprocessMs: 1, inferenceMs: 2, decodeMs: 3 },
+      });
+    });
+  };
+
+  it("filters at the stored confidenceThreshold when developer options are on", async () => {
+    await scanUnderStoredOverride(true);
+    expect(screen.getByTestId("objects").textContent).toBe("1");
   });
 
   it("ignores a stored confidence override while developer options are off", async () => {
-    // Gated on the Developer options master switch: a stored override must NOT
-    // take effect while developerOptions is off, so normal use always filters
-    // at the production floor.
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ developerOptions: false, confidenceThreshold: 0.2 }),
-    );
-    vi.stubGlobal(
-      "createImageBitmap",
-      vi.fn(() => Promise.resolve(fakeBitmap())),
-    );
-    const worker = renderWithProvider(<StartOnReady />);
-    act(() => {
-      worker.emit({ type: "ready" });
-    });
-    act(() => {
-      screen.getByTestId("start").click();
-    });
-    await waitFor(() => {
-      expect(
-        worker.posted.filter((message) => message.type === "detect"),
-      ).toHaveLength(1);
-    });
-    expect(
-      worker.posted.find((message) => message.type === "detect"),
-    ).not.toMatchObject({ confidenceThreshold: 0.2 });
+    // Normal use always filters at the production floor.
+    await scanUnderStoredOverride(false);
+    expect(screen.getByTestId("objects").textContent).toBe("0");
   });
 });
 
