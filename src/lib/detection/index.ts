@@ -25,7 +25,7 @@ export type PixelBox = {
 };
 
 /**
- * One frame's detections shaped for the HUD; `top` drives the dial. The contact
+ * One frame's detections shaped for the HUD; `top` drives the brackets. The contact
  * card picks separately, off the frame's raw detections rather than this coasted
  * set, so the two agree on a live frame and drift apart while a track coasts.
  */
