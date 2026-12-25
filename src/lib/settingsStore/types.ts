@@ -28,10 +28,14 @@ export const isZoomMode = (value: unknown): value is ZoomMode => {
   return isString(value) && ZOOM_MODES.includes(value as ZoomMode);
 };
 
-/** The main views: the radar brackets, or the 3D scene behind a developer option. */
-export type ViewMode = "radar" | "scene";
+/**
+ * What the glass shows. "radar" is the alert meter and the only one outside
+ * developer options. "scene" is the 3D view. "voting" asks whether each
+ * detection was right and shows no alert at all.
+ */
+export type ViewMode = "radar" | "scene" | "voting";
 
-const VIEW_MODES: readonly ViewMode[] = ["radar", "scene"];
+const VIEW_MODES: readonly ViewMode[] = ["radar", "scene", "voting"];
 
 /** Validates a persisted or otherwise untrusted value as a ViewMode. */
 export const isViewMode = (value: unknown): value is ViewMode => {

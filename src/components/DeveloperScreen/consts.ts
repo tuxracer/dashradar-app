@@ -1,4 +1,4 @@
-import type { ZoomMode } from "@/context/SettingsContext";
+import type { ViewMode, ZoomMode } from "@/context/SettingsContext";
 
 /** Confirmation prompt shown before the Reset app data row wipes the install. */
 export const RESET_CONFIRM_MESSAGE = "Erase all app data and reload?";
@@ -14,6 +14,16 @@ export const ZOOM_MODE_OPTIONS: readonly {
   { mode: "1x", label: "1X" },
   { mode: "2x", label: "2X" },
   { mode: "range", label: "LONG" },
+];
+
+/** Segments of the HUD mode row's picker, in display order. */
+export const VIEW_MODE_OPTIONS: readonly {
+  mode: ViewMode;
+  label: string;
+}[] = [
+  { mode: "radar", label: "ALERT" },
+  { mode: "scene", label: "3D" },
+  { mode: "voting", label: "VOTING" },
 ];
 
 /**

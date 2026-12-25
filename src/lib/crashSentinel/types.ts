@@ -5,9 +5,14 @@ import { isArray, isBoolean, isNumber, isPlainObject, isString } from "remeda";
  * things to run, so a crash under only one of them is a different bug, and
  * nothing after the fact can tell them apart.
  */
-export type ActiveView = "radar" | "scene" | "detection";
+export type ActiveView = "radar" | "scene" | "voting" | "detection";
 
-const ACTIVE_VIEWS: readonly ActiveView[] = ["radar", "scene", "detection"];
+const ACTIVE_VIEWS: readonly ActiveView[] = [
+  "radar",
+  "scene",
+  "voting",
+  "detection",
+];
 
 /** Validates a value read back from localStorage as an ActiveView. */
 export const isActiveView = (value: unknown): value is ActiveView =>

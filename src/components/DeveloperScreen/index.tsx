@@ -12,6 +12,7 @@ import { SCENE_FOV_DEG_MAX, SCENE_FOV_DEG_MIN } from "@/lib/scenePlacement";
 import {
   RESET_CONFIRM_MESSAGE,
   ROW_ENTER_STAGGER_MS,
+  VIEW_MODE_OPTIONS,
   ZOOM_MODE_OPTIONS,
 } from "./consts";
 
@@ -329,16 +330,39 @@ export const DeveloperScreen = ({
     {
       key: "viewMode",
       row: (
-        <ToggleRow
-          label="3D scene view"
-          description="Places detections on a 3D ground grid."
-          on={viewMode === "scene"}
-          onToggle={() => {
-            const next = viewMode === "scene" ? "radar" : "scene";
-            track("view_mode", { mode: next });
-            setViewMode(next);
-          }}
-        />
+        <div className="flex min-h-16 flex-col gap-3 py-4">
+          <span className="flex flex-col gap-1">
+            <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+              HUD mode
+            </span>
+            <span className="text-sm font-medium text-white/45">
+              {viewMode === "voting" && !upload?.active
+                ? "Voting asks nothing until Upload to Roboflow is set up."
+                : "Sets what the glass does with a detection."}
+            </span>
+          </span>
+          <div className="flex gap-2">
+            {VIEW_MODE_OPTIONS.map(({ mode, label }) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  if (mode !== viewMode) {
+                    track("view_mode", { mode });
+                    setViewMode(mode);
+                  }
+                }}
+                className={`h-14 flex-1 rounded-xl text-base font-semibold tracking-[0.12em] transition-colors ${
+                  viewMode === mode
+                    ? "bg-hud-amber text-surface"
+                    : "bg-white/10 text-white/70"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
       ),
     },
     {

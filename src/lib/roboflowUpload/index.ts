@@ -508,8 +508,8 @@ export const createIndexedDbUploadLog = (): UploadLog => {
 /**
  * Sends saved frames to a Roboflow project, each cut down to the square the
  * detector scanned. A frame someone asked for by hand
- * is queued unlabeled at once. A detection first waits for a thumbs up or
- * down: up attaches the model's boxes, down marks the image as holding
+ * is queued unlabeled at once, as is a detection while nobody is being asked.
+ * Otherwise a detection first waits for a thumbs up or down: up attaches the model's boxes, down marks the image as holding
  * nothing, and no answer within VERDICT_OFFER_MS counts as a thumbs down. A
  * detection inside VERDICT_COOLDOWN_MS of the last question uploads
  * unlabeled. Every
@@ -527,6 +527,7 @@ export const createRoboflowUploader = ({
   let pending: SavedCapture[] = [];
   let offerTimer: number | undefined;
   let quietUntil = 0;
+  let asking = false;
   let retryTimer: number | undefined;
   let draining = false;
   let snapshot: UploadSnapshot = {
@@ -714,7 +715,11 @@ export const createRoboflowUploader = ({
       if (!target) {
         return false;
       }
-      if (saved.capture.trigger === "manual" || Date.now() < quietUntil) {
+      if (
+        saved.capture.trigger === "manual" ||
+        !asking ||
+        Date.now() < quietUntil
+      ) {
         void queueSaved(saved, undefined);
         return true;
       }
@@ -735,6 +740,12 @@ export const createRoboflowUploader = ({
         offerEndsAt: Date.now() + VERDICT_OFFER_MS,
       });
       return true;
+    },
+    setAsking: (next) => {
+      asking = next;
+      if (!next) {
+        settlePending(undefined);
+      }
     },
     resolve: settlePending,
     flush: () => {

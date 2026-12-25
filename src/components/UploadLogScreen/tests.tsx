@@ -35,6 +35,7 @@ const renderLog = (log: LoggedUpload[]) => {
     getSnapshot: () => SNAPSHOT,
     subscribe: () => () => {},
     setTarget: () => {},
+    setAsking: () => {},
     accept: () => false,
     resolve: () => {},
     flush: () => {},
