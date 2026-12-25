@@ -25,7 +25,7 @@ const HALVES: readonly {
     Icon: ThumbsDown,
     word: "WRONG",
     place: "left-0 items-start border-r border-white/20 pl-[5vw]",
-    idle: "bg-white/[0.05] text-neutral-300",
+    idle: "bg-white/[0.05] text-white",
     lit: "bg-white text-surface",
   },
   {
