@@ -2,13 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
-import { offerCutoutRegion } from "@/lib/roboflowUpload";
+import { offerCutoutRegion, VERDICT_OFFER_MS } from "@/lib/roboflowUpload";
 import type { Verdict } from "@/lib/roboflowUpload";
-import {
-  MS_PER_SECOND,
-  VERDICT_CONFIRM_MS,
-  VERDICT_PICTURE_MAX_SIDE_PX,
-} from "./consts";
+import { VERDICT_CONFIRM_MS, VERDICT_PICTURE_MAX_SIDE_PX } from "./consts";
 
 export * from "./consts";
 
@@ -42,30 +38,23 @@ const HALVES: readonly {
   },
 ];
 
-const secondsUntil = (endsAt: number) =>
-  Math.max(0, Math.ceil((endsAt - Date.now()) / MS_PER_SECOND));
-
 /**
- * The seconds left before silence is taken as a thumbs down. A stepped
- * number on a one-second timer, so an open question costs a frame a second
- * rather than a running animation. Keyed by its deadline, so a new one starts
- * it over.
+ * The time left before silence is taken as a thumbs down, drawn as the wrong
+ * half's own background filling up. Keyed by its deadline, so a new one
+ * starts it over; the head start keeps a remount from restarting the clock.
+ * Reduced motion gets the same fill in ten steps.
  */
-const Countdown = ({ endsAt }: { endsAt: number }) => {
-  const [seconds, setSeconds] = useState(() => secondsUntil(endsAt));
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setSeconds(secondsUntil(endsAt));
-    }, MS_PER_SECOND);
-    return () => window.clearInterval(timer);
-  }, [endsAt]);
+const CountdownFill = ({ endsAt }: { endsAt: number }) => {
+  const [elapsed] = useState(() => VERDICT_OFFER_MS - (endsAt - Date.now()));
   return (
     <span
       data-testid="verdict-countdown"
-      className="text-[min(9vh,2.75rem)] font-bold leading-none tabular-nums"
-    >
-      {seconds}
-    </span>
+      className="absolute inset-0 origin-left animate-fill-x bg-white/25 motion-reduce:[animation-timing-function:steps(10,end)]"
+      style={{
+        animationDuration: `${VERDICT_OFFER_MS}ms`,
+        animationDelay: `${-elapsed}ms`,
+      }}
+    />
   );
 };
 
@@ -74,7 +63,7 @@ const Countdown = ({ endsAt }: { endsAt: number }) => {
  * is the question. A tap anywhere on the left half says the detection was
  * wrong and sends the frame as holding nothing; anywhere on the right says it
  * was right and sends it with the model's boxes. No tap is taken as wrong, and
- * the number under that thumb counts down to it. Half a screen is a target a
+ * that half fills up as the time for it runs out. Half a screen is a target a
  * hand finds without a look. Between them sits the picture being asked about,
  * which lets taps through to the half under it. The question replaces the
  * meter outright, on an opaque backdrop, so the detection it is asking about
@@ -155,23 +144,23 @@ export const VerdictButtons = () => {
               setChosen(verdict);
               upload.resolveVerdict(verdict);
             }}
-            className={`fixed bottom-0 top-16 z-40 flex w-1/2 animate-swap-in flex-col justify-center transition-colors motion-reduce:animate-none motion-reduce:transition-none ${place} ${
+            className={`fixed bottom-0 top-16 z-40 flex w-1/2 animate-swap-in overflow-hidden flex-col justify-center transition-colors motion-reduce:animate-none motion-reduce:transition-none ${place} ${
               chosen === verdict ? lit : idle
             }`}
           >
-            <span className="flex flex-col items-center gap-[2vh]">
+            {verdict === "wrong" &&
+              !chosen &&
+              upload.offerEndsAt !== undefined && (
+                <CountdownFill
+                  key={upload.offerEndsAt}
+                  endsAt={upload.offerEndsAt}
+                />
+              )}
+            <span className="relative flex flex-col items-center gap-[2vh]">
               <Icon className="size-[min(30vh,8rem)]" strokeWidth={1.75} />
               <span className="pl-[0.24em] text-[min(5vh,1.5rem)] font-bold tracking-[0.24em]">
                 {word}
               </span>
-              {verdict === "wrong" &&
-                !chosen &&
-                upload.offerEndsAt !== undefined && (
-                  <Countdown
-                    key={upload.offerEndsAt}
-                    endsAt={upload.offerEndsAt}
-                  />
-                )}
             </span>
           </button>
         ),
