@@ -168,7 +168,7 @@ no equivalent, since its revision moves under a stable id.
 
 The app filters on one confidence floor, `CONFIDENCE_THRESHOLD`, shared by every
 model it can load. It is set from the shipping checkpoint's own release notes,
-rounded to the nearest tenth so it stays on the developer confidence slider's
+rounded to the nearest 0.05 so it stays on the developer confidence slider's
 grid, and it moves whenever `DEFAULT_MODEL` does. Thresholds do not carry across
 checkpoints, so a model meant to become the default has to publish the score its
 precision and recall were measured at, or there is nothing to set the floor from.
@@ -209,7 +209,7 @@ alternative is plausible-looking garbage.
 
 ## Budget
 
-The shipping model is about 54 MB. Each registered model is a full checkpoint
+The shipping model is about 57 MB. Each registered model is a full checkpoint
 against the origin's storage quota, and the cache route holds eight entries.
 
 Inference runs at most once a second on a phone clamped to a windshield in

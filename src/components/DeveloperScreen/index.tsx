@@ -324,14 +324,14 @@ export const DeveloperScreen = ({
                 Min confidence
               </span>
               <span className="text-base font-semibold tabular-nums tracking-[0.12em] text-white/60">
-                {confidenceThreshold.toFixed(1)}
+                {confidenceThreshold.toFixed(2)}
               </span>
             </span>
             <input
               type="range"
               min={0.1}
               max={0.9}
-              step={0.1}
+              step={0.05}
               value={confidenceThreshold}
               onChange={(event) =>
                 setConfidenceThreshold(Number(event.target.value))
