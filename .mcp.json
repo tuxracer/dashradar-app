@@ -3,6 +3,10 @@
     "hf-mcp-server": {
       "type": "http",
       "url": "https://huggingface.co/mcp?login"
+    },
+    "roboflow": {
+      "type": "http",
+      "url": "https://mcp.roboflow.com/mcp"
     }
   }
 }
