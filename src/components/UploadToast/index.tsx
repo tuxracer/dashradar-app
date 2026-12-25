@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { CloudOff, CloudUpload, ThumbsDown, ThumbsUp } from "lucide-react";
+import { CloudOff } from "lucide-react";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import type { Rating, UploadFailure } from "@/lib/roboflowUpload";
 import {
+  RATING_ICON,
   RATING_TEXT,
   RATINGS,
   UPLOAD_FAILURE_TEXT,
@@ -17,12 +18,6 @@ type Landed = Readonly<Record<Rating, number>>;
 type Notice = { landed: Landed } | { failure: UploadFailure };
 
 const NONE_LANDED: Landed = { correct: 0, wrong: 0, unrated: 0 };
-
-const RATING_ICON: Record<Rating, typeof ThumbsUp> = {
-  correct: ThumbsUp,
-  wrong: ThumbsDown,
-  unrated: CloudUpload,
-};
 
 /**
  * Developer option: says how an upload to Roboflow went, under the status

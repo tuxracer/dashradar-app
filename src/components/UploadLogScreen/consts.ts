@@ -1,8 +1,22 @@
 /**
- * Rows that get their own entrance delay. The log can hold a thousand, and a
- * stagger that long would still be arriving after someone had started reading.
+ * Tiles that get their own entrance delay. A page holds more than this, and a
+ * stagger that long would still be arriving after someone had started looking.
  */
-export const LOG_STAGGER_ROWS = 12;
+export const LOG_STAGGER_TILES = 12;
+
+/**
+ * Frames read from the log at a time. Each one is a picture the browser has to
+ * decode to draw, so the sheet grows by a page on request instead of drawing
+ * the whole log at once.
+ */
+export const LOG_PAGE_SIZE = 60;
 
 /** What a frame Roboflow would not take reads as, in place of its rating. */
 export const REFUSED_TEXT = "REFUSED";
+
+/**
+ * Height of the selected frame's window as a fraction of its width. The frame
+ * is square and a phone on its side is not tall enough to show all of one
+ * beside its details, so the window shows a band of it.
+ */
+export const DETAIL_FRAME_ASPECT = 0.6;

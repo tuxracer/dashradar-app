@@ -1,0 +1,139 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  frameOffsetPercent,
+  LOG_PAGE_SIZE,
+  UploadLogScreen,
+} from "@/components/UploadLogScreen";
+import { SampleUploadProvider } from "@/context/SampleUploadContext";
+import { SettingsProvider } from "@/context/SettingsContext";
+import type { LoggedUpload, RoboflowUploader } from "@/lib/roboflowUpload";
+
+const entry = (
+  seq: number,
+  patch: Partial<LoggedUpload> = {},
+): LoggedUpload => ({
+  seq,
+  name: `frame-${seq}.jpg`,
+  at: Date.UTC(2026, 11, 25, 12, seq),
+  outcome: "uploaded",
+  rating: "correct",
+  project: "ws/proj",
+  imageId: `img${seq}`,
+  thumbnail: new Blob(["jpeg"], { type: "image/jpeg" }),
+  ...patch,
+});
+
+/** Renders the screen over an uploader whose log holds the given entries. */
+const renderLog = (log: LoggedUpload[]) => {
+  const readLog = vi.fn(async (limit: number) => ({
+    entries: log.slice(0, limit),
+    total: log.length,
+  }));
+  const uploader: RoboflowUploader = {
+    getSnapshot: () => SNAPSHOT,
+    subscribe: () => () => {},
+    setTarget: () => {},
+    accept: () => false,
+    resolve: () => {},
+    flush: () => {},
+    readLog,
+  };
+  const view = render(
+    <SettingsProvider>
+      <SampleUploadProvider createUploader={() => uploader}>
+        <UploadLogScreen onClose={() => {}} />
+      </SampleUploadProvider>
+    </SettingsProvider>,
+  );
+  return { user: userEvent.setup(), readLog, ...view };
+};
+
+const SNAPSHOT = {
+  awaitingVerdict: 0,
+  queued: 0,
+  uploaded: 0,
+  landed: { correct: 0, wrong: 0, unrated: 0 },
+};
+
+let minted = 0;
+beforeEach(() => {
+  minted = 0;
+  // jsdom implements neither.
+  URL.createObjectURL = vi.fn(() => `blob:mock/${(minted += 1)}`);
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => {
+  window.localStorage.clear();
+});
+
+describe("frameOffsetPercent", () => {
+  // The offset is a share of the window's height; the frame is 1/0.6 of it.
+  const windowTop = (focusY: number) =>
+    (-frameOffsetPercent(focusY) / 100) * 0.6;
+
+  it("puts a focus in the middle of the frame in the middle of the window", () => {
+    expect(windowTop(0.5)).toBeCloseTo(0.2);
+  });
+
+  it("stops at the frame's edges for a focus near either one", () => {
+    expect(windowTop(0.05)).toBeCloseTo(0);
+    expect(windowTop(0.95)).toBeCloseTo(0.4);
+  });
+});
+
+describe("UploadLogScreen", () => {
+  it("opens the newest frame, then whichever tile is tapped", async () => {
+    const { user } = renderLog([entry(3), entry(2), entry(1)]);
+    const detail = await screen.findByTestId("upload-log-detail");
+    expect(within(detail).getByText(/frame-3\.jpg/)).toBeInTheDocument();
+    await user.click(screen.getAllByTestId("upload-log-tile")[2]);
+    expect(
+      within(screen.getByTestId("upload-log-detail")).getByText(/frame-1\.jpg/),
+    ).toBeInTheDocument();
+  });
+
+  it("links a landed frame to Roboflow and a refused one nowhere", async () => {
+    const { user } = renderLog([
+      entry(2),
+      entry(1, { outcome: "refused", imageId: undefined }),
+    ]);
+    expect(await screen.findByTestId("upload-log-open")).toHaveAttribute(
+      "href",
+      "https://app.roboflow.com/ws/proj/images/img2",
+    );
+    await user.click(screen.getAllByTestId("upload-log-tile")[1]);
+    expect(screen.queryByTestId("upload-log-open")).toBeNull();
+  });
+
+  it("reads one page, and a longer one only when older frames are asked for", async () => {
+    const log = Array.from({ length: LOG_PAGE_SIZE + 5 }, (_, index) =>
+      entry(LOG_PAGE_SIZE + 5 - index),
+    );
+    const { user, readLog } = renderLog(log);
+    await user.click(await screen.findByTestId("upload-log-older"));
+    expect(await screen.findAllByTestId("upload-log-tile")).toHaveLength(
+      log.length,
+    );
+    expect(screen.queryByTestId("upload-log-older")).toBeNull();
+    expect(readLog.mock.calls.map(([limit]) => limit)).toEqual([
+      LOG_PAGE_SIZE,
+      LOG_PAGE_SIZE * 2,
+    ]);
+  });
+
+  it("mints one picture address per frame and gives every one back on leaving", async () => {
+    const { user, unmount } = renderLog(
+      Array.from({ length: LOG_PAGE_SIZE + 2 }, (_, index) =>
+        entry(LOG_PAGE_SIZE + 2 - index),
+      ),
+    );
+    // The second read lists the first page's frames again.
+    await user.click(await screen.findByTestId("upload-log-older"));
+    await screen.findAllByTestId("upload-log-tile");
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(LOG_PAGE_SIZE + 2);
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(LOG_PAGE_SIZE + 2);
+  });
+});
