@@ -207,7 +207,7 @@ describe("stepMeter", () => {
     });
     expect(live.display.heldLabel).toBe("police");
 
-    // The detection clears while the dial still shows a number: the label
+    // The detection clears while the meter is still above zero: the label
     // must survive rather than snapping away mid-decay.
     const coasting = step(live.state, { signal: 0 });
     expect(coasting.display.level).toBeGreaterThan(0);

@@ -196,7 +196,7 @@ export const DeveloperScreen = ({
       row: (
         <ToggleRow
           label="Raw confidence"
-          description="Shows the model score in the dial readout."
+          description="Shows the model score in a corner of the screen."
           on={rawConfidence}
           onToggle={toggleRawConfidence}
         />
