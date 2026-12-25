@@ -101,6 +101,7 @@ export type UploadLogPage = {
 /** The record of finished uploads, kept on the device across launches. */
 export type UploadLog = {
   add: (entry: UploadLogEntry) => Promise<void>;
+  remove: (seq: number) => Promise<void>;
   /** Record a verdict given after the fact. An entry no longer held is left. */
   rate: (seq: number, verdict: Verdict) => Promise<void>;
   /**
@@ -250,6 +251,13 @@ export type RoboflowUploader = {
       "seq" | "name" | "project" | "imageId" | "ratings"
     >,
     verdict: Verdict,
+  ) => Promise<UploadFailure | undefined>;
+  /**
+   * Delete a logged frame from its Roboflow project, then from the log.
+   * Resolves to why it failed, or undefined once Roboflow has let it go.
+   */
+  remove: (
+    entry: Pick<LoggedUpload, "seq" | "project" | "imageId">,
   ) => Promise<UploadFailure | undefined>;
   /** The newest finished uploads on record. Empty if the log is unreadable. */
   readLog: (limit: number) => Promise<UploadLogPage>;

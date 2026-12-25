@@ -201,8 +201,8 @@ const request = async (
 ): Promise<Response> => {
   try {
     return await fetchFn(url, {
-      ...init,
       method: "POST",
+      ...init,
       headers: { ...init.headers, Authorization: `Bearer ${target.apiKey}` },
     });
   } catch {
@@ -261,6 +261,26 @@ const uploadAnnotation = async (
     body: JSON.stringify({ annotationFile: sample.annotation, labelmap: null }),
   });
   if (!response.ok && response.status !== HTTP_CONFLICT) {
+    throw new UploadError(failureForStatus(response.status));
+  }
+};
+
+/** Removes an image, and whatever is annotated on it, from the project. */
+const deleteImage = async (
+  fetchFn: typeof fetch,
+  target: RoboflowTarget,
+  imageId: string,
+): Promise<void> => {
+  const url = new URL(
+    `/${target.workspace}/${target.project}/images`,
+    ROBOFLOW_API_ORIGIN,
+  );
+  const response = await request(fetchFn, target, url, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ images: [imageId] }),
+  });
+  if (!response.ok) {
     throw new UploadError(failureForStatus(response.status));
   }
 };
@@ -477,6 +497,9 @@ export const createIndexedDbUploadLog = (): UploadLog => {
           await idbRequest(entries.delete(IDBKeyRange.upperBound(last)));
         }
       }
+    },
+    remove: async (seq) => {
+      await idbRequest((await store("readwrite")).delete(seq));
     },
     rate: async (seq, verdict) => {
       const entries = await store("readwrite");
@@ -782,6 +805,20 @@ export const createRoboflowUploader = ({
       // Roboflow has the verdict either way; a log that cannot be written
       // only leaves the frame reading as unrated here.
       await log.rate(seq, verdict).catch(() => undefined);
+      return undefined;
+    },
+    remove: async ({ seq, project, imageId }) => {
+      const place = parseRoboflowProject(project);
+      if (!target || !place || imageId === undefined) {
+        return "rejected";
+      }
+      try {
+        await deleteImage(fetchFn, { ...target, ...place }, imageId);
+      } catch (error) {
+        return isUploadError(error) ? error.code : "offline";
+      }
+      // Kept on a failure above, so the frame can still be found and retried.
+      await log.remove(seq).catch(() => undefined);
       return undefined;
     },
     readLog: (limit) =>
