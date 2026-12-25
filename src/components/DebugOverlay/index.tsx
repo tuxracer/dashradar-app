@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { useSettings } from "@/context/SettingsContext";
 import type { DebugSnapshot, ModelProgress } from "@/context/DetectionContext";
 import type { Size } from "@/lib/detection";
+import { isBuiltInModel } from "@/lib/detectionModels";
+import type { DetectionClass, DetectionModel } from "@/lib/detectionModels";
 import { browserName, deviceKind, readDeviceModel } from "@/lib/deviceInfo";
 import type { OperationProfile } from "@/lib/operationProfile";
 import type { BackendProbe } from "@/workers/detection/types";
 import {
+  CLASS_LABELS_MAX,
   OPERATION_ROWS_MAX,
   READOUT_INTERVAL_MS,
   RUNTIME_NAME,
@@ -19,6 +22,10 @@ type DebugOverlayProps = {
   /** Per-operation timing, once a profiled session has reported it. */
   operationProfile: OperationProfile | undefined;
   modelProgress: ModelProgress;
+  /** The registry entry this session was started on. */
+  model: DetectionModel;
+  /** What the loaded file names, undefined until a session reports ready. */
+  loadedClasses: readonly DetectionClass[] | undefined;
   /** Latest per-frame diagnostics; polled on the readout tick. */
   getDebug: () => DebugSnapshot;
   videoSize: Size | undefined;
@@ -54,6 +61,28 @@ const modelFile = (probe: BackendProbe | undefined): string => {
   }
   const { release_tag, roboflow_model_id } = probe.modelFile.props;
   return release_tag ?? roboflow_model_id ?? "unstamped";
+};
+
+/**
+ * What the session detects, from the loaded file and never the registry entry.
+ * Labels are spelled out only for a short list, since a general-purpose
+ * checkpoint names 80.
+ */
+const classSummary = (
+  classes: readonly DetectionClass[] | undefined,
+): string => {
+  if (!classes) {
+    return "loading";
+  }
+  return classes.length > CLASS_LABELS_MAX
+    ? `${classes.length}`
+    : `${classes.length} · ${classes.map(({ label }) => label).join(", ")}`;
+};
+
+/** The framework that wrote the file, or undefined when it did not say. */
+const exporter = (probe: BackendProbe | undefined): string | undefined => {
+  const { producerName, producerVersion } = probe?.modelFile ?? {};
+  return producerName && [producerName, producerVersion].join(" ").trim();
 };
 
 /** Milliseconds to one decimal place, e.g. "5.6 ms". */
@@ -92,6 +121,47 @@ const OperationsPanel = ({ profile }: { profile: OperationProfile }) => {
 };
 
 /**
+ * Which model is running, in two halves that can disagree: what the registry
+ * entry asked for (repo, revision, file) and what the loaded bytes turned out
+ * to be (stamp, classes, exporter).
+ */
+const ModelPanel = ({
+  model,
+  loadedClasses,
+  modelProgress,
+  backendProbe,
+}: Pick<
+  DebugOverlayProps,
+  "model" | "loadedClasses" | "modelProgress" | "backendProbe"
+>) => {
+  const download =
+    modelProgress.totalBytes > 0
+      ? `${Math.round((modelProgress.loadedBytes / modelProgress.totalBytes) * 100)}%`
+      : "done";
+  const exportedBy = exporter(backendProbe);
+  const torch = backendProbe?.modelFile?.props.torch_version;
+  return (
+    <div className={PANEL_CLASS}>
+      <div className="mb-1 font-semibold tracking-[0.2em] text-white/60">
+        MODEL
+      </div>
+      <Row label="repo" value={`${model.owner}/${model.slug}`} />
+      <Row label="revision" value={model.revision ?? "plain url"} />
+      <Row label="file" value={model.file} />
+      <Row
+        label="source"
+        value={isBuiltInModel(model) ? "built in" : "added"}
+      />
+      <Row label="download" value={download} />
+      <Row label="weights" value={modelFile(backendProbe)} />
+      <Row label="classes" value={classSummary(loadedClasses)} />
+      {exportedBy && <Row label="exporter" value={exportedBy} />}
+      {torch && <Row label="torch" value={torch} />}
+    </div>
+  );
+};
+
+/**
  * The gate's running tally. The raw pair rather than the share alone, because a
  * high rate over four scans means nothing.
  */
@@ -117,6 +187,8 @@ export const DebugOverlay = ({
   backendProbe,
   operationProfile,
   modelProgress,
+  model,
+  loadedClasses,
   getDebug,
   videoSize,
   viewportSize,
@@ -166,17 +238,13 @@ export const DebugOverlay = ({
   }
 
   const kind = deviceKind(navigator.userAgent, navigator.maxTouchPoints);
-  const modelPercent =
-    modelProgress.totalBytes > 0
-      ? `${Math.round((modelProgress.loadedBytes / modelProgress.totalBytes) * 100)}%`
-      : "done";
   const videoLabel = videoSize
     ? `${videoSize.width}x${videoSize.height}`
     : "unknown";
 
   return (
-    // Wraps, so the operations list sits beside the readout in landscape, where
-    // there is no height for it below, and under it in portrait.
+    // Wraps, so the other panels sit beside the readout in landscape, where
+    // there is no height for them below, and under it in portrait.
     <div className="pointer-events-none absolute left-4 right-4 top-[max(3.5rem,calc(env(safe-area-inset-top)+2.75rem))] z-20 flex flex-wrap items-start gap-2">
       <div className={PANEL_CLASS}>
         <div className="mb-1 font-semibold tracking-[0.2em] text-white/60">
@@ -253,12 +321,16 @@ export const DebugOverlay = ({
         />
         <Row label="video" value={videoLabel} />
         <Row label="dpr" value={`${window.devicePixelRatio}`} />
-        <Row label="model" value={modelPercent} />
-        <Row label="weights" value={modelFile(backendProbe)} />
         {profileOperations && !operationProfile && (
           <Row label="operations" value="timing" />
         )}
       </div>
+      <ModelPanel
+        model={model}
+        loadedClasses={loadedClasses}
+        modelProgress={modelProgress}
+        backendProbe={backendProbe}
+      />
       {operationProfile && <OperationsPanel profile={operationProfile} />}
     </div>
   );

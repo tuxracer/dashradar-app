@@ -77,6 +77,7 @@ const RadarScreen = () => {
     scan,
     attachVideo,
     activeModel,
+    loadedClasses,
     allowModelLoad,
   } = useDetection();
   const {
@@ -360,6 +361,8 @@ const RadarScreen = () => {
         backendProbe={backendProbe}
         operationProfile={operationProfile}
         modelProgress={modelProgress}
+        model={activeModel}
+        loadedClasses={loadedClasses}
         getDebug={getDebugSnapshot}
         videoSize={videoSize}
         viewportSize={viewportSize}
