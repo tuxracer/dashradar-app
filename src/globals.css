@@ -20,6 +20,11 @@
      be too much travel for content that never left the same spot. */
   --animate-swap-in: swap-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 
+  /* The verdict question's time running out, drawn as the wrong half filling
+     from its outer edge. Linear, since it is a clock; the duration and the
+     head start are set inline from the question's own deadline. */
+  --animate-fill-x: fill-x linear both;
+
   /* A list row leaving. Collapsing the height is the point: without it the
      rows below teleport up into the gap the moment the row is gone. The
      negative margin absorbs the flex gap the collapsed row still holds open,
@@ -102,6 +107,15 @@
     to {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+
+  @keyframes fill-x {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
     }
   }
 
