@@ -1,46 +1,72 @@
 import { useEffect, useState } from "react";
-import { CloudUpload } from "lucide-react";
+import { CloudOff, CloudUpload } from "lucide-react";
 import { useSampleUpload } from "@/context/SampleUploadContext";
-import { UPLOAD_TOAST_MS } from "./consts";
+import type { UploadFailure } from "@/lib/roboflowUpload";
+import { UPLOAD_FAILURE_TEXT, UPLOAD_TOAST_MS } from "./consts";
 
 export * from "./consts";
 
+/** What is on the glass: how many frames landed, or why one did not. */
+type Notice = { landed: number } | { failure: UploadFailure };
+
 /**
- * Developer option: says a frame reached Roboflow, at the bottom of the glass
- * between the verdict thumbs. Frames landing while it is up add to its count
- * and hold it there, so a queue emptying after a dead zone reads as one
- * message and not a strobe of them.
+ * Developer option: says how an upload to Roboflow went, at the bottom of the
+ * glass between the verdict thumbs. Frames landing while it is up add to its
+ * count and hold it there, so a queue emptying after a dead zone reads as one
+ * message and not a strobe of them. A failure shows once when it starts, not
+ * on every retry, so a long dead zone is one notice too.
  */
 export const UploadToast = () => {
-  const uploaded = useSampleUpload()?.uploaded ?? 0;
-  const [seen, setSeen] = useState(uploaded);
-  const [landed, setLanded] = useState(0);
-  if (uploaded !== seen) {
-    setSeen(uploaded);
-    setLanded(landed + Math.max(uploaded - seen, 0));
+  const upload = useSampleUpload();
+  const uploaded = upload?.uploaded ?? 0;
+  const failure = upload?.failure;
+  const [seenUploaded, setSeenUploaded] = useState(uploaded);
+  const [seenFailure, setSeenFailure] = useState(failure);
+  const [notice, setNotice] = useState<Notice>();
+  if (failure !== seenFailure) {
+    setSeenFailure(failure);
+    if (failure) {
+      setNotice({ failure });
+    }
+  }
+  if (uploaded !== seenUploaded) {
+    setSeenUploaded(uploaded);
+    const before = notice && "landed" in notice ? notice.landed : 0;
+    setNotice({ landed: before + Math.max(uploaded - seenUploaded, 0) });
   }
 
   useEffect(() => {
-    if (landed === 0) {
+    if (!notice) {
       return;
     }
     const timer = window.setTimeout(() => {
-      setLanded(0);
+      setNotice(undefined);
     }, UPLOAD_TOAST_MS);
     return () => window.clearTimeout(timer);
-  }, [landed]);
+  }, [notice]);
 
-  if (landed === 0) {
+  if (!notice) {
     return null;
   }
+  const failed = "failure" in notice;
+  const Icon = failed ? CloudOff : CloudUpload;
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 flex justify-center">
       <div
         data-testid="upload-toast"
-        className="flex animate-rise-in items-center gap-3 rounded-full border border-hud-amber/60 bg-surface/80 px-6 py-3 text-xl font-semibold tracking-[0.2em] text-hud-amber motion-reduce:animate-none"
+        data-failed={failed}
+        className={`flex animate-rise-in items-center gap-3 rounded-full border bg-surface/80 px-6 py-3 text-xl font-semibold tracking-[0.2em] motion-reduce:animate-none ${
+          failed
+            ? "border-red-500/60 text-red-500"
+            : "border-hud-amber/60 text-hud-amber"
+        }`}
       >
-        <CloudUpload className="h-7 w-7 shrink-0" strokeWidth={2.5} />
-        {landed > 1 ? `UPLOADED ${landed}` : "UPLOADED"}
+        <Icon className="h-7 w-7 shrink-0" strokeWidth={2.5} />
+        {failed
+          ? UPLOAD_FAILURE_TEXT[notice.failure]
+          : notice.landed > 1
+            ? `UPLOADED ${notice.landed}`
+            : "UPLOADED"}
       </div>
     </div>
   );
