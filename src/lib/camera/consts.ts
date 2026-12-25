@@ -23,3 +23,18 @@ export const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
     frameRate: { ideal: CAMERA_FRAME_RATE },
   },
 };
+
+/**
+ * What long-range scanning asks for instead: enough native pixels that a 512
+ * tile covers a small part of the road. The cost is capture power, which only a
+ * phone on a dash can measure.
+ */
+export const CAMERA_CONSTRAINTS_LONG_RANGE: MediaStreamConstraints = {
+  audio: false,
+  video: {
+    facingMode: { ideal: "environment" },
+    width: { ideal: 1920 },
+    height: { ideal: 1080 },
+    frameRate: { ideal: CAMERA_FRAME_RATE },
+  },
+};

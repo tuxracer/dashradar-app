@@ -322,6 +322,11 @@ describe("SettingsContext stored blob", () => {
     expect(result.current.showDebug).toBe(false);
   });
 
+  it("keeps a stored long-range zoom mode", () => {
+    const { result } = mount({ developerOptions: true, zoomMode: "range" });
+    expect(result.current.zoomMode).toBe("range");
+  });
+
   it("falls back to the 1x mode when a stored zoomMode is invalid", () => {
     window.localStorage.setItem(
       STORAGE_KEY,

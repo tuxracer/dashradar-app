@@ -32,7 +32,7 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleDetectionImage: () => void;
   toggleThrottleInference: () => void;
   toggleSceneChangeGate: () => void;
-  /** Sets the zoom mode (1x or 2x). */
+  /** Sets the zoom mode. */
   setZoomMode: (mode: ZoomMode) => void;
   /** Sets the main view (radar brackets or 3D scene). */
   setViewMode: (mode: ViewMode) => void;

@@ -11,6 +11,8 @@ import type { DetectionModel } from "@/lib/detectionModels";
 import type { DetectionSaver } from "@/lib/detectionSaver";
 import type { DetectionTelemetry } from "@/lib/detectionTelemetry";
 import { SIGNAL_FLOOR } from "@/lib/radarSignal";
+import { CANDIDATE_FLOOR } from "@/lib/scanPlanner";
+import type { RawDetection } from "@/types";
 import { INPUT_SIZE, ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
 import type { WorkerRequest, WorkerResponse } from "@/workers/detection/types";
 import { createDetectionEngine, pacingDelay } from "./index";
@@ -126,6 +128,7 @@ const DEFAULT_ENGINE_SETTINGS: EngineSettings = {
   throttled: true,
   sceneGate: true,
   zoom: ZOOM_OFF,
+  longRange: false,
   confidenceThreshold: CONFIDENCE_THRESHOLD,
   consoleDiagnostics: false,
 };
@@ -1102,6 +1105,110 @@ describe("the scene-change gate", () => {
     // force alone, which every span gets whether the gate is on or off.
     expect(detects(worker)).toHaveLength(2);
     expect(detects(worker).every((message) => message.forceScan)).toBe(true);
+  });
+});
+
+describe("long range", () => {
+  const timing = { preprocessMs: 0, inferenceMs: 0, decodeMs: 0 };
+  /** Twenty native pixels tall on a 1920x1080 frame: far too small to hold. */
+  const distantBox = { xmin: 0.59, ymin: 0.44, xmax: 0.61, ymax: 0.46 };
+
+  const detects = (worker: FakeWorker) =>
+    worker.posted.flatMap((message) =>
+      message.type === "detect" ? [message] : [],
+    );
+
+  /** A long-range engine whose first capture has reached the worker. */
+  const scanningLongRange = async () => {
+    const engineBuilt = testEngine();
+    engineBuilt.engine.updateSettings({
+      ...DEFAULT_ENGINE_SETTINGS,
+      longRange: true,
+    });
+    engineBuilt.worker.emit({ type: "ready" });
+    engineBuilt.engine.setInputs({ video: fakeVideo(1920, 1080) });
+    await vi.advanceTimersByTimeAsync(0);
+    return engineBuilt;
+  };
+
+  /** Answer the outstanding frame and let the next capture go out. */
+  const answer = async (
+    worker: FakeWorker,
+    detections: RawDetection[] = [],
+  ) => {
+    worker.emit({ type: "detections", detections, timing });
+    await vi.advanceTimersByTimeAsync(MIN_FRAME_INTERVAL_MS);
+  };
+
+  it("takes turns between the wide view and a tile instead of adding scans", async () => {
+    const { worker } = await scanningLongRange();
+    await answer(worker);
+    await answer(worker);
+    // One capture per interval, exactly as with long range off.
+    expect(detects(worker)).toHaveLength(3);
+    const zooms = detects(worker).map((message) => message.zoom ?? 1);
+    expect(zooms[0]).toBe(1);
+    expect(zooms[1]).toBeGreaterThan(1);
+    expect(zooms[2]).toBe(1);
+  });
+
+  it("keeps a weak sighting off the meter and spends the next scan looking at it", async () => {
+    const { engine, worker } = await scanningLongRange();
+    const weak = (CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
+    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
+    expect(engine.getSnapshot().hud?.top).toBeUndefined();
+    expect(engine.getSnapshot().scan?.tracks).toEqual([]);
+    const look = detects(worker)[1];
+    expect(look.center?.x).toBeCloseTo(0.6);
+    expect(look.center?.y).toBeCloseTo(0.45);
+  });
+
+  it("never lets the gate skip a second look", async () => {
+    // A skipped look would leave its sighting pending, and the planner would
+    // ask for the same look forever. The second one is the test: the first is
+    // forced anyway, as any view's first scan is.
+    const { worker } = await scanningLongRange();
+    const weak = (CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
+    const elsewhere = { xmin: 0.29, ymin: 0.49, xmax: 0.31, ymax: 0.51 };
+    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
+    await answer(worker);
+    await answer(worker);
+    await answer(worker, [{ label: "police", score: weak, box: elsewhere }]);
+    const look = detects(worker).at(-1);
+    expect(look?.center?.x).toBeCloseTo(0.3);
+    expect(look?.forceScan).toBe(true);
+  });
+
+  it("alerts once the closer look confirms the sighting", async () => {
+    const { engine, worker } = await scanningLongRange();
+    const weak = (CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
+    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
+    await answer(worker, [{ label: "police", score: 0.9, box: distantBox }]);
+    expect(engine.getSnapshot().hud?.top?.score).toBe(0.9);
+  });
+
+  it("asks the worker for weak sightings only while long range is on", async () => {
+    const { worker } = await scanningLongRange();
+    expect(detects(worker)[0].confidenceThreshold).toBe(CANDIDATE_FLOOR);
+    const off = testEngine();
+    off.worker.emit({ type: "ready" });
+    off.engine.setInputs({ video: fakeVideo(1920, 1080) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(detects(off.worker)[0].confidenceThreshold).toBe(
+      CONFIDENCE_THRESHOLD,
+    );
+  });
+
+  it("scans each view once before trusting the gate with it", async () => {
+    // The wide view's scan says nothing about a tile the model has never read.
+    const { worker } = await scanningLongRange();
+    await answer(worker);
+    await answer(worker);
+    expect(detects(worker).map((message) => message.forceScan)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 });
 

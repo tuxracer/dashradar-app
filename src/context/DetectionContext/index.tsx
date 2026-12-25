@@ -119,6 +119,7 @@ export const DetectionProvider = ({
       throttled: throttleInference,
       sceneGate: sceneChangeGate,
       zoom: zoomMode === "2x" ? ZOOM_2X : ZOOM_OFF,
+      longRange: zoomMode === "range",
       confidenceThreshold,
       consoleDiagnostics,
     });

@@ -1,5 +1,11 @@
 import type { ZoomMode } from "@/context/SettingsContext";
 
+const ZOOM_MODE_LABELS: Record<ZoomMode, string> = {
+  "1x": "1X",
+  "2x": "2X",
+  range: "LONG",
+};
+
 /** Props for ZoomIndicator. Data comes in as props (from RadarScreen, the
  * same way RadarDetectorScreen is fed) so the pill renders without the
  * worker in tests. */
@@ -16,7 +22,7 @@ type ZoomIndicatorProps = {
 export const ZoomIndicator = ({ mode }: ZoomIndicatorProps) => {
   return (
     <span className="pointer-events-none whitespace-nowrap rounded-full border border-hud-amber/45 px-3 py-0.5 text-[13px] font-semibold tracking-[0.22em] text-hud-amber">
-      {mode === "2x" ? "2X" : "1X"}
+      {ZOOM_MODE_LABELS[mode]}
     </span>
   );
 };

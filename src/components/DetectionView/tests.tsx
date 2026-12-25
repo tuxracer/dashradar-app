@@ -80,6 +80,22 @@ describe("DetectionView", () => {
     expect(region.style.width).toBe("500px");
   });
 
+  it("outlines an off-center tile where the scan took it", () => {
+    render(
+      <DetectionView
+        detections={[]}
+        frame={square}
+        viewport={square}
+        zoom={4}
+        center={{ x: 0.25, y: 0.5 }}
+      />,
+    );
+    const region = screen.getByTestId("scan-region");
+    expect(region.style.left).toBe("125px");
+    expect(region.style.top).toBe("375px");
+    expect(region.style.width).toBe("250px");
+  });
+
   it("renders nothing but the region outline on a scan with no detections", () => {
     render(
       <DetectionView
