@@ -14,6 +14,9 @@ export type RoboflowTarget = {
  */
 export type Verdict = "correct" | "wrong";
 
+/** How a frame was labeled when it uploaded: by a verdict, or not at all. */
+export type Rating = Verdict | "unrated";
+
 /** One frame waiting to reach Roboflow, as the queue stores it. */
 export type QueuedSample = {
   /** The file name, which is unique per capture. */
@@ -95,6 +98,8 @@ export type UploadSnapshot = {
   queued: number;
   /** Frames that reached Roboflow since launch. */
   uploaded: number;
+  /** The same frames by how they were labeled. Replaced when one lands. */
+  landed: Readonly<Record<Rating, number>>;
   /** Why the queue last stopped, cleared by the next frame that lands. */
   failure?: UploadFailure;
 };
