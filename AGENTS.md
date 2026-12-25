@@ -129,6 +129,13 @@ There is no allowlist: every class a checkpoint names is decoded and shown. That
 
 **`CONFIDENCE_THRESHOLD` belongs to the checkpoint, not to the app.** Every release recalibrates its own score distribution and publishes the operating point it measured precision and recall at, so a checkpoint swap means reading the new release's recommended threshold and moving the constant with it; carrying the old number across leaves the detector quietly deaf or quietly noisy. Round it to the nearest tenth, because the developer confidence slider moves in tenths and a floor off that grid cannot be dialed back to by hand, which would also let turning Developer options on shift the threshold.
 
+**Any answer about model accuracy leads with two plain-English verdicts, before any metric.** Whenever a question compares a checkpoint, a training run, or a threshold against what the app runs now, answer these first, each as one of three words with a sentence of why:
+
+1. **False alarms: more, fewer, or about the same?** How often it will alert on something that is not a patrol vehicle.
+2. **Catching what is really there: less often, about the same, or more often?** When a patrol vehicle is actually in view, how likely it is to be detected.
+
+Precision, recall, mAP, and F1 are the evidence for those two answers, not the answer, so they come after and only as much as is needed to back the verdicts. Compare at the threshold each model would actually run at, since a different threshold moves both answers on the same weights. If the numbers cannot support a verdict (different validation sets, a split too small to separate the two, an operating point nobody measured), say "can't tell yet" for that question and name the one check that would settle it, instead of guessing or burying the gap in caveats.
+
 ## Gotchas
 
 - **WebGPU is the only execution path; don't reintroduce a CPU (wasm) fallback.** The int8 build that used to serve it measured >10 s round trips on an Android phone where WebGPU takes ~500 ms. Scanning the road once every ten seconds misses most of what the car drives past, so shipping it as a silent fallback made the app look functional while being useless, which is worse for the project than not running. A device that fails `probeWebGpu()` (which gates on the `shader-f16` feature the fp16 model needs, plus actually acquiring an adapter and device) gets the terminal `WEBGPU_UNSUPPORTED` screen instead, after the intro, before the camera ask, and before any model bytes are fetched.
