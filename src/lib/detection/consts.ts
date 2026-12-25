@@ -12,6 +12,14 @@ import { MATCH_THRESHOLD } from "@/lib/detectionTracker";
 export const CONFIDENCE_THRESHOLD = 0.85;
 
 /**
+ * Weakest score that counts as a faint sighting: something the model half
+ * sees, short of a detection. No score is ever exactly zero, so "anything at
+ * all" needs a floor, and below this one the model scores empty road. Only
+ * the idle word's brightness reads it. On the confidence slider's grid.
+ */
+export const FAINT_THRESHOLD = 0.3;
+
+/**
  * Raw labels folded into one surfaced class, keyed lowercase. The model
  * flickers between "car" and "truck" on a single vehicle, and a label change
  * is an identity change to the class-gated tracker, so every flicker minted a

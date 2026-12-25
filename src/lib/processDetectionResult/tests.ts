@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { FAINT_THRESHOLD } from "@/lib/detection";
 import { processDetectionResult } from "@/lib/processDetectionResult";
 import { SIGNAL_FLOOR } from "@/lib/radarSignal";
 import type { Detection, RawDetection } from "@/types";
@@ -29,6 +30,33 @@ const police = (
 ): RawDetection => ({ label: "police", score, box });
 
 describe("processDetectionResult", () => {
+  const faintOf = (scores: number[], confidenceThreshold = 0.85) =>
+    processDetectionResult({
+      detections: scores.map((score) => police(score)),
+      crop: undefined,
+      confidenceThreshold,
+      identifyDetections: identity,
+      includeContact: false,
+      at: 0,
+    }).hud;
+
+  it("reports a faint sighting for a score short of the threshold", () => {
+    const hud = faintOf([(FAINT_THRESHOLD + 0.85) / 2]);
+    expect(hud.faint).toBe(true);
+    // Faint only: it must not reach the meter as a detection.
+    expect(hud.top).toBeUndefined();
+  });
+
+  it("reports nothing faint for an empty frame or one of stray low scores", () => {
+    expect(faintOf([]).faint).toBe(false);
+    expect(faintOf([FAINT_THRESHOLD / 2]).faint).toBe(false);
+  });
+
+  it("does not ask for a fainter score than a threshold set below the faint floor", () => {
+    const threshold = FAINT_THRESHOLD / 2;
+    expect(faintOf([threshold * 0.9], threshold).faint).toBe(false);
+  });
+
   it("filters detections below the threshold and builds the HUD from the tracked set", () => {
     const result = processDetectionResult({
       detections: [police(0.9), police(0.3)],
