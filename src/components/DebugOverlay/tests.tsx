@@ -10,7 +10,12 @@ import type { DebugSnapshot } from "@/context/DetectionContext";
 import { DEFAULT_MODEL } from "@/lib/detectionModels";
 import type { DetectionClass } from "@/lib/detectionModels";
 import type { OperationProfile } from "@/lib/operationProfile";
-import { CLASS_LABELS_MAX, OPERATION_ROWS_MAX } from "./consts";
+import {
+  CLASS_LABELS_MAX,
+  FONT_SIZE_MAX_PX,
+  FONT_SIZE_MIN_PX,
+  OPERATION_ROWS_MAX,
+} from "./consts";
 
 afterEach(() => {
   window.localStorage.clear();
@@ -144,5 +149,22 @@ describe("DebugOverlay", () => {
     expect(screen.getByText("classes").nextSibling).toHaveTextContent(
       new RegExp(`^${many}$`),
     );
+  });
+
+  it("shrinks its type until the panels fit, and no further than needed", () => {
+    enableDebugOverlay();
+    // jsdom lays nothing out, so model a box whose content fits at 8px or less.
+    const fitsAtPx = 8;
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return parseFloat(this.style.fontSize) > fitsAtPx ? 200 : 100;
+      },
+    );
+    renderOverlay();
+    const overlay = screen.getByText("DEBUG").parentElement?.parentElement;
+    expect(overlay?.style.fontSize).toBe(`${fitsAtPx}px`);
+    expect(fitsAtPx).toBeLessThan(FONT_SIZE_MAX_PX);
+    expect(fitsAtPx).toBeGreaterThan(FONT_SIZE_MIN_PX);
   });
 });
