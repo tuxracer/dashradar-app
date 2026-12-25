@@ -129,12 +129,12 @@ There is no allowlist: every class a checkpoint names is decoded and shown. That
 
 **`CONFIDENCE_THRESHOLD` belongs to the checkpoint, not to the app.** Every release recalibrates its own score distribution and publishes the operating point it measured precision and recall at, so a checkpoint swap means reading the new release's recommended threshold and moving the constant with it; carrying the old number across leaves the detector quietly deaf or quietly noisy. Round it to the nearest tenth, because the developer confidence slider moves in tenths and a floor off that grid cannot be dialed back to by hand, which would also let turning Developer options on shift the threshold.
 
-**Any answer about model accuracy leads with two plain-English verdicts, before any metric.** Whenever a question compares a checkpoint, a training run, or a threshold against what the app runs now, answer these first, each as one of three words with a sentence of why:
+**Any answer about model accuracy ends with two plain-English verdicts, as the last thing in the reply.** Whenever a question compares a checkpoint, a training run, or a threshold against what the app runs now, close with these, each as one of three words with a sentence of why. They go last on purpose: the supporting detail can run long, and a verdict placed above it scrolls out of sight, while the end of the reply is what is on screen at a glance. Put nothing after them, no caveats, next steps, or offers.
 
 1. **False alarms: more, fewer, or about the same?** How often it will alert on something that is not a patrol vehicle.
 2. **Catching what is really there: less often, about the same, or more often?** When a patrol vehicle is actually in view, how likely it is to be detected.
 
-Precision, recall, mAP, and F1 are the evidence for those two answers, not the answer, so they come after and only as much as is needed to back the verdicts. Compare at the threshold each model would actually run at, since a different threshold moves both answers on the same weights. If the numbers cannot support a verdict (different validation sets, a split too small to separate the two, an operating point nobody measured), say "can't tell yet" for that question and name the one check that would settle it, instead of guessing or burying the gap in caveats.
+Precision, recall, mAP, and F1 are the evidence for those two answers, not the answer, so they come first and only as much as is needed to back the verdicts. Compare at the threshold each model would actually run at, since a different threshold moves both answers on the same weights. If the numbers cannot support a verdict (different validation sets, a split too small to separate the two, an operating point nobody measured), say "can't tell yet" for that question and name the one check that would settle it, instead of guessing or burying the gap in caveats.
 
 ## Gotchas
 
