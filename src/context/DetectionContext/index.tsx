@@ -86,7 +86,14 @@ export const DetectionProvider = ({
   // StrictMode duplicate costs nothing; the engine is inert until activated.
   const [telemetry] = useState(() => createDetectionTelemetry(activeModel));
   // Stable for the provider's life, so the saver can hold it from creation.
-  const acceptUpload = useSampleUpload()?.accept;
+  const upload = useSampleUpload();
+  const acceptUpload = upload?.accept;
+  // The voting view has nothing to ask about without frames, so it takes
+  // them whether or not Save detections is on. Only with somewhere to send
+  // them, or every detection would land in the downloads folder unasked.
+  const savingDetections =
+    saveDetections ||
+    (viewMode === "voting" && !detectionView && (upload?.active ?? false));
   const [detectionSaver] = useState(() =>
     createDetectionSaver({ upload: acceptUpload }),
   );
@@ -120,7 +127,7 @@ export const DetectionProvider = ({
   useEffect(() => {
     engine.updateSettings({
       includeContact: detectionImage,
-      saveDetections,
+      saveDetections: savingDetections,
       throttled: throttleInference,
       sceneGate: sceneChangeGate,
       zoom: zoomMode === "2x" ? ZOOM_2X : ZOOM_OFF,
@@ -136,7 +143,7 @@ export const DetectionProvider = ({
     zoomMode,
     confidenceThreshold,
     consoleDiagnostics,
-    saveDetections,
+    savingDetections,
   ]);
 
   // The settings panel is a same-page overlay, so nothing else reports it. The

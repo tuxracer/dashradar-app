@@ -110,6 +110,7 @@ const harness = (
     }),
     thumbnail: async () => new Blob(["thumb"], { type: "image/jpeg" }),
   });
+  uploader.setAsking(true);
   return { store, calls, uploader, log };
 };
 
@@ -301,6 +302,26 @@ describe("createRoboflowUploader", () => {
     await vi.advanceTimersByTimeAsync(VERDICT_COOLDOWN_MS);
     uploader.accept(saved("b.jpg"));
     expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
+  });
+
+  it("uploads a detection unlabeled, unasked, while nobody is being asked", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.setAsking(false);
+    uploader.accept(saved("a.jpg"));
+    await settle();
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
+  });
+
+  it("drops the question, sending its frames unlabeled, when asking stops", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.setAsking(false);
+    await settle();
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
   });
 
   it("marks an unanswered detection wrong once the countdown runs out", async () => {

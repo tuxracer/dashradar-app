@@ -86,7 +86,7 @@ const TOGGLE_ROWS: ReadonlyArray<{
 
 /** Rows that are not toggles, named by the text that identifies them. */
 const OTHER_ROWS = [
-  "3D scene view",
+  "HUD mode",
   "Zoom",
   "Min confidence",
   "Scene FoV",
@@ -104,11 +104,13 @@ describe("DeveloperScreen", () => {
     },
   );
 
-  it("switches the main view from the 3D scene view row", async () => {
+  it("switches the main view from the HUD mode row", async () => {
     const user = renderEnabled();
-    await user.click(screen.getByText("3D scene view"));
+    await user.click(screen.getByText("3D"));
     expect(stored("viewMode")).toBe("scene");
-    await user.click(screen.getByText("3D scene view"));
+    await user.click(screen.getByText("VOTING"));
+    expect(stored("viewMode")).toBe("voting");
+    await user.click(screen.getByText("ALERT"));
     expect(stored("viewMode")).toBe("radar");
   });
 

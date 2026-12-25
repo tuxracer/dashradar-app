@@ -215,6 +215,11 @@ export type RoboflowUploader = {
    * be downloaded instead.
    */
   accept: (saved: SavedCapture) => boolean;
+  /**
+   * Whether a detection is held for a verdict. Off, which is how it starts,
+   * detections upload unlabeled and whatever was waiting is queued that way.
+   */
+  setAsking: (asking: boolean) => void;
   /** Label every detection waiting for a verdict and queue it. */
   resolve: (verdict: Verdict) => void;
   /** Try the queue now, for when the connection is known to be back. */
