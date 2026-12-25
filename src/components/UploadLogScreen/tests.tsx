@@ -39,6 +39,7 @@ const renderLog = (log: LoggedUpload[]) => {
     accept: () => false,
     resolve: () => {},
     flush: () => {},
+    rate: async () => undefined,
     readLog,
   };
   const view = render(

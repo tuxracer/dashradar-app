@@ -11,6 +11,9 @@ export const LOG_STAGGER_TILES = 12;
  */
 export const LOG_PAGE_SIZE = 60;
 
+/** What the opened frame reads when a rating given from the log did not land. */
+export const RATE_FAILED_TEXT = "NOT SENT, TRY AGAIN";
+
 /** What a frame Roboflow would not take reads as, in place of its rating. */
 export const REFUSED_TEXT = "REFUSED";
 

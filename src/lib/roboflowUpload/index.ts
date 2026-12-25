@@ -1,4 +1,4 @@
-import { clamp, firstBy, isPlainObject, isString } from "remeda";
+import { clamp, firstBy, isPlainObject, isString, omit } from "remeda";
 import { escapeXml } from "@/lib/detectionSaver";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import type { Detection, NormalizedBox } from "@/types";
@@ -249,7 +249,7 @@ const uploadAnnotation = async (
   fetchFn: typeof fetch,
   target: RoboflowTarget,
   imageId: string,
-  sample: QueuedSample,
+  sample: Pick<QueuedSample, "id" | "annotation">,
 ): Promise<void> => {
   const url = new URL(
     `/${target.workspace}/${target.project}/annotate/${imageId}`,
@@ -478,6 +478,15 @@ export const createIndexedDbUploadLog = (): UploadLog => {
         }
       }
     },
+    rate: async (seq, verdict) => {
+      const entries = await store("readwrite");
+      const held: unknown = await idbRequest(entries.get(seq));
+      if (isUploadLogEntry(held)) {
+        await idbRequest(
+          entries.put({ ...omit(held, ["ratings"]), rating: verdict }, seq),
+        );
+      }
+    },
     list: async (limit) => {
       const entries = await store("readonly");
       const total = await idbRequest(entries.count());
@@ -561,6 +570,7 @@ export const createRoboflowUploader = ({
         imageId,
         thumbnail: await thumbnail(sample.image).catch(() => undefined),
         boxes: sample.boxes,
+        ratings: outcome === "uploaded" ? sample.ratings : undefined,
       });
     } catch {
       // A log that cannot be written must not stop the queue.
@@ -668,6 +678,14 @@ export const createRoboflowUploader = ({
       tags,
       annotation,
       boxes: square && fractionalBoxes(square, capture.detections),
+      // A hand-saved frame has no detection to be right or wrong about.
+      ratings:
+        !verdict && square && capture.trigger === "detection"
+          ? {
+              correct: buildVocAnnotation(name, square, capture.detections),
+              wrong: buildVocAnnotation(name, square, []),
+            }
+          : undefined,
     });
   };
 
@@ -747,6 +765,24 @@ export const createRoboflowUploader = ({
     resolve: settlePending,
     flush: () => {
       void drain();
+    },
+    rate: async ({ seq, name, project, imageId, ratings }, verdict) => {
+      const place = parseRoboflowProject(project);
+      if (!target || !place || !ratings || imageId === undefined) {
+        return "rejected";
+      }
+      try {
+        await uploadAnnotation(fetchFn, { ...target, ...place }, imageId, {
+          id: name,
+          annotation: ratings[verdict],
+        });
+      } catch (error) {
+        return isUploadError(error) ? error.code : "offline";
+      }
+      // Roboflow has the verdict either way; a log that cannot be written
+      // only leaves the frame reading as unrated here.
+      await log.rate(seq, verdict).catch(() => undefined);
+      return undefined;
     },
     readLog: (limit) =>
       log.list(limit).catch(() => ({ entries: [], total: 0 })),
