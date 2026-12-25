@@ -7,20 +7,44 @@ import { VERDICT_CONFIRM_MS } from "./consts";
 
 export * from "./consts";
 
-const VERDICTS: readonly {
+/**
+ * The two halves. Each differs from the other by side, by brightness, and by
+ * icon, so the pair reads without relying on any one of them.
+ */
+const HALVES: readonly {
   verdict: Verdict;
   Icon: typeof ThumbsUp;
-  side: string;
+  word: string;
+  place: string;
+  idle: string;
+  lit: string;
 }[] = [
-  { verdict: "wrong", Icon: ThumbsDown, side: "left-4" },
-  { verdict: "correct", Icon: ThumbsUp, side: "right-4" },
+  {
+    verdict: "wrong",
+    Icon: ThumbsDown,
+    word: "WRONG",
+    place: "left-0 items-start border-r border-white/20 pl-[5vw]",
+    idle: "bg-white/[0.05] text-white/55",
+    lit: "bg-white text-surface",
+  },
+  {
+    verdict: "correct",
+    Icon: ThumbsUp,
+    word: "RIGHT",
+    place: "right-0 items-end pr-[5vw]",
+    idle: "bg-hud-amber/[0.12] text-hud-amber",
+    lit: "bg-hud-amber text-surface",
+  },
 ];
 
 /**
- * Developer option: while a detection is waiting to upload, a thumb in each
- * bottom corner says whether it was right. Down sends the frame as holding
- * nothing, up sends it with the model's boxes. One in each corner so either is
- * a blind reach from the driver's seat, and neither covers the meter.
+ * Developer option: while a detection is waiting to upload, the glass itself
+ * is the question. A tap anywhere on the left half says the detection was
+ * wrong and sends the frame as holding nothing; anywhere on the right says it
+ * was right and sends it with the model's boxes. Half a screen is a target a
+ * hand finds without a look. The halves are tinted, not opaque, so the meter
+ * stays readable underneath, and they stop short of the status bar so the
+ * settings gear keeps working.
  */
 export const VerdictButtons = () => {
   const upload = useSampleUpload();
@@ -43,8 +67,8 @@ export const VerdictButtons = () => {
   }
   return (
     <>
-      {VERDICTS.filter(({ verdict }) => !chosen || verdict === chosen).map(
-        ({ verdict, Icon, side }) => (
+      {HALVES.filter(({ verdict }) => !chosen || verdict === chosen).map(
+        ({ verdict, Icon, word, place, idle, lit }) => (
           <button
             key={verdict}
             type="button"
@@ -54,13 +78,16 @@ export const VerdictButtons = () => {
               setChosen(verdict);
               upload.resolveVerdict(verdict);
             }}
-            className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex h-[min(28vh,9rem)] w-[min(28vh,9rem)] animate-rise-in items-center justify-center rounded-3xl border-2 transition-colors active:scale-[0.97] motion-reduce:animate-none motion-reduce:transition-none ${side} ${
-              chosen === verdict
-                ? "border-hud-amber bg-hud-amber text-surface"
-                : "border-white/40 bg-surface/70 text-white/90"
+            className={`fixed bottom-0 top-16 z-40 flex w-1/2 animate-swap-in flex-col justify-center transition-colors motion-reduce:animate-none motion-reduce:transition-none ${place} ${
+              chosen === verdict ? lit : idle
             }`}
           >
-            <Icon className="h-1/2 w-1/2" strokeWidth={2} />
+            <span className="flex flex-col items-center gap-[2vh]">
+              <Icon className="size-[min(30vh,8rem)]" strokeWidth={1.75} />
+              <span className="pl-[0.24em] text-[min(5vh,1.5rem)] font-bold tracking-[0.24em]">
+                {word}
+              </span>
+            </span>
           </button>
         ),
       )}
