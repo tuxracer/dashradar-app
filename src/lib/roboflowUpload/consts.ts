@@ -11,8 +11,8 @@ export const ROBOFLOW_BATCH_NAME = "dashradar";
 export const ROBOFLOW_SOURCE_TAG = "dashradar";
 
 /**
- * How long a detection waits for a thumbs up or down before it uploads
- * unlabeled. Long enough to look at the road first and answer afterwards.
+ * How long a detection waits for a thumbs up or down before it is taken as a
+ * thumbs down. Long enough to look at the road first and answer afterwards.
  */
 export const VERDICT_OFFER_MS = 30_000;
 

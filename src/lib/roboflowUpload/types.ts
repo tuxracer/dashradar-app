@@ -186,6 +186,11 @@ export type UploadSnapshot = {
    * Present exactly while awaitingVerdict is above zero.
    */
   offered?: DetectionCapture;
+  /**
+   * When the question closes as a thumbs down unless it is answered, in
+   * milliseconds since the epoch. Present alongside `offered`.
+   */
+  offerEndsAt?: number;
   /** Frames stored on the device that have not reached Roboflow. */
   queued: number;
   /** Frames that reached Roboflow since launch. */

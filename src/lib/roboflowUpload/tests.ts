@@ -303,13 +303,35 @@ describe("createRoboflowUploader", () => {
     expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
   });
 
-  it("uploads an unanswered detection unlabeled once the offer runs out", async () => {
+  it("marks an unanswered detection wrong once the countdown runs out", async () => {
     const { uploader, calls } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("a.jpg"));
     await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS);
-    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
     expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    expect(calls.map(({ url }) => url.pathname)).toEqual([
+      "/ws/proj/upload",
+      "/ws/proj/annotate/img1",
+    ]);
+    expect(calls[0].url.searchParams.getAll("tag")).toContain("wrong");
+    expect(String(calls[1].init.body)).not.toContain("<object>");
+  });
+
+  it("restarts the countdown when another frame joins the question", async () => {
+    const { uploader } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    const first = uploader.getSnapshot().offerEndsAt;
+    await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS / 2);
+    uploader.accept(saved("b.jpg"));
+    const second = uploader.getSnapshot().offerEndsAt;
+    expect(second).toBeGreaterThan(first ?? Infinity);
+    // The published deadline is when the question actually closes.
+    await vi.advanceTimersByTimeAsync((second ?? 0) - Date.now() - 1);
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    expect(uploader.getSnapshot().offerEndsAt).toBeUndefined();
   });
 
   it("keeps a frame through a dead zone and sends it when retried", async () => {
