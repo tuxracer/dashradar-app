@@ -4,6 +4,7 @@ import {
   buildVocAnnotation,
   createRoboflowUploader,
   parseRoboflowProject,
+  UPLOAD_QUEUE_MAX,
   UPLOAD_RETRY_DELAY_MS,
   VERDICT_OFFER_MS,
 } from "./index";
@@ -53,7 +54,8 @@ const memoryStore = (): SampleStore & {
     remove: async (id) => {
       samples.delete(id);
     },
-    list: async () => [...samples.values()],
+    first: async () => samples.values().next().value,
+    count: async () => samples.size,
   };
 };
 
@@ -285,6 +287,16 @@ describe("createRoboflowUploader", () => {
     await settle();
     expect(store.samples.size).toBe(0);
     expect(uploader.getSnapshot().uploaded).toBe(1);
+  });
+
+  it("stops taking frames once the queue is full", async () => {
+    const { uploader, store } = harness(() => json({}, 401));
+    uploader.setTarget(TARGET);
+    for (let index = 0; index <= UPLOAD_QUEUE_MAX; index += 1) {
+      uploader.accept(saved(`${index}-manual.jpg`, "manual"));
+      await settle();
+    }
+    expect(store.samples.size).toBe(UPLOAD_QUEUE_MAX);
   });
 
   it("queues what was waiting for a verdict when uploads go off, and sends nothing", async () => {
