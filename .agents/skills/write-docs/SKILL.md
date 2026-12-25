@@ -1,5 +1,5 @@
 ---
-name: writing-docs
+name: write-docs
 description: Use when writing or editing anything a person reads - the README, docs/TRD.md, anything else under docs/, code comments, commit messages, PR descriptions, or in-app copy. Holds the voice standards and the length discipline that keep the TRD from bloating.
 ---
 

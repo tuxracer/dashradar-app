@@ -1,5 +1,5 @@
 ---
-name: verifying-in-browser
+name: verify-in-browser
 description: Use when work touches the detection worker, inference, the camera, the service worker, model caching, or offline behavior and needs verifying for real. Covers what jsdom cannot run, how to test first-visit caching against a production build, what to check on a physical device, and the headless-Chrome screenshot recipe for PWA icons.
 ---
 

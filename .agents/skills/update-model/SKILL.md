@@ -1,5 +1,5 @@
 ---
-name: shipping-a-model
+name: update-model
 description: Use when changing the detection model - swapping the checkpoint, re-exporting to ONNX, adding or bumping an entry in the model registry, or altering the input/output signature the worker decodes. Holds the export requirements and the release runbook.
 ---
 
@@ -37,7 +37,7 @@ The `"model-cache"` Workbox route is `CacheFirst` keyed on URL, so the URL is th
    Stamp `names` into the export or the classes come back as `CLASS 1`, `CLASS 2`. Every class it names is live: there is no allowlist, and `hudSignal` takes the max score across every detection, so a named `person` class beeps at every pedestrian.
    Reread the entry's `summary` while you are there. It is the one line about a checkpoint written by hand rather than read from the weights, shown on the model card so someone can tell two models apart before downloading either, and a revision that changes what a model finds leaves it stale.
 4. Set `CONFIDENCE_THRESHOLD` in `src/lib/detection/consts.ts` from the new release's recommended threshold, rounded to the nearest 0.05. Thresholds do not carry across checkpoints: every release recalibrates its own score distribution, and a threshold read off a hosted endpoint is not the same measurement either, since hosted serves a different query count than the export. The rounding keeps the floor on the developer confidence slider's grid, which moves in steps of 0.05.
-5. Verify end-to-end on WebGPU in a real browser (see the `verifying-in-browser` skill): zero GridSample or WGSL errors in the console, and a reference-image score match against the previous model.
+5. Verify end-to-end on WebGPU in a real browser (see the `verify-in-browser` skill): zero GridSample or WGSL errors in the console, and a reference-image score match against the previous model.
 6. Verify on a real device before calling it done. Round-trip time and thermals are the numbers that matter, and neither shows up in a desktop browser.
 
 Testing an unreleased revision on a device needs no code change at all: paste the revision-pinned weights URL into the model picker, behind the + in its corner. The picker's trial load runs the same download-build-run sequence as a real load, so it covers steps 2 and 5 on that one device; still verify thermals separately, and still bump `DEFAULT_MODEL` for the release itself.
