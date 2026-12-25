@@ -1,5 +1,5 @@
 import { isNumber, isPlainObject, isString } from "remeda";
-import type { SavedCapture } from "@/lib/detectionSaver";
+import type { DetectionCapture, SavedCapture } from "@/lib/detectionSaver";
 import { isNormalizedBox } from "@/types";
 import type { NormalizedBox } from "@/types";
 import type { FramePoint } from "@/workers/detection/inference";
@@ -129,6 +129,9 @@ export type SquareCrop = {
   region: { sx: number; sy: number; side: number };
 };
 
+/** A square of a frame, in that frame's pixels. */
+export type CutoutRegion = { sx: number; sy: number; side: number };
+
 /** Where waiting frames are kept between attempts and across launches. */
 export type SampleStore = {
   put: (sample: QueuedSample) => Promise<void>;
@@ -178,6 +181,11 @@ export const isUploadError = (value: unknown): value is UploadError =>
 export type UploadSnapshot = {
   /** Detections on the glass waiting for a thumbs up or down. */
   awaitingVerdict: number;
+  /**
+   * The newest of those detections, for showing what the question is about.
+   * Present exactly while awaitingVerdict is above zero.
+   */
+  offered?: DetectionCapture;
   /** Frames stored on the device that have not reached Roboflow. */
   queued: number;
   /** Frames that reached Roboflow since launch. */
