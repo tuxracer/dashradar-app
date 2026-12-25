@@ -17,6 +17,15 @@ export type RoboflowTarget = {
  */
 export type Verdict = "correct" | "wrong";
 
+/**
+ * The Pascal VOC file each verdict would attach to a frame. Kept with a
+ * detection that uploads unrated, which is what lets it be rated afterwards.
+ */
+export type RatingFiles = Readonly<Record<Verdict, string>>;
+
+const isRatingFiles = (value: unknown): value is RatingFiles =>
+  isPlainObject(value) && isString(value.correct) && isString(value.wrong);
+
 /** How a frame was labeled when it uploaded: by a verdict, or not at all. */
 export type Rating = Verdict | "unrated";
 
@@ -49,6 +58,8 @@ export type UploadLogEntry = {
    * whatever the verdict on it. Absent for a frame saved by hand.
    */
   boxes?: readonly NormalizedBox[];
+  /** Present only while the frame is unrated and can still be rated. */
+  ratings?: RatingFiles;
 };
 
 const isAbsentOr = <T>(
@@ -64,6 +75,7 @@ export const isUploadLogEntry = (value: unknown): value is UploadLogEntry =>
   UPLOAD_OUTCOMES.some((outcome) => outcome === value.outcome) &&
   RATINGS.some((rating) => rating === value.rating) &&
   isAbsentOr(value.imageId, isString) &&
+  isAbsentOr(value.ratings, isRatingFiles) &&
   isAbsentOr(
     value.thumbnail,
     (present): present is Blob => present instanceof Blob,
@@ -89,6 +101,8 @@ export type UploadLogPage = {
 /** The record of finished uploads, kept on the device across launches. */
 export type UploadLog = {
   add: (entry: UploadLogEntry) => Promise<void>;
+  /** Record a verdict given after the fact. An entry no longer held is left. */
+  rate: (seq: number, verdict: Verdict) => Promise<void>;
   /**
    * The newest entries, newest first, and no more than the limit: every entry
    * carries a picture, so reading the whole log would load all of them.
@@ -117,6 +131,8 @@ export type QueuedSample = {
    * reads it; what Roboflow is told is the annotation.
    */
   boxes?: readonly NormalizedBox[];
+  /** Set on a detection that uploads unrated, for the log to carry. */
+  ratings?: RatingFiles;
 };
 
 /**
@@ -224,6 +240,17 @@ export type RoboflowUploader = {
   resolve: (verdict: Verdict) => void;
   /** Try the queue now, for when the connection is known to be back. */
   flush: () => void;
+  /**
+   * Give a verdict to a frame that uploaded unrated, straight to Roboflow.
+   * Resolves to why it failed, or undefined once the verdict is attached.
+   */
+  rate: (
+    entry: Pick<
+      LoggedUpload,
+      "seq" | "name" | "project" | "imageId" | "ratings"
+    >,
+    verdict: Verdict,
+  ) => Promise<UploadFailure | undefined>;
   /** The newest finished uploads on record. Empty if the log is unreadable. */
   readLog: (limit: number) => Promise<UploadLogPage>;
 };

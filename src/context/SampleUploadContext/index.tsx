@@ -28,6 +28,7 @@ export type SampleUploadContextValue = UploadSnapshot & {
   /** Offered to the detection saver, which downloads whatever it declines. */
   accept: RoboflowUploader["accept"];
   readLog: RoboflowUploader["readLog"];
+  rateLogged: RoboflowUploader["rate"];
 };
 
 const SampleUploadContext = createContext<SampleUploadContextValue | undefined>(
@@ -113,6 +114,7 @@ export const SampleUploadProvider = ({
       resolveVerdict: uploader.resolve,
       accept: uploader.accept,
       readLog: uploader.readLog,
+      rateLogged: uploader.rate,
     }),
     [snapshot, target, uploader],
   );

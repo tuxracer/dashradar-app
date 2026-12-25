@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, ChevronLeft, CloudOff } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronLeft,
+  CloudOff,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
 import { clamp } from "remeda";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { roboflowImageUrl } from "@/lib/roboflowUpload";
-import type { LoggedUpload, UploadLogPage } from "@/lib/roboflowUpload";
+import type {
+  LoggedUpload,
+  UploadLogPage,
+  Verdict,
+} from "@/lib/roboflowUpload";
 import type { NormalizedBox } from "@/types";
 import {
   DETAIL_FRAME_ASPECT,
   LOG_PAGE_SIZE,
   LOG_STAGGER_TILES,
+  RATE_FAILED_TEXT,
   REFUSED_TEXT,
 } from "./consts";
 
@@ -132,6 +143,10 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   const [limit, setLimit] = useState(LOG_PAGE_SIZE);
   const [page, setPage] = useState<{ frames: Frame[]; total: number }>();
   const [picked, setPicked] = useState<number>();
+  // Counts ratings given here, which change the log without moving either of
+  // the uploader's counts the read below otherwise follows.
+  const [rated, setRated] = useState(0);
+  const [rating, setRating] = useState<{ seq: number; failed: boolean }>();
   // The one owner of every picture address this screen mints, keyed by entry,
   // so a re-read keeps the addresses already on screen instead of swapping
   // each picture for an identical one.
@@ -177,11 +192,32 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     return () => {
       cancelled = true;
     };
-  }, [readLog, limit, uploaded, queued]);
+  }, [readLog, limit, uploaded, queued, rated]);
 
   const frames = page?.frames ?? [];
   const selected = frames.find(({ seq }) => seq === picked) ?? frames[0];
   const roboflowUrl = selected && roboflowImageUrl(selected);
+  const ratable =
+    selected !== undefined &&
+    selected.outcome === "uploaded" &&
+    selected.rating === "unrated" &&
+    selected.ratings !== undefined &&
+    selected.imageId !== undefined &&
+    (upload?.active ?? false);
+  const sending = rating !== undefined && !rating.failed;
+  const rate = (verdict: Verdict) => {
+    if (!upload || !selected) {
+      return;
+    }
+    const { seq } = selected;
+    setRating({ seq, failed: false });
+    void upload.rateLogged(selected, verdict).then((failure) => {
+      setRating(failure ? { seq, failed: true } : undefined);
+      if (!failure) {
+        setRated((count) => count + 1);
+      }
+    });
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-surface landscape:flex-row">
@@ -301,13 +337,47 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
               <br />
               {selected.name}
             </span>
+            {ratable && (
+              <div className="mt-auto flex flex-col gap-2">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    data-testid="upload-log-rate-wrong"
+                    disabled={sending}
+                    onClick={() => rate("wrong")}
+                    className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-white/40 text-base font-bold tracking-[0.14em] text-white transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+                  >
+                    <ThumbsDown
+                      className="h-5 w-5 shrink-0"
+                      strokeWidth={2.5}
+                    />
+                    WRONG
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="upload-log-rate-correct"
+                    disabled={sending}
+                    onClick={() => rate("correct")}
+                    className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+                  >
+                    <ThumbsUp className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                    RIGHT
+                  </button>
+                </div>
+                {rating?.failed && rating.seq === selected.seq && (
+                  <span className="text-sm font-semibold tracking-[0.14em] text-red-500">
+                    {RATE_FAILED_TEXT}
+                  </span>
+                )}
+              </div>
+            )}
             {roboflowUrl && (
               <a
                 href={roboflowUrl}
                 target="_blank"
                 rel="noreferrer"
                 data-testid="upload-log-open"
-                className="mt-auto flex min-h-13 items-center justify-center gap-2 rounded-xl bg-hud-amber text-base font-bold tracking-[0.14em] text-surface transition active:scale-[0.97] motion-reduce:transition-none"
+                className={`flex min-h-13 items-center justify-center gap-2 rounded-xl bg-hud-amber ${ratable ? "" : "mt-auto"} text-base font-bold tracking-[0.14em] text-surface transition active:scale-[0.97] motion-reduce:transition-none`}
               >
                 OPEN IN ROBOFLOW
                 <ArrowUpRight className="h-5 w-5 shrink-0" strokeWidth={2.5} />

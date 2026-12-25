@@ -1,3 +1,4 @@
+import { omit } from "remeda";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import {
@@ -77,6 +78,12 @@ const memoryLog = (): UploadLog & { entries: UploadLogEntry[] } => {
     entries,
     add: async (entry) => {
       entries.push(entry);
+    },
+    rate: async (seq, verdict) => {
+      entries[seq - 1] = {
+        ...omit(entries[seq - 1], ["ratings"]),
+        rating: verdict,
+      };
     },
     list: async (limit) => ({
       entries: entries
@@ -498,6 +505,9 @@ describe("createRoboflowUploader", () => {
       add: async () => {
         throw new Error("quota");
       },
+      rate: async () => {
+        throw new Error("quota");
+      },
       list: async () => {
         throw new Error("quota");
       },
@@ -519,6 +529,68 @@ describe("createRoboflowUploader", () => {
       await settle();
     }
     expect(store.samples.size).toBe(UPLOAD_QUEUE_MAX);
+  });
+
+  const uploadUnrated = async () => {
+    const built = harness(ok);
+    built.uploader.setTarget(TARGET);
+    built.uploader.setAsking(false);
+    built.uploader.accept(saved("a.jpg"));
+    await settle();
+    built.calls.length = 0;
+    const [entry] = (await built.uploader.readLog(1)).entries;
+    return { ...built, entry };
+  };
+
+  it("rates an unrated detection afterwards with the model's boxes", async () => {
+    const { uploader, calls, entry } = await uploadUnrated();
+    expect(entry.rating).toBe("unrated");
+    expect(await uploader.rate(entry, "correct")).toBeUndefined();
+    expect(calls.map(({ url }) => url.pathname)).toEqual([
+      "/ws/proj/annotate/img1",
+    ]);
+    expect(String(calls[0].init.body)).toContain("<object>");
+    const [after] = (await uploader.readLog(1)).entries;
+    expect(after.rating).toBe("correct");
+    // Rated once: nothing is left to rate it with again.
+    expect(after.ratings).toBeUndefined();
+  });
+
+  it("rates an unrated detection wrong afterwards with an empty annotation", async () => {
+    const { uploader, calls, entry } = await uploadUnrated();
+    await uploader.rate(entry, "wrong");
+    expect(String(calls[0].init.body)).toContain("<annotation>");
+    expect(String(calls[0].init.body)).not.toContain("<object>");
+    expect((await uploader.readLog(1)).entries[0].rating).toBe("wrong");
+  });
+
+  it("leaves a frame unrated, and ratable, when the rating does not land", async () => {
+    let online = true;
+    const { uploader, log } = harness((url) =>
+      online ? ok(url) : json({}, 503),
+    );
+    uploader.setTarget(TARGET);
+    uploader.setAsking(false);
+    uploader.accept(saved("a.jpg"));
+    await settle();
+    online = false;
+    const [entry] = (await uploader.readLog(1)).entries;
+    expect(await uploader.rate(entry, "wrong")).toBe("busy");
+    expect(log.entries[0].rating).toBe("unrated");
+    expect(log.entries[0].ratings).toBeDefined();
+  });
+
+  it("offers no rating for a hand-saved frame or one already rated", async () => {
+    const { uploader, log } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("hand.jpg", "manual"));
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("correct");
+    await settle();
+    expect(log.entries).toHaveLength(2);
+    for (const entry of log.entries) {
+      expect(entry.ratings).toBeUndefined();
+    }
   });
 
   it("drops what was waiting for a verdict when uploads go off", async () => {
