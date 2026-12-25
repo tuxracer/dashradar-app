@@ -9,6 +9,9 @@ import {
   ROBOFLOW_API_ORIGIN,
   ROBOFLOW_BATCH_NAME,
   ROBOFLOW_SOURCE_TAG,
+  UPLOAD_LOG_DB_NAME,
+  UPLOAD_LOG_MAX,
+  UPLOAD_LOG_STORE_NAME,
   UPLOAD_QUEUE_DB_NAME,
   UPLOAD_QUEUE_MAX,
   UPLOAD_QUEUE_STORE_NAME,
@@ -25,10 +28,12 @@ import type {
   SampleStore,
   SquareCrop,
   UploadFailure,
+  UploadLog,
+  UploadOutcome,
   UploadSnapshot,
   Verdict,
 } from "./types";
-import { isUploadError, UploadError } from "./types";
+import { isUploadError, isUploadLogEntry, UploadError } from "./types";
 
 export * from "./consts";
 export * from "./types";
@@ -272,18 +277,20 @@ const idbRequest = <T>(request: IDBRequest<T>): Promise<T> =>
   });
 
 /**
- * The on-device queue, in IndexedDB because that is the browser storage that
- * holds image data and survives the app being closed mid-drive.
+ * Opens a one-store database on first use and hands out that store inside a
+ * fresh transaction per call.
  */
-export const createIndexedDbSampleStore = (): SampleStore => {
+const lazyObjectStore = (
+  databaseName: string,
+  storeName: string,
+  options: IDBObjectStoreParameters,
+) => {
   let opening: Promise<IDBDatabase> | undefined;
   const open = () => {
     opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = window.indexedDB.open(UPLOAD_QUEUE_DB_NAME, 1);
+      const request = window.indexedDB.open(databaseName, 1);
       request.onupgradeneeded = () => {
-        request.result.createObjectStore(UPLOAD_QUEUE_STORE_NAME, {
-          keyPath: "id",
-        });
+        request.result.createObjectStore(storeName, options);
       };
       request.onsuccess = () => {
         resolve(request.result);
@@ -296,10 +303,18 @@ export const createIndexedDbSampleStore = (): SampleStore => {
     });
     return opening;
   };
-  const store = async (mode: IDBTransactionMode) =>
-    (await open())
-      .transaction(UPLOAD_QUEUE_STORE_NAME, mode)
-      .objectStore(UPLOAD_QUEUE_STORE_NAME);
+  return async (mode: IDBTransactionMode) =>
+    (await open()).transaction(storeName, mode).objectStore(storeName);
+};
+
+/**
+ * The on-device queue, in IndexedDB because that is the browser storage that
+ * holds image data and survives the app being closed mid-drive.
+ */
+export const createIndexedDbSampleStore = (): SampleStore => {
+  const store = lazyObjectStore(UPLOAD_QUEUE_DB_NAME, UPLOAD_QUEUE_STORE_NAME, {
+    keyPath: "id",
+  });
   return {
     put: async (sample) => {
       await idbRequest((await store("readwrite")).put(sample));
@@ -316,6 +331,36 @@ export const createIndexedDbSampleStore = (): SampleStore => {
 };
 
 /**
+ * The on-device upload log. Keys count up, so key order is the order frames
+ * finished in, and the oldest entries are trimmed past UPLOAD_LOG_MAX.
+ */
+export const createIndexedDbUploadLog = (): UploadLog => {
+  const store = lazyObjectStore(UPLOAD_LOG_DB_NAME, UPLOAD_LOG_STORE_NAME, {
+    autoIncrement: true,
+  });
+  return {
+    add: async (entry) => {
+      const entries = await store("readwrite");
+      await idbRequest(entries.add(entry));
+      const excess = (await idbRequest(entries.count())) - UPLOAD_LOG_MAX;
+      if (excess > 0) {
+        const oldest = await idbRequest(entries.getAllKeys(undefined, excess));
+        const last = oldest[oldest.length - 1];
+        if (last !== undefined) {
+          await idbRequest(entries.delete(IDBKeyRange.upperBound(last)));
+        }
+      }
+    },
+    list: async () => {
+      const all: unknown[] = await idbRequest(
+        (await store("readonly")).getAll(),
+      );
+      return all.filter(isUploadLogEntry).reverse();
+    },
+  };
+};
+
+/**
  * Sends saved frames to a Roboflow project, each cut down to the square the
  * detector scanned. A frame someone asked for by hand
  * is queued unlabeled at once. A detection first waits for a thumbs up or
@@ -326,6 +371,7 @@ export const createIndexedDbSampleStore = (): SampleStore => {
  */
 export const createRoboflowUploader = ({
   store,
+  log,
   fetchFn = (...args) => fetch(...args),
   crop = cropToScannedSquare,
 }: RoboflowUploaderOptions): RoboflowUploader => {
@@ -346,6 +392,24 @@ export const createRoboflowUploader = ({
     snapshot = { ...snapshot, ...patch };
     for (const listener of [...listeners]) {
       listener();
+    }
+  };
+
+  const record = async (
+    sample: QueuedSample,
+    { workspace, project }: RoboflowTarget,
+    outcome: UploadOutcome,
+  ) => {
+    try {
+      await log.add({
+        name: sample.id,
+        at: Date.now(),
+        outcome,
+        rating: ratingOf(sample),
+        project: `${workspace}/${project}`,
+      });
+    } catch {
+      // A log that cannot be written must not stop the queue.
     }
   };
 
@@ -374,6 +438,7 @@ export const createRoboflowUploader = ({
             await uploadAnnotation(fetchFn, destination, imageId, next);
           }
           await store.remove(next.id);
+          await record(next, destination, "uploaded");
           const rating = ratingOf(next);
           publish({
             uploaded: snapshot.uploaded + 1,
@@ -397,6 +462,7 @@ export const createRoboflowUploader = ({
           // Dropped, or one frame Roboflow refuses would block every frame
           // behind it for good.
           await store.remove(next.id);
+          await record(next, destination, "refused");
         }
       }
     } catch {
@@ -509,5 +575,6 @@ export const createRoboflowUploader = ({
     flush: () => {
       void drain();
     },
+    readLog: () => log.list().catch(() => []),
   };
 };

@@ -8,7 +8,13 @@ import {
   UPLOAD_RETRY_DELAY_MS,
   VERDICT_OFFER_MS,
 } from "./index";
-import type { QueuedSample, RoboflowTarget, SampleStore } from "./index";
+import type {
+  QueuedSample,
+  RoboflowTarget,
+  SampleStore,
+  UploadLog,
+  UploadLogEntry,
+} from "./index";
 
 const TARGET: RoboflowTarget = {
   workspace: "ws",
@@ -62,7 +68,22 @@ const memoryStore = (): SampleStore & {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
-const harness = (respond: (url: URL, init: RequestInit) => Response) => {
+const memoryLog = (): UploadLog & { entries: UploadLogEntry[] } => {
+  const entries: UploadLogEntry[] = [];
+  return {
+    entries,
+    add: async (entry) => {
+      entries.push(entry);
+    },
+    list: async () => [...entries].reverse(),
+  };
+};
+
+const harness = (
+  respond: (url: URL, init: RequestInit) => Response,
+  brokenLog?: UploadLog,
+) => {
+  const log = memoryLog();
   const store = memoryStore();
   const calls: { url: URL; init: RequestInit }[] = [];
   const fetchFn = vi.fn(async (url: URL, init: RequestInit) => {
@@ -71,6 +92,7 @@ const harness = (respond: (url: URL, init: RequestInit) => Response) => {
   });
   const uploader = createRoboflowUploader({
     store,
+    log: brokenLog ?? log,
     fetchFn: fetchFn as unknown as typeof fetch,
     // A 200x100 frame scanned at 1x: the centered 100px square.
     crop: async () => ({
@@ -79,7 +101,7 @@ const harness = (respond: (url: URL, init: RequestInit) => Response) => {
       region: { sx: 50, sy: 0, side: 100 },
     }),
   });
-  return { store, calls, uploader };
+  return { store, calls, uploader, log };
 };
 
 const ok = (url: URL) =>
@@ -292,6 +314,56 @@ describe("createRoboflowUploader", () => {
     await settle();
     expect(store.samples.size).toBe(0);
     expect(uploader.getSnapshot().uploaded).toBe(1);
+  });
+
+  it("logs each frame by how it ended, newest first", async () => {
+    const { uploader } = harness((url, init) =>
+      url.pathname.endsWith("/upload") &&
+      (init.body as FormData).get("name") === "b-manual.jpg"
+        ? json({}, 413)
+        : ok(url),
+    );
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("wrong");
+    await settle();
+    uploader.accept(saved("b-manual.jpg", "manual"));
+    await settle();
+    expect(await uploader.readLog()).toMatchObject([
+      { name: "b-manual.jpg", outcome: "refused", rating: "unrated" },
+      {
+        name: "a.jpg",
+        outcome: "uploaded",
+        rating: "wrong",
+        project: "ws/proj",
+      },
+    ]);
+  });
+
+  it("logs nothing for a frame still waiting in the queue", async () => {
+    const { uploader, log } = harness(() => json({}, 503));
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a-manual.jpg", "manual"));
+    await settle();
+    expect(log.entries).toHaveLength(0);
+  });
+
+  it("keeps uploading when the log cannot be written", async () => {
+    const { uploader, store } = harness(ok, {
+      add: async () => {
+        throw new Error("quota");
+      },
+      list: async () => {
+        throw new Error("quota");
+      },
+    });
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a-manual.jpg", "manual"));
+    uploader.accept(saved("b-manual.jpg", "manual"));
+    await settle();
+    expect(store.samples.size).toBe(0);
+    expect(uploader.getSnapshot().uploaded).toBe(2);
+    expect(await uploader.readLog()).toEqual([]);
   });
 
   it("stops taking frames once the queue is full", async () => {

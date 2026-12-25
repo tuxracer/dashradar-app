@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { useSettings } from "@/context/SettingsContext";
 import {
   createIndexedDbSampleStore,
+  createIndexedDbUploadLog,
   createRoboflowUploader,
   resolveRoboflowTarget,
 } from "@/lib/roboflowUpload";
@@ -26,6 +27,7 @@ export type SampleUploadContextValue = UploadSnapshot & {
   resolveVerdict: (verdict: Verdict) => void;
   /** Offered to the detection saver, which downloads whatever it declines. */
   accept: RoboflowUploader["accept"];
+  readLog: RoboflowUploader["readLog"];
 };
 
 const SampleUploadContext = createContext<SampleUploadContextValue | undefined>(
@@ -46,7 +48,10 @@ type SampleUploadProviderProps = {
 };
 
 const createDefaultUploader = () =>
-  createRoboflowUploader({ store: createIndexedDbSampleStore() });
+  createRoboflowUploader({
+    store: createIndexedDbSampleStore(),
+    log: createIndexedDbUploadLog(),
+  });
 
 /**
  * Thin React adapter over the Roboflow uploader: mirrors its snapshot and
@@ -94,6 +99,7 @@ export const SampleUploadProvider = ({
       active: target !== undefined,
       resolveVerdict: uploader.resolve,
       accept: uploader.accept,
+      readLog: uploader.readLog,
     }),
     [snapshot, target, uploader],
   );
