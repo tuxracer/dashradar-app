@@ -837,6 +837,7 @@ export const createDetectionEngine = ({
             trigger: "detection",
             image: message.frame,
             zoom: frame.view.zoom,
+            center: frame.view.center,
             confidenceThreshold: settings$.value.confidenceThreshold,
             model: reportedModel,
             detections: result.detections,

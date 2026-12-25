@@ -1,5 +1,5 @@
 import type { SavedCapture } from "@/lib/detectionSaver";
-import type { Size } from "@/lib/detection";
+import type { FramePoint } from "@/workers/detection/inference";
 
 /** Where uploads go and what signs them. */
 export type RoboflowTarget = {
@@ -30,6 +30,16 @@ export type QueuedSample = {
    * annotation does not send the picture again.
    */
   imageId?: string;
+};
+
+/**
+ * The square of a frame the detector scanned, cut out as its own JPEG, with
+ * where it sat in the frame it came from, in that frame's pixels.
+ */
+export type SquareCrop = {
+  image: Blob;
+  frame: { width: number; height: number };
+  region: { sx: number; sy: number; side: number };
 };
 
 /** Where waiting frames are kept between attempts and across launches. */
@@ -108,6 +118,10 @@ export type RoboflowUploaderOptions = {
   store: SampleStore;
   /** Test seam: defaults to the browser's fetch. */
   fetchFn?: typeof fetch;
-  /** Test seam: reads a JPEG's pixel size, which a VOC file has to state. */
-  measure?: (image: Blob) => Promise<Size>;
+  /** Test seam: defaults to cropping on a canvas. */
+  crop?: (
+    image: Blob,
+    zoom: number,
+    center?: FramePoint,
+  ) => Promise<SquareCrop>;
 };

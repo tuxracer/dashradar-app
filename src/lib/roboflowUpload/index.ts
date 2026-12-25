@@ -1,8 +1,10 @@
 import { clamp, isPlainObject, isString } from "remeda";
-import type { Size } from "@/lib/detection";
 import { escapeXml } from "@/lib/detectionSaver";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import type { Detection } from "@/types";
+import { SAVED_FRAME_JPEG_QUALITY } from "@/workers/detection/consts";
+import { centerCropRegion } from "@/workers/detection/inference";
+import type { FramePoint } from "@/workers/detection/inference";
 import {
   ROBOFLOW_API_ORIGIN,
   ROBOFLOW_BATCH_NAME,
@@ -19,6 +21,7 @@ import type {
   RoboflowUploader,
   RoboflowUploaderOptions,
   SampleStore,
+  SquareCrop,
   UploadFailure,
   UploadSnapshot,
   Verdict,
@@ -64,31 +67,39 @@ export const resolveRoboflowTarget = ({
 };
 
 /**
- * A Pascal VOC file for a frame, in whole pixels. With no detections it names
- * no objects, which is how Roboflow is told the image holds nothing to find.
- * Boxes carry the checkpoint's own class name, since that is the dataset's.
+ * A Pascal VOC file for the square cut from a frame, in whole pixels of the
+ * square. Boxes arrive as fractions of the whole frame, so each is moved into
+ * the square and clipped to it, and one left with no area is dropped. With no
+ * boxes the file names no objects, which is how Roboflow is told the image
+ * holds nothing to find. Boxes carry the checkpoint's own class name, since
+ * that is the dataset's.
  */
 export const buildVocAnnotation = (
   name: string,
-  { width, height }: Size,
+  { frame, region }: Pick<SquareCrop, "frame" | "region">,
   detections: readonly Detection[],
 ): string => {
+  const side = Math.round(region.side);
+  const along = (fraction: number, extent: number, origin: number) =>
+    Math.round(clamp(fraction * extent - origin, { min: 0, max: region.side }));
   const objects = detections
     .map(({ label, rawLabel, box }) => {
-      const x = (value: number) =>
-        Math.round(clamp(value, { min: 0, max: 1 }) * width);
-      const y = (value: number) =>
-        Math.round(clamp(value, { min: 0, max: 1 }) * height);
-      return [
-        `<object><name>${escapeXml(rawLabel ?? label)}</name>`,
-        `<bndbox><xmin>${x(box.xmin)}</xmin><ymin>${y(box.ymin)}</ymin>`,
-        `<xmax>${x(box.xmax)}</xmax><ymax>${y(box.ymax)}</ymax></bndbox></object>`,
-      ].join("");
+      const xmin = along(box.xmin, frame.width, region.sx);
+      const xmax = along(box.xmax, frame.width, region.sx);
+      const ymin = along(box.ymin, frame.height, region.sy);
+      const ymax = along(box.ymax, frame.height, region.sy);
+      return xmax > xmin && ymax > ymin
+        ? [
+            `<object><name>${escapeXml(rawLabel ?? label)}</name>`,
+            `<bndbox><xmin>${xmin}</xmin><ymin>${ymin}</ymin>`,
+            `<xmax>${xmax}</xmax><ymax>${ymax}</ymax></bndbox></object>`,
+          ].join("")
+        : "";
     })
     .join("");
   return [
     `<annotation><filename>${escapeXml(name)}</filename>`,
-    `<size><width>${width}</width><height>${height}</height><depth>3</depth></size>`,
+    `<size><width>${side}</width><height>${side}</height><depth>3</depth></size>`,
     objects,
     `</annotation>`,
   ].join("");
@@ -189,11 +200,51 @@ const uploadAnnotation = async (
   }
 };
 
-const measureImage = async (image: Blob): Promise<Size> => {
+/**
+ * Cuts out the square the detector scanned, at the frame's own resolution.
+ * Roboflow trains on square images and stretches anything else to fit, so a
+ * whole landscape frame would train on vehicles squashed narrower than any
+ * the model is shown on the road.
+ */
+const cropToScannedSquare = async (
+  image: Blob,
+  zoom: number,
+  center?: FramePoint,
+): Promise<SquareCrop> => {
   const bitmap = await createImageBitmap(image);
-  const size = { width: bitmap.width, height: bitmap.height };
-  bitmap.close();
-  return size;
+  const frame = { width: bitmap.width, height: bitmap.height };
+  const region = centerCropRegion(frame.width, frame.height, zoom, center);
+  const side = Math.round(region.side);
+  const canvas = document.createElement("canvas");
+  canvas.width = side;
+  canvas.height = side;
+  try {
+    canvas
+      .getContext("2d")
+      ?.drawImage(
+        bitmap,
+        region.sx,
+        region.sy,
+        region.side,
+        region.side,
+        0,
+        0,
+        side,
+        side,
+      );
+    const cropped = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/jpeg", SAVED_FRAME_JPEG_QUALITY);
+    });
+    if (!cropped) {
+      throw new Error("JPEG encode failed");
+    }
+    return { image: cropped, frame, region };
+  } finally {
+    bitmap.close();
+    // WebKit reclaims a dropped canvas's backing store lazily.
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 };
 
 const idbRequest = <T>(request: IDBRequest<T>): Promise<T> =>
@@ -248,7 +299,8 @@ export const createIndexedDbSampleStore = (): SampleStore => {
 };
 
 /**
- * Sends saved frames to a Roboflow project. A frame someone asked for by hand
+ * Sends saved frames to a Roboflow project, each cut down to the square the
+ * detector scanned. A frame someone asked for by hand
  * is queued unlabeled at once. A detection first waits for a thumbs up or
  * down: up attaches the model's boxes, down marks the image as holding
  * nothing, and no answer within VERDICT_OFFER_MS uploads it unlabeled. Every
@@ -258,7 +310,7 @@ export const createIndexedDbSampleStore = (): SampleStore => {
 export const createRoboflowUploader = ({
   store,
   fetchFn = (...args) => fetch(...args),
-  measure = measureImage,
+  crop = cropToScannedSquare,
 }: RoboflowUploaderOptions): RoboflowUploader => {
   let target: RoboflowTarget | undefined;
   let pending: SavedCapture[] = [];
@@ -344,19 +396,25 @@ export const createRoboflowUploader = ({
       capture.trigger,
       ...(verdict ? [verdict] : []),
     ];
-    const annotation = verdict
-      ? await measure(image)
-          .then((size) =>
-            buildVocAnnotation(
-              name,
-              size,
-              verdict === "correct" ? capture.detections : [],
-            ),
+    // A frame that cannot be cropped still uploads, whole and unlabeled: its
+    // boxes have no square to be placed in, and the tag carries the verdict.
+    const square = await crop(image, capture.zoom, capture.center).catch(
+      () => undefined,
+    );
+    const annotation =
+      verdict && square
+        ? buildVocAnnotation(
+            name,
+            square,
+            verdict === "correct" ? capture.detections : [],
           )
-          // Still worth uploading: the tag carries the verdict.
-          .catch(() => undefined)
-      : undefined;
-    await enqueue({ id: name, image, tags, annotation });
+        : undefined;
+    await enqueue({
+      id: name,
+      image: square?.image ?? image,
+      tags,
+      annotation,
+    });
   };
 
   const takePending = (): SavedCapture[] => {

@@ -70,7 +70,12 @@ const harness = (respond: (url: URL, init: RequestInit) => Response) => {
   const uploader = createRoboflowUploader({
     store,
     fetchFn: fetchFn as unknown as typeof fetch,
-    measure: async () => ({ width: 200, height: 100 }),
+    // A 200x100 frame scanned at 1x: the centered 100px square.
+    crop: async () => ({
+      image: new Blob(["square"], { type: "image/jpeg" }),
+      frame: { width: 200, height: 100 },
+      region: { sx: 50, sy: 0, side: 100 },
+    }),
   });
   return { store, calls, uploader };
 };
@@ -108,22 +113,38 @@ describe("parseRoboflowProject", () => {
 });
 
 describe("buildVocAnnotation", () => {
-  it("writes boxes in pixels, clamped to the frame, under the raw class", () => {
+  const square = {
+    frame: { width: 200, height: 100 },
+    region: { sx: 50, sy: 0, side: 100 },
+  };
+
+  it("moves boxes into the square, clipped to it, under the raw class", () => {
     const xml = buildVocAnnotation(
       "a.jpg",
-      { width: 200, height: 100 },
+      square,
       saved("a.jpg").capture.detections,
     );
+    expect(xml).toContain("<width>100</width><height>100</height>");
     expect(xml).toContain("<name>police-suv</name>");
+    // Frame pixels 50..150 by 50..120 become square pixels 0..100 by 50..100.
     expect(xml).toContain(
-      "<xmin>50</xmin><ymin>50</ymin><xmax>150</xmax><ymax>100</ymax>",
+      "<xmin>0</xmin><ymin>50</ymin><xmax>100</xmax><ymax>100</ymax>",
     );
   });
 
+  it("drops a box that lies outside the square", () => {
+    const xml = buildVocAnnotation("a.jpg", square, [
+      {
+        label: "vehicle",
+        score: 0.9,
+        box: { xmin: 0, ymin: 0.2, xmax: 0.2, ymax: 0.6 },
+      },
+    ]);
+    expect(xml).not.toContain("<object>");
+  });
+
   it("names no objects for an empty frame", () => {
-    expect(
-      buildVocAnnotation("a.jpg", { width: 200, height: 100 }, []),
-    ).not.toContain("<object>");
+    expect(buildVocAnnotation("a.jpg", square, [])).not.toContain("<object>");
   });
 });
 
@@ -147,6 +168,8 @@ describe("createRoboflowUploader", () => {
     expect(url.searchParams.getAll("tag")).toContain("manual");
     expect(store.samples.size).toBe(0);
     expect(uploader.getSnapshot().uploaded).toBe(1);
+    const file = (init.body as FormData).get("file") as File;
+    expect(await file.text()).toBe("square");
   });
 
   it("holds a detection for a verdict, then sends the model's boxes on a thumbs up", async () => {

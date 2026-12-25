@@ -1,4 +1,5 @@
 import type { Detection } from "@/types";
+import type { FramePoint } from "@/workers/detection/inference";
 
 /**
  * Why a frame was saved: the detector found something in it, or someone tapped
@@ -13,6 +14,8 @@ export type DetectionCapture = {
   image: Blob;
   /** Crop factor the frame was scanned at. */
   zoom: number;
+  /** Where the scanned square was centered, when not the frame's middle. */
+  center?: FramePoint;
   /** The confidence floor the detections cleared. */
   confidenceThreshold: number;
   /** How the running model is reported, never a pasted URL. */
