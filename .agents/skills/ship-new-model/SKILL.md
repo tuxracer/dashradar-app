@@ -1,6 +1,6 @@
 ---
 name: ship-new-model
-description: Use when asked to get a new detection model to production from start to finish - "train and ship a new model", "new data is in, get it into the app", "full model release", "do the whole model update". Points at the runbook in the model repo that trains on Roboflow, cuts and publishes a release, bumps this app to it, and pushes main. Asking for it authorizes one training run and both pushes. Never run it unprompted. For only the app-side bump, use shipping-a-model.
+description: Use when asked to get a new detection model to production from start to finish - "train and ship a new model", "new data is in, get it into the app", "full model release", "do the whole model update". Points at the runbook in the model repo that trains on Roboflow, cuts and publishes a release, bumps this app to it, and pushes main. Asking for it authorizes one training run and both pushes. Never run it unprompted. For only the app-side bump, use update-model.
 ---
 
 # Shipping a new model end to end
@@ -15,13 +15,13 @@ Read that file and follow it. It is the source of truth for the order, the stops
 
 It runs five stages. The first three happen in the model repo and the last two happen here:
 
-| Stage                              | Repo  | Written down in                 |
-| ---------------------------------- | ----- | ------------------------------- |
-| 1. Train and download the weights  | model | `train-model` there             |
-| 2. Export, verify, changelog, tag  | model | `cut-release` there             |
-| 3. Publish the tag to Hugging Face | model | `push-release` there            |
-| 4. Bump the revision and threshold | app   | `shipping-a-model` in this repo |
-| 5. Push `main`                     | app   | `ship-model` there              |
+| Stage                              | Repo  | Written down in             |
+| ---------------------------------- | ----- | --------------------------- |
+| 1. Train and download the weights  | model | `train-model` there         |
+| 2. Export, verify, changelog, tag  | model | `cut-release` there         |
+| 3. Publish the tag to Hugging Face | model | `push-release` there        |
+| 4. Bump the revision and threshold | app   | `update-model` in this repo |
+| 5. Push `main`                     | app   | `ship-model` there          |
 
 ## Before starting from this repo
 
@@ -35,9 +35,9 @@ Use `git -C <repo>` or absolute paths throughout. The run moves between two repo
 
 ## What this repo's skills still own
 
-Stage 4 is `shipping-a-model`'s release runbook, unchanged. Its browser check is `verifying-in-browser`. `pnpm check` and `pnpm test` have to be green before the commit, as for any change here.
+Stage 4 is `update-model`'s release runbook, unchanged. Its browser check is `verify-in-browser`. `pnpm check` and `pnpm test` have to be green before the commit, as for any change here.
 
-The device check at the end of `shipping-a-model` cannot be run by an agent. The app is pushed without it, and the report says so as its first open item.
+The device check at the end of `update-model` cannot be run by an agent. The app is pushed without it, and the report says so as its first open item.
 
 ## Other models
 

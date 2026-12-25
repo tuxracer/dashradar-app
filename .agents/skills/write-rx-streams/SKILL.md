@@ -1,5 +1,5 @@
 ---
-name: writing-rx-streams
+name: write-rx-streams
 description: Use when writing or modifying any rxjs stream code - the detection engine, the camera feed, the wake lock, or new reactive code anywhere. Holds the resource and request-reply patterns, the failure-handling rules, and the React boundary conventions the stream modules follow.
 ---
 
