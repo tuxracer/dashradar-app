@@ -76,9 +76,10 @@ const Countdown = ({ endsAt }: { endsAt: number }) => {
  * was right and sends it with the model's boxes. No tap is taken as wrong, and
  * the number under that thumb counts down to it. Half a screen is a target a
  * hand finds without a look. Between them sits the picture being asked about,
- * which lets taps through to the half under it. The halves are tinted, not
- * opaque, so the meter stays readable underneath, and they stop short of the
- * status bar so the settings gear keeps working.
+ * which lets taps through to the half under it. The question replaces the
+ * meter outright, on an opaque backdrop, so the detection it is asking about
+ * is never also announced underneath. It stops short of the status bar so the
+ * settings gear keeps working.
  */
 export const VerdictButtons = () => {
   const upload = useSampleUpload();
@@ -139,6 +140,10 @@ export const VerdictButtons = () => {
   }
   return (
     <>
+      <div
+        data-testid="verdict-backdrop"
+        className="fixed inset-x-0 bottom-0 top-16 z-40 bg-surface"
+      />
       {HALVES.filter(({ verdict }) => !chosen || verdict === chosen).map(
         ({ verdict, Icon, word, place, idle, lit }) => (
           <button
