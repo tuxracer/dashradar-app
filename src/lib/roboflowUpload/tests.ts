@@ -79,6 +79,9 @@ const memoryLog = (): UploadLog & { entries: UploadLogEntry[] } => {
     add: async (entry) => {
       entries.push(entry);
     },
+    remove: async (seq) => {
+      entries.splice(seq - 1, 1);
+    },
     rate: async (seq, verdict) => {
       entries[seq - 1] = {
         ...omit(entries[seq - 1], ["ratings"]),
@@ -508,6 +511,9 @@ describe("createRoboflowUploader", () => {
       rate: async () => {
         throw new Error("quota");
       },
+      remove: async () => {
+        throw new Error("quota");
+      },
       list: async () => {
         throw new Error("quota");
       },
@@ -578,6 +584,33 @@ describe("createRoboflowUploader", () => {
     expect(await uploader.rate(entry, "wrong")).toBe("busy");
     expect(log.entries[0].rating).toBe("unrated");
     expect(log.entries[0].ratings).toBeDefined();
+  });
+
+  it("deletes a logged frame from Roboflow, then from the log", async () => {
+    const { uploader, calls, entry, log } = await uploadUnrated();
+    expect(await uploader.remove(entry)).toBeUndefined();
+    const [{ url, init }] = calls;
+    expect(init.method).toBe("DELETE");
+    expect(url.pathname).toBe("/ws/proj/images");
+    expect(url.search).not.toContain("KEY");
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer KEY");
+    expect(JSON.parse(String(init.body))).toEqual({ images: ["img1"] });
+    expect(log.entries).toHaveLength(0);
+  });
+
+  it("keeps the log entry when Roboflow does not delete the frame", async () => {
+    let online = true;
+    const { uploader, log } = harness((url) =>
+      online ? ok(url) : json({}, 503),
+    );
+    uploader.setTarget(TARGET);
+    uploader.setAsking(false);
+    uploader.accept(saved("a.jpg"));
+    await settle();
+    online = false;
+    const [entry] = (await uploader.readLog(1)).entries;
+    expect(await uploader.remove(entry)).toBe("busy");
+    expect(log.entries).toHaveLength(1);
   });
 
   it("offers no rating for a hand-saved frame or one already rated", async () => {

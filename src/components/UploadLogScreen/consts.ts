@@ -14,6 +14,13 @@ export const LOG_PAGE_SIZE = 60;
 /** What the opened frame reads when a rating given from the log did not land. */
 export const RATE_FAILED_TEXT = "NOT SENT, TRY AGAIN";
 
+/** What the opened frame reads when deleting it from Roboflow did not work. */
+export const DELETE_FAILED_TEXT = "NOT DELETED, TRY AGAIN";
+
+/** Confirmation asked before a frame is deleted from Roboflow and the log. */
+export const DELETE_CONFIRM_MESSAGE =
+  "Delete this frame from Roboflow and from the log?";
+
 /** What a frame Roboflow would not take reads as, in place of its rating. */
 export const REFUSED_TEXT = "REFUSED";
 

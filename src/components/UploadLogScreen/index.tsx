@@ -5,6 +5,7 @@ import {
   CloudOff,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
 } from "lucide-react";
 import { clamp } from "remeda";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
@@ -13,11 +14,14 @@ import { useSampleUpload } from "@/context/SampleUploadContext";
 import { roboflowImageUrl } from "@/lib/roboflowUpload";
 import type {
   LoggedUpload,
+  UploadFailure,
   UploadLogPage,
   Verdict,
 } from "@/lib/roboflowUpload";
 import type { NormalizedBox } from "@/types";
 import {
+  DELETE_CONFIRM_MESSAGE,
+  DELETE_FAILED_TEXT,
   DETAIL_FRAME_ASPECT,
   LOG_PAGE_SIZE,
   LOG_STAGGER_TILES,
@@ -143,10 +147,11 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   const [limit, setLimit] = useState(LOG_PAGE_SIZE);
   const [page, setPage] = useState<{ frames: Frame[]; total: number }>();
   const [picked, setPicked] = useState<number>();
-  // Counts ratings given here, which change the log without moving either of
-  // the uploader's counts the read below otherwise follows.
-  const [rated, setRated] = useState(0);
-  const [rating, setRating] = useState<{ seq: number; failed: boolean }>();
+  // Counts the ratings and deletions made here, which change the log without
+  // moving either of the uploader's counts the read below otherwise follows.
+  const [edits, setEdits] = useState(0);
+  // The one request to Roboflow this screen has out, or the last that failed.
+  const [request, setRequest] = useState<{ seq: number; failed?: string }>();
   // The one owner of every picture address this screen mints, keyed by entry,
   // so a re-read keeps the addresses already on screen instead of swapping
   // each picture for an identical one.
@@ -192,7 +197,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     return () => {
       cancelled = true;
     };
-  }, [readLog, limit, uploaded, queued, rated]);
+  }, [readLog, limit, uploaded, queued, edits]);
 
   const frames = page?.frames ?? [];
   const selected = frames.find(({ seq }) => seq === picked) ?? frames[0];
@@ -204,19 +209,38 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     selected.ratings !== undefined &&
     selected.imageId !== undefined &&
     (upload?.active ?? false);
-  const sending = rating !== undefined && !rating.failed;
-  const rate = (verdict: Verdict) => {
-    if (!upload || !selected) {
-      return;
-    }
-    const { seq } = selected;
-    setRating({ seq, failed: false });
-    void upload.rateLogged(selected, verdict).then((failure) => {
-      setRating(failure ? { seq, failed: true } : undefined);
+  const deletable =
+    selected !== undefined &&
+    selected.outcome === "uploaded" &&
+    selected.imageId !== undefined &&
+    (upload?.active ?? false);
+  const sending = request !== undefined && request.failed === undefined;
+  const send = (
+    seq: number,
+    sent: Promise<UploadFailure | undefined>,
+    failedText: string,
+  ) => {
+    setRequest({ seq });
+    void sent.then((failure) => {
+      setRequest(failure ? { seq, failed: failedText } : undefined);
       if (!failure) {
-        setRated((count) => count + 1);
+        setEdits((count) => count + 1);
       }
     });
+  };
+  const rate = (verdict: Verdict) => {
+    if (upload && selected) {
+      send(
+        selected.seq,
+        upload.rateLogged(selected, verdict),
+        RATE_FAILED_TEXT,
+      );
+    }
+  };
+  const remove = () => {
+    if (upload && selected && window.confirm(DELETE_CONFIRM_MESSAGE)) {
+      send(selected.seq, upload.deleteLogged(selected), DELETE_FAILED_TEXT);
+    }
   };
 
   return (
@@ -364,11 +388,6 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
                     RIGHT
                   </button>
                 </div>
-                {rating?.failed && rating.seq === selected.seq && (
-                  <span className="text-sm font-semibold tracking-[0.14em] text-red-500">
-                    {RATE_FAILED_TEXT}
-                  </span>
-                )}
               </div>
             )}
             {roboflowUrl && (
@@ -377,11 +396,28 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
                 target="_blank"
                 rel="noreferrer"
                 data-testid="upload-log-open"
-                className={`flex min-h-13 items-center justify-center gap-2 rounded-xl bg-hud-amber ${ratable ? "" : "mt-auto"} text-base font-bold tracking-[0.14em] text-surface transition active:scale-[0.97] motion-reduce:transition-none`}
+                className={`flex min-h-13 shrink-0 items-center justify-center gap-2 rounded-xl bg-hud-amber ${ratable ? "" : "mt-auto"} text-base font-bold tracking-[0.14em] text-surface transition active:scale-[0.97] motion-reduce:transition-none`}
               >
                 OPEN IN ROBOFLOW
                 <ArrowUpRight className="h-5 w-5 shrink-0" strokeWidth={2.5} />
               </a>
+            )}
+            {deletable && (
+              <button
+                type="button"
+                data-testid="upload-log-delete"
+                disabled={sending}
+                onClick={remove}
+                className="flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+              >
+                <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                DELETE
+              </button>
+            )}
+            {request?.failed !== undefined && request.seq === selected.seq && (
+              <span className="text-sm font-semibold tracking-[0.14em] text-red-500">
+                {request.failed}
+              </span>
             )}
           </div>
         </div>
