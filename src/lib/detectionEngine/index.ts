@@ -36,6 +36,7 @@ import type { SessionEvent, SessionEventKind } from "@/lib/crashSentinel";
 import {
   CONFIDENCE_THRESHOLD,
   enrichDetections,
+  FAINT_THRESHOLD,
   scanRegionBox,
 } from "@/lib/detection";
 import type { Size } from "@/lib/detection";
@@ -998,12 +999,15 @@ export const createDetectionEngine = ({
                   zoom: view.zoom,
                   center: view.center,
                   source: wholeFrame ? undefined : source,
-                  // Decoded lower in long range so the planner can see what is
-                  // worth a second look; nothing below the real threshold is
-                  // published.
-                  confidenceThreshold: longRange
-                    ? Math.min(confidenceThreshold, CANDIDATE_FLOOR)
-                    : confidenceThreshold,
+                  // Decoded lower than the real threshold, which is applied
+                  // on this side: the meter's idle word reads the faint
+                  // sightings in between, and the long-range planner reads
+                  // them for what is worth a second look.
+                  confidenceThreshold: Math.min(
+                    confidenceThreshold,
+                    FAINT_THRESHOLD,
+                    CANDIDATE_FLOOR,
+                  ),
                   forceScan: forceScan(sceneGate, view),
                 },
                 [frame],

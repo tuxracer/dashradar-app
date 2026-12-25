@@ -342,6 +342,7 @@ const RadarScreen = () => {
           audioEnabled={radarAudio}
           contact={voting ? undefined : contact}
           initializing={status !== "running"}
+          faint={shownHud?.faint}
           rawConfidence={rawConfidence ? hudScore(shownHud) : undefined}
           detectedLabel={shownHud?.top?.label}
           direction={

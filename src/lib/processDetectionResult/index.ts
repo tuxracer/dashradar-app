@@ -1,5 +1,9 @@
 import type { HudModel } from "@/lib/detection";
-import { buildHudModel, enrichDetections } from "@/lib/detection";
+import {
+  buildHudModel,
+  enrichDetections,
+  FAINT_THRESHOLD,
+} from "@/lib/detection";
 import type { Track } from "@/lib/detectionTracker";
 import type { ContactDirection } from "@/lib/radarSignal";
 import { contactDirection, signalFromScore } from "@/lib/radarSignal";
@@ -78,7 +82,15 @@ export const processDetectionResult = ({
 }): ProcessedDetectionResult => {
   const filtered = enrichDetections(raw, confidenceThreshold, scanRegion);
   const { detections, tracks: tracked } = identifyDetections(filtered);
-  const hud = buildHudModel(tracked);
+  const hud: HudModel = {
+    ...buildHudModel(tracked),
+    faint:
+      enrichDetections(
+        raw,
+        Math.min(confidenceThreshold, FAINT_THRESHOLD),
+        scanRegion,
+      ).length > 0,
+  };
   let contact: Contact | undefined;
   let discardedCrop: ImageBitmap | undefined;
   if (crop) {

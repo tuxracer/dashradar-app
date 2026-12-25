@@ -1187,16 +1187,22 @@ describe("long range", () => {
     expect(engine.getSnapshot().hud?.top?.score).toBe(0.9);
   });
 
-  it("asks the worker for weak sightings only while long range is on", async () => {
+  it("asks the worker for weak sightings in every zoom mode, and alerts on none of them", async () => {
     const { worker } = await scanningLongRange();
     expect(detects(worker)[0].confidenceThreshold).toBe(CANDIDATE_FLOOR);
     const off = testEngine();
     off.worker.emit({ type: "ready" });
     off.engine.setInputs({ video: fakeVideo(1920, 1080) });
     await vi.advanceTimersByTimeAsync(0);
-    expect(detects(off.worker)[0].confidenceThreshold).toBe(
+    expect(detects(off.worker)[0].confidenceThreshold).toBeLessThan(
       CONFIDENCE_THRESHOLD,
     );
+    const weak = (CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
+    await answer(off.worker, [
+      { label: "police", score: weak, box: distantBox },
+    ]);
+    expect(off.engine.getSnapshot().hud?.top).toBeUndefined();
+    expect(off.engine.getSnapshot().hud?.faint).toBe(true);
   });
 
   it("scans each view once before trusting the gate with it", async () => {

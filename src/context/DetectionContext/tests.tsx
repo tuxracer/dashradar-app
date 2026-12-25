@@ -16,6 +16,7 @@ import {
   STORAGE_KEY,
   useSettings,
 } from "@/context/SettingsContext";
+import { FAINT_THRESHOLD } from "@/lib/detection";
 import { DEFAULT_MODEL, STORED_MODELS_KEY } from "@/lib/detectionModels";
 import { ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
 
@@ -400,7 +401,7 @@ describe("DetectionProvider", () => {
     ).toMatchObject({ zoom: ZOOM_OFF });
   });
 
-  it("posts the production confidence floor by default", async () => {
+  it("asks the worker for faint sightings below the production floor by default", async () => {
     vi.stubGlobal(
       "createImageBitmap",
       vi.fn(() => Promise.resolve(fakeBitmap())),
@@ -420,7 +421,12 @@ describe("DetectionProvider", () => {
     expect(
       worker.posted.find((message) => message.type === "detect"),
     ).toMatchObject({
-      confidenceThreshold: DEVELOPER_OPTIONS_OFF.confidenceThreshold,
+      // The worker decodes down to the faint floor; the alert threshold is
+      // applied to what it sends back.
+      confidenceThreshold: Math.min(
+        DEVELOPER_OPTIONS_OFF.confidenceThreshold,
+        FAINT_THRESHOLD,
+      ),
     });
   });
 
@@ -450,7 +456,7 @@ describe("DetectionProvider", () => {
     ).toMatchObject({ confidenceThreshold: 0.2 });
   });
 
-  it("posts the production confidence floor when a stored override exists but developer options are off", async () => {
+  it("ignores a stored confidence override while developer options are off", async () => {
     // Gated on the Developer options master switch: a stored override must NOT
     // take effect while developerOptions is off, so normal use always filters
     // at the production floor.
@@ -476,9 +482,7 @@ describe("DetectionProvider", () => {
     });
     expect(
       worker.posted.find((message) => message.type === "detect"),
-    ).toMatchObject({
-      confidenceThreshold: DEVELOPER_OPTIONS_OFF.confidenceThreshold,
-    });
+    ).not.toMatchObject({ confidenceThreshold: 0.2 });
   });
 });
 

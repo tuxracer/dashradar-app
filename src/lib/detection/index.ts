@@ -31,6 +31,11 @@ export type PixelBox = {
  */
 export type HudModel = {
   top: Detection | undefined;
+  /**
+   * Whether the frame held anything at or above FAINT_THRESHOLD, alert or
+   * not. Per frame, never coasted, and never a detection in its own right.
+   */
+  faint?: boolean;
 };
 
 /**

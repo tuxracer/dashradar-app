@@ -19,6 +19,11 @@ type RadarDetectorScreenProps = {
   contact?: Contact;
   /** Detection has not started yet; the brackets read STARTING UP. */
   initializing?: boolean;
+  /**
+   * The model half sees something short of a detection. Brings the idle word
+   * up to full brightness and changes nothing else.
+   */
+  faint?: boolean;
   /** Raw model score, shown in a corner with no peak-hold. */
   rawConfidence?: number;
   /** Class the brackets name. Clears through the decay tail. */
@@ -103,6 +108,7 @@ export const RadarDetectorScreen = ({
   audioEnabled,
   contact,
   initializing,
+  faint,
   rawConfidence,
   detectedLabel,
   direction,
@@ -324,6 +330,7 @@ export const RadarDetectorScreen = ({
       data-contact="false"
       data-direction="ahead"
       data-starting={initializing === true}
+      data-faint={faint === true}
       className="group absolute inset-0 flex flex-col bg-surface pb-[3vh] pt-16 [--pos:50%] data-[direction=left]:[--pos:10%] data-[direction=right]:[--pos:90%]"
     >
       <div className="relative min-h-0 flex-1">
@@ -350,7 +357,7 @@ export const RadarDetectorScreen = ({
           <span
             ref={statusRef}
             data-testid="signal-status"
-            className="whitespace-nowrap text-[min(16vh,11vw,7rem)] font-bold uppercase leading-none text-white/10 transition-colors duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[contact=true]:hidden group-data-[phase=idle]:group-data-[starting=true]:text-white/60 group-data-[phase=live]:text-white group-data-[phase=live]:duration-150 group-data-[phase=tail]:text-white motion-reduce:transition-none"
+            className="whitespace-nowrap text-[min(16vh,11vw,7rem)] font-bold uppercase leading-none text-white/10 transition-colors duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[contact=true]:hidden group-data-[phase=idle]:group-data-[starting=true]:text-white/60 group-data-[phase=idle]:group-data-[faint=true]:text-white group-data-[phase=live]:text-white group-data-[phase=live]:duration-150 group-data-[phase=tail]:text-white motion-reduce:transition-none"
           >
             {initializing ? "Starting up" : "Scanning"}
           </span>
