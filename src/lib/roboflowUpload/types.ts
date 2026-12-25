@@ -1,3 +1,4 @@
+import { isNumber, isPlainObject, isString } from "remeda";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import type { FramePoint } from "@/workers/detection/inference";
 
@@ -16,6 +17,43 @@ export type Verdict = "correct" | "wrong";
 
 /** How a frame was labeled when it uploaded: by a verdict, or not at all. */
 export type Rating = Verdict | "unrated";
+
+const RATINGS: readonly Rating[] = ["correct", "wrong", "unrated"];
+
+/**
+ * How a queued frame ended: it reached Roboflow, or Roboflow refused it for
+ * good and it was dropped.
+ */
+export type UploadOutcome = "uploaded" | "refused";
+
+const UPLOAD_OUTCOMES: readonly UploadOutcome[] = ["uploaded", "refused"];
+
+/** One finished upload, as the on-device log keeps it. No image is kept. */
+export type UploadLogEntry = {
+  /** The frame's file name, which is also its name on Roboflow. */
+  name: string;
+  /** When it finished, in milliseconds since the epoch. */
+  at: number;
+  outcome: UploadOutcome;
+  rating: Rating;
+  /** The "workspace/project" it was sent to. */
+  project: string;
+};
+
+export const isUploadLogEntry = (value: unknown): value is UploadLogEntry =>
+  isPlainObject(value) &&
+  isString(value.name) &&
+  isNumber(value.at) &&
+  isString(value.project) &&
+  UPLOAD_OUTCOMES.some((outcome) => outcome === value.outcome) &&
+  RATINGS.some((rating) => rating === value.rating);
+
+/** The record of finished uploads, kept on the device across launches. */
+export type UploadLog = {
+  add: (entry: UploadLogEntry) => Promise<void>;
+  /** Every entry kept, newest first. */
+  list: () => Promise<UploadLogEntry[]>;
+};
 
 /** One frame waiting to reach Roboflow, as the queue stores it. */
 export type QueuedSample = {
@@ -122,10 +160,13 @@ export type RoboflowUploader = {
   resolve: (verdict: Verdict) => void;
   /** Try the queue now, for when the connection is known to be back. */
   flush: () => void;
+  /** Every finished upload on record, newest first. Empty if unreadable. */
+  readLog: () => Promise<UploadLogEntry[]>;
 };
 
 export type RoboflowUploaderOptions = {
   store: SampleStore;
+  log: UploadLog;
   /** Test seam: defaults to the browser's fetch. */
   fetchFn?: typeof fetch;
   /** Test seam: defaults to cropping on a canvas. */

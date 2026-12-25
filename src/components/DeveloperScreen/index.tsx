@@ -64,6 +64,8 @@ type DeveloperScreenProps = {
    * and so one component keeps the whole screen stack.
    */
   onOpenModel: () => void;
+  /** Opens the upload log, on the same stack for the same reason. */
+  onOpenUploadLog: () => void;
 };
 
 /**
@@ -76,6 +78,7 @@ type DeveloperScreenProps = {
 export const DeveloperScreen = ({
   onClose,
   onOpenModel,
+  onOpenUploadLog,
 }: DeveloperScreenProps) => {
   const {
     developerOptions,
@@ -326,6 +329,32 @@ export const DeveloperScreen = ({
           },
         ]
       : []),
+    {
+      key: "uploadLog",
+      // Outside the block above on purpose: the log outlives the switch, so
+      // what was sent stays readable after uploads go off.
+      row: (
+        <button
+          type="button"
+          data-testid="open-upload-log"
+          onClick={onOpenUploadLog}
+          className="flex min-h-16 items-center justify-between gap-6 py-4 text-left"
+        >
+          <span className="flex flex-col gap-1">
+            <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+              Upload log
+            </span>
+            <span className="text-sm font-medium text-white/45">
+              Lists every frame sent to Roboflow.
+            </span>
+          </span>
+          <ChevronRight
+            className="h-5 w-5 shrink-0 text-white/60"
+            strokeWidth={2}
+          />
+        </button>
+      ),
+    },
     {
       key: "viewMode",
       row: (

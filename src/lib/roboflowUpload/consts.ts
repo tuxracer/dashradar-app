@@ -34,3 +34,10 @@ export const UPLOAD_QUEUE_MAX = 200;
 /** IndexedDB database and object store holding frames that have not uploaded. */
 export const UPLOAD_QUEUE_DB_NAME = "roboflow-upload-queue";
 export const UPLOAD_QUEUE_STORE_NAME = "samples";
+
+/** IndexedDB database and object store holding the record of finished uploads. */
+export const UPLOAD_LOG_DB_NAME = "roboflow-upload-log";
+export const UPLOAD_LOG_STORE_NAME = "entries";
+
+/** Most entries the upload log keeps; the oldest go first. */
+export const UPLOAD_LOG_MAX = 1_000;

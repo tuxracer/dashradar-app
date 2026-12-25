@@ -195,6 +195,15 @@ describe("SettingsScreen", () => {
     expect(screen.getByText("Enable developer options")).toBeInTheDocument();
   });
 
+  it("returns to the developer screen from the upload log", async () => {
+    const user = await renderOpenSettings();
+    await user.click(screen.getByTestId("open-developer-screen"));
+    await user.click(screen.getByText("Enable developer options"));
+    await user.click(screen.getByTestId("open-upload-log"));
+    await user.click(await screen.findByTestId("upload-log-back"));
+    expect(screen.getByText("Enable developer options")).toBeInTheDocument();
+  });
+
   // The developer screen is where the master switch lives, so the row that
   // opens it cannot be behind that switch.
   it("opens the developer screen with developer options off", async () => {

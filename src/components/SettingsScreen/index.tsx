@@ -4,6 +4,7 @@ import { DeveloperScreen } from "@/components/DeveloperScreen";
 import { ModelScreen } from "@/components/ModelScreen";
 import { ShareCard } from "@/components/ShareCard";
 import { ToggleRow } from "@/components/ToggleRow";
+import { UploadLogScreen } from "@/components/UploadLogScreen";
 import { useSettings } from "@/context/SettingsContext";
 import { REPO_URL } from "./consts";
 
@@ -11,10 +12,10 @@ export * from "./consts";
 
 /**
  * The screens the panel can hand over to. Held as a stack rather than one
- * value, because the picker is reached through the developer screen and backing
- * out of it has to land there rather than here.
+ * value, because the picker and the upload log are reached through the developer
+ * screen and backing out of either has to land there rather than here.
  */
-type SubScreen = "model" | "developer";
+type SubScreen = "model" | "developer" | "uploadLog";
 
 /**
  * Full-screen settings panel, built for a dash mount in landscape: large rows
@@ -66,11 +67,17 @@ export const SettingsScreen = () => {
   if (top === "model") {
     return <ModelScreen onClose={pop} />;
   }
+  if (top === "uploadLog") {
+    return <UploadLogScreen onClose={pop} />;
+  }
   if (top === "developer") {
     return (
       <DeveloperScreen
         onClose={pop}
         onOpenModel={() => setStack((previous) => [...previous, "model"])}
+        onOpenUploadLog={() =>
+          setStack((previous) => [...previous, "uploadLog"])
+        }
       />
     );
   }
