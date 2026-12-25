@@ -8,6 +8,7 @@ import {
   UPLOAD_QUEUE_MAX,
   UPLOAD_RETRY_DELAY_MS,
   VERDICT_COOLDOWN_MS,
+  VERDICT_PENDING_MAX,
   VERDICT_OFFER_MS,
 } from "./index";
 import type {
@@ -270,19 +271,35 @@ describe("createRoboflowUploader", () => {
   });
 
   it("does not ask again about a detection that lands just after an answer", async () => {
-    const { uploader, calls } = harness(ok);
+    const { uploader, calls, store } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("a.jpg"));
     uploader.resolve("wrong");
     await settle();
     calls.length = 0;
 
+    // Taken, so it is not downloaded instead, but neither asked about nor
+    // sent: nothing detected while asking uploads without a rating.
     expect(uploader.accept(saved("b.jpg"))).toBe(true);
     await settle();
     expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
-    // Sent without waiting, and without borrowing the answer before it.
-    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
-    expect(calls[0].url.searchParams.getAll("tag")).not.toContain("wrong");
+    expect(calls).toHaveLength(0);
+    expect(store.samples.size).toBe(0);
+  });
+
+  it("sends no more frames under one answer than the question can hold", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    for (let frame = 0; frame < VERDICT_PENDING_MAX + 2; frame += 1) {
+      uploader.accept(saved(`${frame}.jpg`));
+    }
+    uploader.resolve("correct");
+    await settle();
+    const uploads = calls.filter(({ url }) => url.pathname.endsWith("/upload"));
+    expect(uploads).toHaveLength(VERDICT_PENDING_MAX);
+    for (const { url } of uploads) {
+      expect(url.searchParams.getAll("tag")).toContain("correct");
+    }
   });
 
   it("stays quiet after an offer nobody answered", async () => {
@@ -314,14 +331,14 @@ describe("createRoboflowUploader", () => {
     expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
   });
 
-  it("drops the question, sending its frames unlabeled, when asking stops", async () => {
+  it("drops the question and its frames when asking stops", async () => {
     const { uploader, calls } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("a.jpg"));
     uploader.setAsking(false);
     await settle();
     expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
-    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
+    expect(calls).toHaveLength(0);
   });
 
   it("marks an unanswered detection wrong once the countdown runs out", async () => {
@@ -504,13 +521,14 @@ describe("createRoboflowUploader", () => {
     expect(store.samples.size).toBe(UPLOAD_QUEUE_MAX);
   });
 
-  it("queues what was waiting for a verdict when uploads go off, and sends nothing", async () => {
+  it("drops what was waiting for a verdict when uploads go off", async () => {
     const { uploader, store, calls } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("a.jpg"));
     uploader.setTarget(undefined);
     await settle();
-    expect(store.samples.size).toBe(1);
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    expect(store.samples.size).toBe(0);
     expect(calls).toHaveLength(0);
   });
 });

@@ -19,7 +19,7 @@ export const VERDICT_OFFER_MS = 10_000;
 
 /**
  * How long after a question closes, answered or not, before another may be
- * asked. Detections in between upload unlabeled, so something detected over
+ * asked. Detections in between are not sent at all, so something detected over
  * and over does not keep the question on the glass.
  */
 export const VERDICT_COOLDOWN_MS = 60_000;
