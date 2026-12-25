@@ -1,113 +1,321 @@
-import { useEffect, useState } from "react";
-import { ChevronLeft } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, ChevronLeft, CloudOff } from "lucide-react";
+import { clamp } from "remeda";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
-import { RATING_TEXT } from "@/components/UploadToast";
+import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
-import type { UploadLogEntry } from "@/lib/roboflowUpload";
-import { LOG_STAGGER_ROWS, REFUSED_TEXT } from "./consts";
+import { roboflowImageUrl } from "@/lib/roboflowUpload";
+import type { LoggedUpload, UploadLogPage } from "@/lib/roboflowUpload";
+import type { NormalizedBox } from "@/types";
+import {
+  DETAIL_FRAME_ASPECT,
+  LOG_PAGE_SIZE,
+  LOG_STAGGER_TILES,
+  REFUSED_TEXT,
+} from "./consts";
 
 export * from "./consts";
 
-const timeFormat = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
+const clockFormat = new Intl.DateTimeFormat(undefined, {
   hour: "numeric",
   minute: "2-digit",
 });
+
+const dayFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+});
+
+const EMPTY_PAGE: UploadLogPage = { entries: [], total: 0 };
+
+/** A logged frame with the address its picture can be drawn from. */
+type Frame = LoggedUpload & { url?: string };
+
+/**
+ * Where the square frame sits behind its shorter window, as a percentage of
+ * the window's height: pulled up far enough to put the focus in the middle,
+ * and never so far that the window shows past either edge of the frame.
+ */
+export const frameOffsetPercent = (focusY: number): number =>
+  (clamp(DETAIL_FRAME_ASPECT / 2 - focusY, {
+    min: DETAIL_FRAME_ASPECT - 1,
+    max: 0,
+  }) /
+    DETAIL_FRAME_ASPECT) *
+  100;
+
+const toneOf = ({ outcome, rating }: LoggedUpload): string => {
+  if (outcome === "refused") {
+    return "text-red-500";
+  }
+  if (rating === "correct") {
+    return "text-hud-amber";
+  }
+  return rating === "wrong" ? "text-white" : "text-white/60";
+};
+
+type MarkProps = {
+  frame: LoggedUpload;
+  className: string;
+  strokeWidth: number;
+};
+
+/** The icon for how a frame ended: its rating, or that it was refused. */
+const Mark = ({ frame, className, strokeWidth }: MarkProps) => {
+  const Rated = RATING_ICON[frame.rating];
+  return frame.outcome === "refused" ? (
+    <CloudOff className={className} strokeWidth={strokeWidth} />
+  ) : (
+    <Rated className={className} strokeWidth={strokeWidth} />
+  );
+};
+
+const labelOf = ({ outcome, rating }: LoggedUpload): string =>
+  outcome === "refused" ? REFUSED_TEXT : RATING_TEXT[rating];
+
+type PictureProps = {
+  frame: Frame;
+  /** Outline weight for the detector's boxes, as a Tailwind border class. */
+  boxClass: string;
+};
+
+/** A frame's picture with what the detector found drawn over it. */
+const Picture = ({ frame, boxClass }: PictureProps) => {
+  return (
+    <>
+      {frame.url ? (
+        <img
+          src={frame.url}
+          alt=""
+          draggable={false}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      ) : (
+        <span className="absolute inset-0 flex items-center justify-center text-white/30">
+          <Mark frame={frame} className="h-8 w-8" strokeWidth={2} />
+        </span>
+      )}
+      {frame.url &&
+        frame.boxes?.map((box: NormalizedBox, index) => (
+          <span
+            // Boxes have no identity beyond their place in the list.
+            key={index}
+            className={`absolute border-hud-amber ${boxClass}`}
+            style={{
+              left: `${box.xmin * 100}%`,
+              top: `${box.ymin * 100}%`,
+              width: `${(box.xmax - box.xmin) * 100}%`,
+              height: `${(box.ymax - box.ymin) * 100}%`,
+            }}
+          />
+        ))}
+    </>
+  );
+};
 
 type UploadLogScreenProps = {
   onClose: () => void;
 };
 
 /**
- * Developer screen listing every frame the uploader finished with, newest
- * first, read from the on-device log. Uploads keep landing while settings are
- * open, so the list is read again whenever the uploader's counts move.
+ * Developer screen showing every frame the uploader finished with as a sheet
+ * of small pictures, newest first, with the picked one opened beside it. Read
+ * a page at a time from the on-device log, and read again whenever the
+ * uploader's counts move, since uploads keep landing while settings are open.
  */
 export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   const upload = useSampleUpload();
   const readLog = upload?.readLog;
   const uploaded = upload?.uploaded;
   const queued = upload?.queued;
-  const [entries, setEntries] = useState<readonly UploadLogEntry[]>();
+  const [limit, setLimit] = useState(LOG_PAGE_SIZE);
+  const [page, setPage] = useState<{ frames: Frame[]; total: number }>();
+  const [picked, setPicked] = useState<number>();
+  // The one owner of every picture address this screen mints, keyed by entry,
+  // so a re-read keeps the addresses already on screen instead of swapping
+  // each picture for an identical one.
+  const urls = useRef(new Map<number, string>());
+
+  useEffect(() => {
+    const minted = urls.current;
+    return () => {
+      for (const url of minted.values()) {
+        URL.revokeObjectURL(url);
+      }
+      minted.clear();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    void (readLog?.() ?? Promise.resolve([])).then((read) => {
-      if (!cancelled) {
-        setEntries(read);
-      }
-    });
+    void (readLog?.(limit) ?? Promise.resolve(EMPTY_PAGE)).then(
+      ({ entries, total }) => {
+        if (cancelled) {
+          return;
+        }
+        const minted = urls.current;
+        const listed = new Set(entries.map(({ seq }) => seq));
+        for (const [seq, url] of minted) {
+          if (!listed.has(seq)) {
+            URL.revokeObjectURL(url);
+            minted.delete(seq);
+          }
+        }
+        const frames = entries.map((entry): Frame => {
+          const url =
+            minted.get(entry.seq) ??
+            (entry.thumbnail && URL.createObjectURL(entry.thumbnail));
+          if (url) {
+            minted.set(entry.seq, url);
+          }
+          return { ...entry, url };
+        });
+        setPage({ frames, total });
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [readLog, uploaded, queued]);
+  }, [readLog, limit, uploaded, queued]);
+
+  const frames = page?.frames ?? [];
+  const selected = frames.find(({ seq }) => seq === picked) ?? frames[0];
+  const roboflowUrl = selected && roboflowImageUrl(selected);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-surface">
-      <div className="flex animate-rise-in items-center gap-6 px-6 pb-4 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none">
-        <button
-          type="button"
-          data-testid="upload-log-back"
-          onClick={onClose}
-          className="flex min-h-14 items-center gap-1 rounded-xl border border-white/25 pl-4 pr-6 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
-        >
-          <ChevronLeft className="h-5 w-5 shrink-0" strokeWidth={2} />
-          BACK
-        </button>
-        <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
-          Upload log
-        </span>
-        {entries && entries.length > 0 && (
-          <span className="ml-auto text-base font-semibold tabular-nums tracking-[0.12em] text-white/60">
-            {entries.length}
+    <div className="fixed inset-0 z-50 flex flex-col bg-surface landscape:flex-row">
+      {/* One column beside the opened frame in landscape. In portrait it
+          dissolves, so the opened frame can sit between its two halves. */}
+      <div className="contents landscape:flex landscape:min-w-0 landscape:flex-1 landscape:flex-col">
+        <div className="order-1 flex animate-rise-in items-center gap-6 px-6 pb-4 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none">
+          <button
+            type="button"
+            data-testid="upload-log-back"
+            onClick={onClose}
+            className="flex min-h-14 items-center gap-1 rounded-xl border border-white/25 pl-4 pr-6 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
+          >
+            <ChevronLeft className="h-5 w-5 shrink-0" strokeWidth={2} />
+            BACK
+          </button>
+          <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+            Upload log
           </span>
-        )}
-      </div>
+          {page && page.total > 0 && (
+            <span className="ml-auto text-sm font-semibold tabular-nums tracking-[0.18em] text-white/60">
+              {page.total} {page.total === 1 ? "FRAME" : "FRAMES"}
+            </span>
+          )}
+        </div>
 
-      <div className="flex-1 overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex w-full max-w-2xl flex-col divide-y divide-white/10">
-          {entries?.length === 0 && (
-            <span className="animate-rise-in py-4 text-sm font-medium text-white/45 motion-reduce:animate-none">
+        <div className="order-3 flex-1 overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          {page && frames.length === 0 && (
+            <span className="block animate-rise-in py-4 text-sm font-medium text-white/45 motion-reduce:animate-none">
               Nothing has been sent to Roboflow from this device yet.
             </span>
           )}
-          {entries?.map((entry, index) => (
-            <div
-              // Two entries can share a name: a frame sent again after a reset
-              // of the project, or refused and retaken.
-              key={`${entry.at}-${entry.name}`}
-              data-testid="upload-log-entry"
-              style={{
-                animationDelay: `${Math.min(index, LOG_STAGGER_ROWS) * ROW_ENTER_STAGGER_MS}ms`,
-              }}
-              className="flex min-h-16 animate-rise-in items-center justify-between gap-6 py-3 motion-reduce:animate-none"
-            >
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="text-lg font-semibold tabular-nums tracking-[0.06em] text-white/90">
-                  {timeFormat.format(entry.at)}
-                </span>
-                <span className="truncate text-sm font-medium text-white/45">
-                  {entry.project} · {entry.name}
-                </span>
-              </span>
-              <span
-                className={`shrink-0 text-base font-semibold tracking-[0.12em] ${
-                  entry.outcome === "refused"
-                    ? "text-red-500"
-                    : entry.rating === "unrated"
-                      ? "text-white/60"
-                      : "text-hud-amber"
-                }`}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] content-start gap-2">
+            {frames.map((frame, index) => {
+              const on = frame.seq === selected?.seq;
+              return (
+                <button
+                  key={frame.seq}
+                  type="button"
+                  data-testid="upload-log-tile"
+                  aria-pressed={on}
+                  onClick={() => setPicked(frame.seq)}
+                  style={{
+                    animationDelay: `${Math.min(index % LOG_PAGE_SIZE, LOG_STAGGER_TILES) * ROW_ENTER_STAGGER_MS}ms`,
+                  }}
+                  className={`relative aspect-square animate-rise-in overflow-hidden rounded-xl border-2 bg-white/5 transition-colors motion-reduce:animate-none motion-reduce:transition-none ${
+                    on ? "border-hud-amber" : "border-transparent"
+                  }`}
+                >
+                  <Picture frame={frame} boxClass="border" />
+                  <span className="absolute inset-x-0 bottom-0 flex h-6 items-center justify-between bg-surface/70 px-2 text-sm font-semibold tabular-nums text-white/90">
+                    {clockFormat.format(frame.at)}
+                    <Mark
+                      frame={frame}
+                      className={`h-4 w-4 shrink-0 ${toneOf(frame)}`}
+                      strokeWidth={2.5}
+                    />
+                  </span>
+                </button>
+              );
+            })}
+            {page && frames.length < page.total && (
+              <button
+                type="button"
+                data-testid="upload-log-older"
+                onClick={() => setLimit((shown) => shown + LOG_PAGE_SIZE)}
+                className="col-span-full min-h-14 rounded-xl border border-white/25 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
               >
-                {entry.outcome === "refused"
-                  ? REFUSED_TEXT
-                  : RATING_TEXT[entry.rating]}
-              </span>
-            </div>
-          ))}
+                SHOW OLDER
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      {selected && (
+        <div
+          data-testid="upload-log-detail"
+          className="order-2 flex flex-col gap-3 border-b border-white/15 px-6 pb-4 landscape:order-none landscape:w-72 landscape:shrink-0 landscape:overflow-y-auto landscape:border-b-0 landscape:border-l landscape:py-5 landscape:pl-5 landscape:pr-[max(1.25rem,env(safe-area-inset-right))]"
+        >
+          <div
+            key={selected.seq}
+            style={{ aspectRatio: `1 / ${DETAIL_FRAME_ASPECT}` }}
+            className="relative w-full shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none"
+          >
+            <div
+              style={{
+                top: `${frameOffsetPercent(
+                  selected.boxes?.[0]
+                    ? (selected.boxes[0].ymin + selected.boxes[0].ymax) / 2
+                    : 0.5,
+                )}%`,
+              }}
+              className="absolute inset-x-0 aspect-square"
+            >
+              <Picture frame={selected} boxClass="border-2" />
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="text-3xl font-bold tabular-nums leading-none text-white">
+                {clockFormat.format(selected.at)}
+              </span>
+              <span
+                className={`flex shrink-0 items-center gap-2 text-base font-bold tracking-[0.14em] ${toneOf(selected)}`}
+              >
+                <Mark
+                  frame={selected}
+                  className="h-5 w-5 shrink-0"
+                  strokeWidth={2.5}
+                />
+                {labelOf(selected)}
+              </span>
+            </span>
+            <span className="break-words text-sm font-medium text-white/60">
+              {dayFormat.format(selected.at)} · {selected.project}
+              <br />
+              {selected.name}
+            </span>
+            {roboflowUrl && (
+              <a
+                href={roboflowUrl}
+                target="_blank"
+                rel="noreferrer"
+                data-testid="upload-log-open"
+                className="mt-auto flex min-h-13 items-center justify-center gap-2 rounded-xl bg-hud-amber text-base font-bold tracking-[0.14em] text-surface transition active:scale-[0.97] motion-reduce:transition-none"
+              >
+                OPEN IN ROBOFLOW
+                <ArrowUpRight className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+              </a>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

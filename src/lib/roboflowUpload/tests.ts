@@ -75,7 +75,13 @@ const memoryLog = (): UploadLog & { entries: UploadLogEntry[] } => {
     add: async (entry) => {
       entries.push(entry);
     },
-    list: async () => [...entries].reverse(),
+    list: async (limit) => ({
+      entries: entries
+        .map((entry, index) => ({ ...entry, seq: index + 1 }))
+        .reverse()
+        .slice(0, limit),
+      total: entries.length,
+    }),
   };
 };
 
@@ -100,6 +106,7 @@ const harness = (
       frame: { width: 200, height: 100 },
       region: { sx: 50, sy: 0, side: 100 },
     }),
+    thumbnail: async () => new Blob(["thumb"], { type: "image/jpeg" }),
   });
   return { store, calls, uploader, log };
 };
@@ -329,14 +336,34 @@ describe("createRoboflowUploader", () => {
     await settle();
     uploader.accept(saved("b-manual.jpg", "manual"));
     await settle();
-    expect(await uploader.readLog()).toMatchObject([
+    const { entries, total } = await uploader.readLog(10);
+    expect(total).toBe(2);
+    expect(entries).toMatchObject([
       { name: "b-manual.jpg", outcome: "refused", rating: "unrated" },
       {
         name: "a.jpg",
         outcome: "uploaded",
         rating: "wrong",
         project: "ws/proj",
+        imageId: "img1",
       },
+    ]);
+    expect(entries[0].imageId).toBeUndefined();
+    expect(await entries[1].thumbnail?.text()).toBe("thumb");
+  });
+
+  // The harness frame is 200x100 with the middle 100px square cut out, so the
+  // box's 0.25-0.75 across the frame is the square's whole width, and its
+  // bottom edge at 1.2 is clipped to the square's.
+  it("logs what the detector found as fractions of the picture sent, even on a thumbs down", async () => {
+    const { uploader } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("wrong");
+    await settle();
+    const { entries } = await uploader.readLog(10);
+    expect(entries[0].boxes).toEqual([
+      { xmin: 0, xmax: 1, ymin: 0.5, ymax: 1 },
     ]);
   });
 
@@ -363,7 +390,7 @@ describe("createRoboflowUploader", () => {
     await settle();
     expect(store.samples.size).toBe(0);
     expect(uploader.getSnapshot().uploaded).toBe(2);
-    expect(await uploader.readLog()).toEqual([]);
+    expect(await uploader.readLog(10)).toEqual({ entries: [], total: 0 });
   });
 
   it("stops taking frames once the queue is full", async () => {

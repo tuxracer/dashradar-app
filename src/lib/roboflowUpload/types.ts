@@ -1,5 +1,7 @@
 import { isNumber, isPlainObject, isString } from "remeda";
 import type { SavedCapture } from "@/lib/detectionSaver";
+import { isNormalizedBox } from "@/types";
+import type { NormalizedBox } from "@/types";
 import type { FramePoint } from "@/workers/detection/inference";
 
 /** Where uploads go and what signs them. */
@@ -28,7 +30,7 @@ export type UploadOutcome = "uploaded" | "refused";
 
 const UPLOAD_OUTCOMES: readonly UploadOutcome[] = ["uploaded", "refused"];
 
-/** One finished upload, as the on-device log keeps it. No image is kept. */
+/** One finished upload, as the on-device log keeps it. */
 export type UploadLogEntry = {
   /** The frame's file name, which is also its name on Roboflow. */
   name: string;
@@ -38,7 +40,21 @@ export type UploadLogEntry = {
   rating: Rating;
   /** The "workspace/project" it was sent to. */
   project: string;
+  /** Roboflow's id for the image. Absent when it was refused before landing. */
+  imageId?: string;
+  /** A small copy of the picture that was sent. Absent if it could not be made. */
+  thumbnail?: Blob;
+  /**
+   * What the detector found, as fractions of the picture that was sent,
+   * whatever the verdict on it. Absent for a frame saved by hand.
+   */
+  boxes?: readonly NormalizedBox[];
 };
+
+const isAbsentOr = <T>(
+  value: unknown,
+  guard: (present: unknown) => present is T,
+): value is T | undefined => value === undefined || guard(value);
 
 export const isUploadLogEntry = (value: unknown): value is UploadLogEntry =>
   isPlainObject(value) &&
@@ -46,13 +62,38 @@ export const isUploadLogEntry = (value: unknown): value is UploadLogEntry =>
   isNumber(value.at) &&
   isString(value.project) &&
   UPLOAD_OUTCOMES.some((outcome) => outcome === value.outcome) &&
-  RATINGS.some((rating) => rating === value.rating);
+  RATINGS.some((rating) => rating === value.rating) &&
+  isAbsentOr(value.imageId, isString) &&
+  isAbsentOr(
+    value.thumbnail,
+    (present): present is Blob => present instanceof Blob,
+  ) &&
+  isAbsentOr(
+    value.boxes,
+    (present): present is NormalizedBox[] =>
+      Array.isArray(present) && present.every(isNormalizedBox),
+  );
+
+/** A log entry as read back, with the key that orders it. */
+export type LoggedUpload = UploadLogEntry & {
+  /** Counts up with every entry, so it is unique and newer means larger. */
+  seq: number;
+};
+
+/** A page of the log, with how many entries the whole log holds. */
+export type UploadLogPage = {
+  entries: LoggedUpload[];
+  total: number;
+};
 
 /** The record of finished uploads, kept on the device across launches. */
 export type UploadLog = {
   add: (entry: UploadLogEntry) => Promise<void>;
-  /** Every entry kept, newest first. */
-  list: () => Promise<UploadLogEntry[]>;
+  /**
+   * The newest entries, newest first, and no more than the limit: every entry
+   * carries a picture, so reading the whole log would load all of them.
+   */
+  list: (limit: number) => Promise<UploadLogPage>;
 };
 
 /** One frame waiting to reach Roboflow, as the queue stores it. */
@@ -71,6 +112,11 @@ export type QueuedSample = {
    * annotation does not send the picture again.
    */
   imageId?: string;
+  /**
+   * What the detector found, as fractions of this image. Only the upload log
+   * reads it; what Roboflow is told is the annotation.
+   */
+  boxes?: readonly NormalizedBox[];
 };
 
 /**
@@ -160,8 +206,8 @@ export type RoboflowUploader = {
   resolve: (verdict: Verdict) => void;
   /** Try the queue now, for when the connection is known to be back. */
   flush: () => void;
-  /** Every finished upload on record, newest first. Empty if unreadable. */
-  readLog: () => Promise<UploadLogEntry[]>;
+  /** The newest finished uploads on record. Empty if the log is unreadable. */
+  readLog: (limit: number) => Promise<UploadLogPage>;
 };
 
 export type RoboflowUploaderOptions = {
@@ -175,4 +221,6 @@ export type RoboflowUploaderOptions = {
     zoom: number,
     center?: FramePoint,
   ) => Promise<SquareCrop>;
+  /** Test seam: defaults to shrinking on a canvas. */
+  thumbnail?: (image: Blob) => Promise<Blob>;
 };

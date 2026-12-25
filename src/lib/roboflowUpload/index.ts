@@ -1,17 +1,20 @@
 import { clamp, isPlainObject, isString } from "remeda";
 import { escapeXml } from "@/lib/detectionSaver";
 import type { SavedCapture } from "@/lib/detectionSaver";
-import type { Detection } from "@/types";
+import type { Detection, NormalizedBox } from "@/types";
 import { SAVED_FRAME_JPEG_QUALITY } from "@/workers/detection/consts";
 import { centerCropRegion } from "@/workers/detection/inference";
 import type { FramePoint } from "@/workers/detection/inference";
 import {
   ROBOFLOW_API_ORIGIN,
+  ROBOFLOW_APP_ORIGIN,
   ROBOFLOW_BATCH_NAME,
   ROBOFLOW_SOURCE_TAG,
   UPLOAD_LOG_DB_NAME,
   UPLOAD_LOG_MAX,
   UPLOAD_LOG_STORE_NAME,
+  UPLOAD_LOG_THUMBNAIL_QUALITY,
+  UPLOAD_LOG_THUMBNAIL_SIDE,
   UPLOAD_QUEUE_DB_NAME,
   UPLOAD_QUEUE_MAX,
   UPLOAD_QUEUE_STORE_NAME,
@@ -20,6 +23,7 @@ import {
   VERDICT_PENDING_MAX,
 } from "./consts";
 import type {
+  LoggedUpload,
   QueuedSample,
   Rating,
   RoboflowTarget,
@@ -29,6 +33,7 @@ import type {
   SquareCrop,
   UploadFailure,
   UploadLog,
+  UploadLogEntry,
   UploadOutcome,
   UploadSnapshot,
   Verdict,
@@ -74,6 +79,42 @@ export const resolveRoboflowTarget = ({
 };
 
 /**
+ * Moves boxes from fractions of the whole frame to pixels of the square cut
+ * from it, each clipped to the square.
+ */
+const boxesInSquare = (
+  { frame, region }: Pick<SquareCrop, "frame" | "region">,
+  detections: readonly Detection[],
+) => {
+  const along = (fraction: number, extent: number, origin: number) =>
+    clamp(fraction * extent - origin, { min: 0, max: region.side });
+  return detections.map(({ label, rawLabel, box }) => ({
+    name: rawLabel ?? label,
+    xmin: along(box.xmin, frame.width, region.sx),
+    xmax: along(box.xmax, frame.width, region.sx),
+    ymin: along(box.ymin, frame.height, region.sy),
+    ymax: along(box.ymax, frame.height, region.sy),
+  }));
+};
+
+/**
+ * The same boxes as fractions of the square, for drawing over a copy of it at
+ * any size. One left with no area is dropped.
+ */
+const fractionalBoxes = (
+  square: Pick<SquareCrop, "frame" | "region">,
+  detections: readonly Detection[],
+): NormalizedBox[] =>
+  boxesInSquare(square, detections)
+    .filter((box) => box.xmax > box.xmin && box.ymax > box.ymin)
+    .map(({ xmin, xmax, ymin, ymax }) => ({
+      xmin: xmin / square.region.side,
+      xmax: xmax / square.region.side,
+      ymin: ymin / square.region.side,
+      ymax: ymax / square.region.side,
+    }));
+
+/**
  * A Pascal VOC file for the square cut from a frame, in whole pixels of the
  * square. Boxes arrive as fractions of the whole frame, so each is moved into
  * the square and clipped to it, and one left with no area is dropped. With no
@@ -83,21 +124,19 @@ export const resolveRoboflowTarget = ({
  */
 export const buildVocAnnotation = (
   name: string,
-  { frame, region }: Pick<SquareCrop, "frame" | "region">,
+  square: Pick<SquareCrop, "frame" | "region">,
   detections: readonly Detection[],
 ): string => {
-  const side = Math.round(region.side);
-  const along = (fraction: number, extent: number, origin: number) =>
-    Math.round(clamp(fraction * extent - origin, { min: 0, max: region.side }));
-  const objects = detections
-    .map(({ label, rawLabel, box }) => {
-      const xmin = along(box.xmin, frame.width, region.sx);
-      const xmax = along(box.xmax, frame.width, region.sx);
-      const ymin = along(box.ymin, frame.height, region.sy);
-      const ymax = along(box.ymax, frame.height, region.sy);
+  const side = Math.round(square.region.side);
+  const objects = boxesInSquare(square, detections)
+    .map((box) => {
+      const xmin = Math.round(box.xmin);
+      const xmax = Math.round(box.xmax);
+      const ymin = Math.round(box.ymin);
+      const ymax = Math.round(box.ymax);
       return xmax > xmin && ymax > ymin
         ? [
-            `<object><name>${escapeXml(rawLabel ?? label)}</name>`,
+            `<object><name>${escapeXml(box.name)}</name>`,
             `<bndbox><xmin>${xmin}</xmin><ymin>${ymin}</ymin>`,
             `<xmax>${xmax}</xmax><ymax>${ymax}</ymax></bndbox></object>`,
           ].join("")
@@ -111,6 +150,21 @@ export const buildVocAnnotation = (
     `</annotation>`,
   ].join("");
 };
+
+/**
+ * Where a logged frame can be looked at on Roboflow, or undefined for one that
+ * never landed there.
+ */
+export const roboflowImageUrl = ({
+  project,
+  imageId,
+}: Pick<UploadLogEntry, "project" | "imageId">): string | undefined =>
+  imageId === undefined
+    ? undefined
+    : new URL(
+        `/${project}/images/${encodeURIComponent(imageId)}`,
+        ROBOFLOW_APP_ORIGIN,
+      ).href;
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -266,6 +320,38 @@ const cropToScannedSquare = async (
   }
 };
 
+/**
+ * A small JPEG of a picture for the upload log, its longest side brought down
+ * to UPLOAD_LOG_THUMBNAIL_SIDE and never scaled up.
+ */
+const shrinkToThumbnail = async (image: Blob): Promise<Blob> => {
+  const bitmap = await createImageBitmap(image);
+  const scale = Math.min(
+    1,
+    UPLOAD_LOG_THUMBNAIL_SIDE / Math.max(bitmap.width, bitmap.height),
+  );
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  try {
+    canvas
+      .getContext("2d")
+      ?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const shrunk = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, "image/jpeg", UPLOAD_LOG_THUMBNAIL_QUALITY);
+    });
+    if (!shrunk) {
+      throw new Error("JPEG encode failed");
+    }
+    return shrunk;
+  } finally {
+    bitmap.close();
+    // WebKit reclaims a dropped canvas's backing store lazily.
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+};
+
 const idbRequest = <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
     request.onsuccess = () => {
@@ -351,11 +437,29 @@ export const createIndexedDbUploadLog = (): UploadLog => {
         }
       }
     },
-    list: async () => {
-      const all: unknown[] = await idbRequest(
-        (await store("readonly")).getAll(),
-      );
-      return all.filter(isUploadLogEntry).reverse();
+    list: async (limit) => {
+      const entries = await store("readonly");
+      const total = await idbRequest(entries.count());
+      const newest: LoggedUpload[] = [];
+      await new Promise<void>((resolve, reject) => {
+        const walk = entries.openCursor(null, "prev");
+        walk.onerror = () => {
+          reject(walk.error ?? new Error("IndexedDB request failed"));
+        };
+        walk.onsuccess = () => {
+          const cursor = walk.result;
+          if (!cursor || newest.length >= limit) {
+            resolve();
+            return;
+          }
+          const value: unknown = cursor.value;
+          if (isUploadLogEntry(value) && typeof cursor.key === "number") {
+            newest.push({ ...value, seq: cursor.key });
+          }
+          cursor.continue();
+        };
+      });
+      return { entries: newest, total };
     },
   };
 };
@@ -374,6 +478,7 @@ export const createRoboflowUploader = ({
   log,
   fetchFn = (...args) => fetch(...args),
   crop = cropToScannedSquare,
+  thumbnail = shrinkToThumbnail,
 }: RoboflowUploaderOptions): RoboflowUploader => {
   let target: RoboflowTarget | undefined;
   let pending: SavedCapture[] = [];
@@ -399,6 +504,7 @@ export const createRoboflowUploader = ({
     sample: QueuedSample,
     { workspace, project }: RoboflowTarget,
     outcome: UploadOutcome,
+    imageId: string | undefined,
   ) => {
     try {
       await log.add({
@@ -407,6 +513,9 @@ export const createRoboflowUploader = ({
         outcome,
         rating: ratingOf(sample),
         project: `${workspace}/${project}`,
+        imageId,
+        thumbnail: await thumbnail(sample.image).catch(() => undefined),
+        boxes: sample.boxes,
       });
     } catch {
       // A log that cannot be written must not stop the queue.
@@ -428,9 +537,9 @@ export const createRoboflowUploader = ({
         if (!next || !destination) {
           return;
         }
+        let imageId = next.imageId;
         try {
-          const imageId =
-            next.imageId ?? (await uploadImage(fetchFn, destination, next));
+          imageId ??= await uploadImage(fetchFn, destination, next);
           if (next.annotation !== undefined) {
             if (next.imageId === undefined) {
               await store.put({ ...next, imageId });
@@ -438,7 +547,7 @@ export const createRoboflowUploader = ({
             await uploadAnnotation(fetchFn, destination, imageId, next);
           }
           await store.remove(next.id);
-          await record(next, destination, "uploaded");
+          await record(next, destination, "uploaded", imageId);
           const rating = ratingOf(next);
           publish({
             uploaded: snapshot.uploaded + 1,
@@ -462,7 +571,7 @@ export const createRoboflowUploader = ({
           // Dropped, or one frame Roboflow refuses would block every frame
           // behind it for good.
           await store.remove(next.id);
-          await record(next, destination, "refused");
+          await record(next, destination, "refused", imageId);
         }
       }
     } catch {
@@ -513,6 +622,7 @@ export const createRoboflowUploader = ({
       image: square?.image ?? image,
       tags,
       annotation,
+      boxes: square && fractionalBoxes(square, capture.detections),
     });
   };
 
@@ -575,6 +685,7 @@ export const createRoboflowUploader = ({
     flush: () => {
       void drain();
     },
-    readLog: () => log.list().catch(() => []),
+    readLog: (limit) =>
+      log.list(limit).catch(() => ({ entries: [], total: 0 })),
   };
 };

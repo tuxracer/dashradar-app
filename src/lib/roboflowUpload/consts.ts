@@ -1,6 +1,9 @@
 /** Host of Roboflow's project API, which accepts requests from a browser. */
 export const ROBOFLOW_API_ORIGIN = "https://api.roboflow.com";
 
+/** Host of Roboflow's own web app, where an uploaded image can be looked at. */
+export const ROBOFLOW_APP_ORIGIN = "https://app.roboflow.com";
+
 /** The Roboflow batch every upload lands in, so a drive's frames sit together. */
 export const ROBOFLOW_BATCH_NAME = "dashradar";
 
@@ -41,3 +44,13 @@ export const UPLOAD_LOG_STORE_NAME = "entries";
 
 /** Most entries the upload log keeps; the oldest go first. */
 export const UPLOAD_LOG_MAX = 1_000;
+
+/**
+ * Longest side of the picture the log keeps of each frame, in pixels. Sized
+ * for a tile on the log's contact sheet; at this size a full log is tens of
+ * megabytes, which is what the cap above is bounding.
+ */
+export const UPLOAD_LOG_THUMBNAIL_SIDE = 320;
+
+/** JPEG quality of those pictures. They are for recognising a frame, not training. */
+export const UPLOAD_LOG_THUMBNAIL_QUALITY = 0.7;
