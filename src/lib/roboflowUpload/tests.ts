@@ -7,6 +7,7 @@ import {
   parseRoboflowProject,
   UPLOAD_QUEUE_MAX,
   UPLOAD_RETRY_DELAY_MS,
+  VERDICT_COOLDOWN_MS,
   VERDICT_OFFER_MS,
 } from "./index";
 import type {
@@ -265,6 +266,41 @@ describe("createRoboflowUploader", () => {
     uploader.accept(saved("a.jpg"));
     await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS);
     expect(uploader.getSnapshot().offered).toBeUndefined();
+  });
+
+  it("does not ask again about a detection that lands just after an answer", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("wrong");
+    await settle();
+    calls.length = 0;
+
+    expect(uploader.accept(saved("b.jpg"))).toBe(true);
+    await settle();
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    // Sent without waiting, and without borrowing the answer before it.
+    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
+    expect(calls[0].url.searchParams.getAll("tag")).not.toContain("wrong");
+  });
+
+  it("stays quiet after an offer nobody answered", async () => {
+    const { uploader } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS);
+    uploader.accept(saved("b.jpg"));
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+  });
+
+  it("asks again once the quiet spell after an answer is over", async () => {
+    const { uploader } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("correct");
+    await vi.advanceTimersByTimeAsync(VERDICT_COOLDOWN_MS);
+    uploader.accept(saved("b.jpg"));
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
   });
 
   it("uploads an unanswered detection unlabeled once the offer runs out", async () => {

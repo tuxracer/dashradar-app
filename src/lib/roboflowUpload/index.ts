@@ -21,6 +21,7 @@ import {
   UPLOAD_QUEUE_MAX,
   UPLOAD_QUEUE_STORE_NAME,
   UPLOAD_RETRY_DELAY_MS,
+  VERDICT_COOLDOWN_MS,
   VERDICT_OFFER_MS,
   VERDICT_PENDING_MAX,
 } from "./consts";
@@ -509,7 +510,8 @@ export const createIndexedDbUploadLog = (): UploadLog => {
  * detector scanned. A frame someone asked for by hand
  * is queued unlabeled at once. A detection first waits for a thumbs up or
  * down: up attaches the model's boxes, down marks the image as holding
- * nothing, and no answer within VERDICT_OFFER_MS uploads it unlabeled. Every
+ * nothing, and no answer within VERDICT_OFFER_MS uploads it unlabeled, as
+ * does a detection inside VERDICT_COOLDOWN_MS of the last question. Every
  * frame goes through the stored queue, so one taken with no signal uploads
  * when the connection returns, on a later launch if need be.
  */
@@ -523,6 +525,7 @@ export const createRoboflowUploader = ({
   let target: RoboflowTarget | undefined;
   let pending: SavedCapture[] = [];
   let offerTimer: number | undefined;
+  let quietUntil = 0;
   let retryTimer: number | undefined;
   let draining = false;
   let snapshot: UploadSnapshot = {
@@ -671,6 +674,7 @@ export const createRoboflowUploader = ({
     const taken = pending;
     pending = [];
     if (taken.length > 0) {
+      quietUntil = Date.now() + VERDICT_COOLDOWN_MS;
       publish({ awaitingVerdict: 0, offered: undefined });
     }
     return taken;
@@ -705,7 +709,7 @@ export const createRoboflowUploader = ({
       if (!target) {
         return false;
       }
-      if (saved.capture.trigger === "manual") {
+      if (saved.capture.trigger === "manual" || Date.now() < quietUntil) {
         void queueSaved(saved, undefined);
         return true;
       }
