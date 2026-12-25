@@ -12,8 +12,8 @@ export * from "./consts";
 
 /**
  * The screens the panel can hand over to. Held as a stack rather than one
- * value, because the picker and the upload log are reached through the developer
- * screen and backing out of either has to land there rather than here.
+ * value, because the picker is reached through the developer screen and backing out
+ * of it has to land there rather than here.
  */
 type SubScreen = "model" | "developer" | "uploadLog";
 
@@ -27,6 +27,7 @@ export const SettingsScreen = () => {
   const {
     settingsOpen,
     closeSettings,
+    developerOptions,
     radarAudio,
     toggleRadarAudio,
     detectionImage,
@@ -75,9 +76,6 @@ export const SettingsScreen = () => {
       <DeveloperScreen
         onClose={pop}
         onOpenModel={() => setStack((previous) => [...previous, "model"])}
-        onOpenUploadLog={() =>
-          setStack((previous) => [...previous, "uploadLog"])
-        }
       />
     );
   }
@@ -135,6 +133,30 @@ export const SettingsScreen = () => {
               strokeWidth={2}
             />
           </button>
+
+          {/* The one developer row on this panel: the log is looked at often
+              enough to be worth a tap less, and it still needs the switch. */}
+          {developerOptions && (
+            <button
+              type="button"
+              data-testid="open-upload-log"
+              onClick={() => setStack(["uploadLog"])}
+              className="flex min-h-16 items-center justify-between gap-6 py-4 text-left"
+            >
+              <span className="flex flex-col gap-1">
+                <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+                  Upload log
+                </span>
+                <span className="text-sm font-medium text-white/45">
+                  Shows every frame sent to Roboflow.
+                </span>
+              </span>
+              <ChevronRight
+                className="h-5 w-5 shrink-0 text-white/60"
+                strokeWidth={2}
+              />
+            </button>
+          )}
 
           <a
             href={REPO_URL}

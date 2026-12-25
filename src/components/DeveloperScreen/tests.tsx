@@ -39,18 +39,13 @@ const stored = <K extends keyof PersistedSettings>(key: K) =>
 
 const onClose = vi.fn();
 const onOpenModel = vi.fn();
-const onOpenUploadLog = vi.fn();
 
 /** Renders the developer screen under the providers it consumes. */
 const renderScreen = () => {
   render(
     <SettingsProvider>
       <VideoSourceProvider>
-        <DeveloperScreen
-          onClose={onClose}
-          onOpenModel={onOpenModel}
-          onOpenUploadLog={onOpenUploadLog}
-        />
+        <DeveloperScreen onClose={onClose} onOpenModel={onOpenModel} />
       </VideoSourceProvider>
     </SettingsProvider>,
   );
@@ -91,7 +86,6 @@ const TOGGLE_ROWS: ReadonlyArray<{
 
 /** Rows that are not toggles, named by the text that identifies them. */
 const OTHER_ROWS = [
-  "Upload log",
   "3D scene view",
   "Zoom",
   "Min confidence",
