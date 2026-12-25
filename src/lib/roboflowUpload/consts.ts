@@ -12,9 +12,10 @@ export const ROBOFLOW_SOURCE_TAG = "dashradar";
 
 /**
  * How long a detection waits for a thumbs up or down before it is taken as a
- * thumbs down. Long enough to look at the road first and answer afterwards.
+ * thumbs down. The question covers the meter for all of it, so it is kept to
+ * what a glance and a tap need.
  */
-export const VERDICT_OFFER_MS = 30_000;
+export const VERDICT_OFFER_MS = 10_000;
 
 /**
  * How long after a question closes, answered or not, before another may be
