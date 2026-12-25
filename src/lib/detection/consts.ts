@@ -9,7 +9,7 @@ import { MATCH_THRESHOLD } from "@/lib/detectionTracker";
  * score distribution, so a swap means moving this to the new recommended
  * threshold, and SIGNAL_FLOOR with it.
  */
-export const CONFIDENCE_THRESHOLD = 0.6;
+export const CONFIDENCE_THRESHOLD = 0.65;
 
 /**
  * Raw labels folded into one surfaced class, keyed lowercase. The model

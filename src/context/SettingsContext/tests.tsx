@@ -492,8 +492,8 @@ describe("snapConfidence", () => {
   });
 
   it("snaps an off-step value to the nearest allowed level", () => {
-    expect(snapConfidence(0.27)).toBe(0.3);
-    expect(snapConfidence(0.84)).toBe(0.8);
+    expect(snapConfidence(0.27)).toBe(0.25);
+    expect(snapConfidence(0.84)).toBe(0.85);
   });
 
   it("clamps an out-of-range value to the nearest end step", () => {
@@ -505,7 +505,7 @@ describe("snapConfidence", () => {
     const { result } = mount();
     act(() => result.current.toggleDeveloperOptions());
     act(() => result.current.setConfidenceThreshold(0.27));
-    expect(result.current.confidenceThreshold).toBe(0.3);
-    expect(stored("confidenceThreshold")).toBe(0.3);
+    expect(result.current.confidenceThreshold).toBe(0.25);
+    expect(stored("confidenceThreshold")).toBe(0.25);
   });
 });

@@ -30,7 +30,7 @@ the ancestor of today's coasting tracker.
 ## The 2026 rewrite
 
 `main` is a full reimplementation started in July 2026. It is a Vite React SPA
-with no server runtime, running a custom RF-DETR Nano checkpoint fine-tuned on
+with no server runtime, running a custom RF-DETR Small checkpoint fine-tuned on
 Las Vegas Metro patrol vehicles, on raw onnxruntime-web over WebGPU, inside a Web
 Worker. The camera feed is never shown; the driver sees a signal meter or a 3D
 scene view.
@@ -44,7 +44,7 @@ has a thermal budget, and the app has to work offline.
 | --- | --- | --- |
 | Framework | Next.js 12, `next-pwa` | Vite React SPA, Workbox |
 | Runtime | TensorFlow.js, WebGL, main thread | onnxruntime-web, WebGPU, Web Worker |
-| Model | Stock COCO-SSD MobileNet | Custom RF-DETR Nano, fp16 |
+| Model | Stock COCO-SSD MobileNet | Custom RF-DETR Small, fp16 |
 | Targets | 80 COCO classes, filtered by allowlist | Classes read from the checkpoint's own metadata |
 | Cadence | Every video frame | Paced, with a scan floor and a rest that grows with the round trip |
 | Screen | Live camera feed with boxes drawn over it | Signal meter or 3D scene; feed is never shown |
