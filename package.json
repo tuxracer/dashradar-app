@@ -10,6 +10,7 @@
     "start": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "replay": "tsx tools/replay/main.ts",
     "format": "prettier --write \"**/*.{ts,tsx,css,md}\"",
     "check": "prettier --check \"**/*.{ts,tsx,css,md}\" && eslint . && tsc --noEmit"
   },
@@ -50,8 +51,10 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
     "jsdom": "^29.1.1",
+    "onnxruntime-node": "^1.31.1",
     "prettier": "^3.8.3",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "typescript-eslint": "^8.60.1",
     "vite": "^8.0.16",

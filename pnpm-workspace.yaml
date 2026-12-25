@@ -1,5 +1,6 @@
 allowBuilds:
   '@sentry/cli': true
+  esbuild: false
   msw: true
   onnxruntime-node: false
   protobufjs: false
