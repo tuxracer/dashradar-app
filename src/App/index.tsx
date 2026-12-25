@@ -25,6 +25,7 @@ import { SceneView } from "@/components/SceneView";
 import { SettingsScreen } from "@/components/SettingsScreen";
 import { StatusBar } from "@/components/StatusBar";
 import { UnsupportedScreen } from "@/components/UnsupportedScreen";
+import { UploadToast } from "@/components/UploadToast";
 import { VerdictButtons } from "@/components/VerdictButtons";
 import { VideoDropTarget } from "@/components/VideoDropTarget";
 import { VideoFileView } from "@/components/VideoFileView";
@@ -407,6 +408,7 @@ const App = () => {
             <VideoDropTarget />
             <TapToSaveFrame />
             <VerdictButtons />
+            <UploadToast />
             <RadarScreen />
           </VideoSourceProvider>
         </DetectionProvider>
