@@ -48,6 +48,41 @@ Three things to know when reading one:
 Record whether **Throttle inference** was on. With it off the GPU is busy
 nearly all the time, and a phone that has heated up runs the same work slower.
 
+## The benchmark page
+
+`/bench/` on any deployment is a standalone page for comparing ways of running
+the model on a phone nobody else can reach. It is built from `bench/` by its
+own Vite config into `dist/bench/`, and is not part of the app: the service
+worker neither precaches it nor answers for it.
+
+It loads the shipping path (the baseline) and one candidate at a time, each in
+its own worker, and reports three things per candidate:
+
+- **Round trip, back to back.** Blocks of scans alternate between the two
+  paths, so a phone warming up during the run slows both alike.
+- **Round trip at the app's pace.** The same with the app's own pacing rule
+  between scans, giving scans per minute and the share of time the GPU is
+  busy.
+- **Output match.** Both paths scan the same frames and their detections are
+  paired by overlap. A candidate matches when every detection above the
+  confidence threshold has a partner within 0.01 of its score and one pixel of
+  its box.
+
+A second button records GPU time per graph node, with the node names and
+shapes the in-app OPERATIONS panel folds away. **Copy results** puts everything
+on the clipboard as one JSON string, which holds numbers and settings only.
+Frames loaded from the phone are read in the page and never leave it.
+
+The baseline mirrors how the app's worker creates and runs its session. A
+change to that code has to be made in `bench/src/worker/ortRunner.ts` too, or
+"before" stops meaning what the app does.
+
+Useful address parameters: `?model=<url>` runs another weights file,
+`?mode=full` runs more scans and every candidate, `?only=a,b` picks
+candidates, and `?custom=<json>` builds one from onnxruntime session options
+without a rebuild. `pnpm bench:dev` serves the page alone; `pnpm build`
+builds it with the app.
+
 ## Pixel 11 Pro Fold
 
 Measured 24 December 2026, in Chrome on Android, portrait, handheld indoors.
