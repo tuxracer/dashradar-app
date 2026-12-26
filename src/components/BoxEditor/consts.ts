@@ -16,5 +16,14 @@ export const EDITOR_TAP_SLOP_PX = 8;
  */
 export const EDITOR_MIN_BOX_PX = 10;
 
-/** Outline weight of a box on screen, held constant however far in the view is. */
+/**
+ * How near a selected box's corner a finger must land, in screen pixels, to
+ * take hold of it. Sized for a fingertip, not for the mark that is drawn.
+ */
+export const EDITOR_HANDLE_REACH_PX = 24;
+
+/** Side of the square drawn on each corner of the selected box, in pixels. */
+export const EDITOR_HANDLE_PX = 10;
+
+/** Outline weight of a box, in screen pixels. */
 export const EDITOR_BOX_STROKE_PX = 2;

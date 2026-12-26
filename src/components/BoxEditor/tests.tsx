@@ -5,7 +5,9 @@ import {
   boxBetween,
   BoxEditor,
   EDITOR_MAX_ZOOM,
+  holdOn,
   moveView,
+  slideBox,
 } from "@/components/BoxEditor";
 import type { NormalizedBox } from "@/types";
 
@@ -39,6 +41,44 @@ describe("boxAt", () => {
   it("finds nothing where no box is", () => {
     expect(boxAt([inner], { x: 0.1, y: 0.1 })).toBeUndefined();
     expect(boxAt([], { x: 0.5, y: 0.5 })).toBeUndefined();
+  });
+});
+
+describe("holdOn", () => {
+  const size = { width: 1000, height: 1000 };
+  const box = { xmin: 0.2, ymin: 0.2, xmax: 0.6, ymax: 0.6 };
+
+  it("takes the nearest corner, anchored on the opposite one", () => {
+    expect(holdOn(box, { x: 0.61, y: 0.59 }, size)).toEqual({
+      kind: "resize",
+      anchor: { x: 0.2, y: 0.2 },
+      offset: { x: expect.closeTo(-0.01), y: expect.closeTo(0.01) },
+    });
+  });
+
+  it("moves the box from its middle and holds nothing away from it", () => {
+    expect(holdOn(box, { x: 0.4, y: 0.4 }, size)).toEqual({ kind: "move" });
+    expect(holdOn(box, { x: 0.8, y: 0.4 }, size)).toBeUndefined();
+  });
+
+  it("leaves a middle to move a box smaller than a fingertip by", () => {
+    const small = { xmin: 0.5, ymin: 0.5, xmax: 0.52, ymax: 0.52 };
+    expect(holdOn(small, { x: 0.51, y: 0.51 }, size)).toEqual({ kind: "move" });
+    // Just outside it, a corner is still a fingertip's reach away.
+    expect(holdOn(small, { x: 0.53, y: 0.53 }, size)?.kind).toBe("resize");
+  });
+});
+
+describe("slideBox", () => {
+  it("stops whole at the picture's edge, keeping its size", () => {
+    const slid = slideBox(
+      { xmin: 0.6, ymin: 0.1, xmax: 0.9, ymax: 0.3 },
+      { x: 0.5, y: -0.5 },
+    );
+    expect(slid.xmin).toBeCloseTo(0.7);
+    expect(slid.xmax).toBeCloseTo(1);
+    expect(slid.ymin).toBeCloseTo(0);
+    expect(slid.ymax).toBeCloseTo(0.2);
   });
 });
 
@@ -140,12 +180,54 @@ describe("BoxEditor", () => {
     expect(save()).toEqual([{ xmin: 0.1, ymin: 0.2, xmax: 0.5, ymax: 0.6 }]);
   });
 
-  it("takes a reference box on a tap, and drops a drawn one on another", () => {
+  it("takes a reference box on a tap, and deletes the selected one", () => {
     const { drag, save } = renderEditor();
     drag([160, 160], [161, 160]);
     expect(save()).toEqual(reference);
-    drag([160, 160], [160, 160]);
+    fireEvent.click(screen.getByTestId("box-editor-delete"));
     expect(screen.getByTestId("box-editor-save")).toBeDisabled();
+  });
+
+  const closeTo = (box: NormalizedBox) => ({
+    xmin: expect.closeTo(box.xmin),
+    ymin: expect.closeTo(box.ymin),
+    xmax: expect.closeTo(box.xmax),
+    ymax: expect.closeTo(box.ymax),
+  });
+
+  it("moves the box just drawn by its middle and resizes it by a corner", () => {
+    const { drag, save } = renderEditor();
+    drag([20, 40], [100, 120]);
+    drag([60, 80], [80, 90]);
+    expect(save()).toEqual([
+      closeTo({ xmin: 0.2, ymin: 0.25, xmax: 0.6, ymax: 0.65 }),
+    ]);
+    // The bottom right corner, taken a little off its exact place.
+    drag([122, 132], [142, 142]);
+    expect(save()).toEqual([
+      closeTo({ xmin: 0.2, ymin: 0.25, xmax: 0.7, ymax: 0.7 }),
+    ]);
+  });
+
+  it("draws a second box inside one that is not selected", () => {
+    const { drag, save } = renderEditor();
+    drag([20, 20], [180, 180]);
+    // A tap on the selected box lets go of it.
+    drag([100, 100], [100, 100]);
+    expect(screen.queryAllByTestId("box-editor-handle")).toHaveLength(0);
+    drag([60, 60], [120, 120]);
+    expect(save()).toHaveLength(2);
+  });
+
+  it("puts a box back when a second finger turns moving it into a pinch", () => {
+    const { stage, drag, save } = renderEditor();
+    drag([20, 40], [100, 120]);
+    fireEvent.pointerDown(stage, { pointerId: 1, clientX: 60, clientY: 80 });
+    fireEvent.pointerMove(stage, { pointerId: 1, clientX: 90, clientY: 80 });
+    fireEvent.pointerDown(stage, { pointerId: 2, clientX: 150, clientY: 150 });
+    fireEvent.pointerUp(stage, { pointerId: 2, clientX: 150, clientY: 150 });
+    fireEvent.pointerUp(stage, { pointerId: 1, clientX: 90, clientY: 80 });
+    expect(save()).toEqual([{ xmin: 0.1, ymin: 0.2, xmax: 0.5, ymax: 0.6 }]);
   });
 
   it("draws nothing when a second finger turns the drag into a pinch", () => {

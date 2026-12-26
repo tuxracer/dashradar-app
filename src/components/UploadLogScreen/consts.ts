@@ -31,7 +31,7 @@ export const DRAW_FAILED_TEXT = "NOT SAVED, TRY AGAIN";
 
 /** What the drawing screen asks for. Every box drawn there is a patrol vehicle. */
 export const DRAW_HINT =
-  "Drag a box around each patrol vehicle. Pinch to zoom, tap a box to take or drop it.";
+  "Drag a box around each patrol vehicle. Pinch to zoom, tap a box to select it.";
 export const DELETED_TEXT = "DELETED";
 export const DELETE_FAILED_TEXT = "NOT DELETED, TRY AGAIN";
 
