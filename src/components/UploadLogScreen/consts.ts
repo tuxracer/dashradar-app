@@ -1,3 +1,4 @@
+import type { Rating } from "@/lib/roboflowUpload";
 /**
  * Tiles that get their own entrance delay. A page holds more than this, and a
  * stagger that long would still be arriving after someone had started looking.
@@ -16,10 +17,24 @@ export const LOG_PAGE_SIZE = 60;
  * can end. Roboflow answering is the only proof either one happened, so both
  * outcomes are said out loud.
  */
-export const RATED_TEXT = "RATED";
+export const RATE_DONE_TEXT = {
+  rated: "RATED",
+  // A changed rating is deleted and sent again, which lands a moment later.
+  requeued: "UPLOADING AGAIN",
+} as const;
 export const RATE_FAILED_TEXT = "NOT RATED, TRY AGAIN";
 export const DELETED_TEXT = "DELETED";
 export const DELETE_FAILED_TEXT = "NOT DELETED, TRY AGAIN";
+
+/** The order rating buttons sit in, matching the halves of the question. */
+export const RATE_ORDER: readonly Rating[] = ["wrong", "correct", "unrated"];
+
+/** Each rating button's colors, matching how that rating reads in the log. */
+export const RATE_BUTTON_TONE: Record<Rating, string> = {
+  wrong: "border-white/40 text-white",
+  correct: "border-hud-amber text-hud-amber",
+  unrated: "border-white/25 text-white/60",
+};
 
 /** How long that toast stays up, in milliseconds. */
 export const LOG_TOAST_MS = 3_000;

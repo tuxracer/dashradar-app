@@ -62,6 +62,14 @@ export const UPLOAD_QUEUE_STORE_NAME = "samples";
 export const UPLOAD_LOG_DB_NAME = "roboflow-upload-log";
 export const UPLOAD_LOG_STORE_NAME = "entries";
 
+/**
+ * IndexedDB database and object store holding the full picture of each logged
+ * frame, keyed like the log. Apart from the log, so listing it never touches
+ * them.
+ */
+export const UPLOAD_ORIGINALS_DB_NAME = "roboflow-upload-originals";
+export const UPLOAD_ORIGINALS_STORE_NAME = "originals";
+
 /** Most entries the upload log keeps; the oldest go first. */
 export const UPLOAD_LOG_MAX = 1_000;
 

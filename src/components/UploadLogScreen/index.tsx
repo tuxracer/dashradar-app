@@ -4,8 +4,6 @@ import {
   Check,
   ChevronLeft,
   CloudOff,
-  ThumbsDown,
-  ThumbsUp,
   Trash2,
 } from "lucide-react";
 import { clamp } from "remeda";
@@ -13,19 +11,16 @@ import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { roboflowImageUrl } from "@/lib/roboflowUpload";
-import type {
-  LoggedUpload,
-  UploadFailure,
-  UploadLogPage,
-  Verdict,
-} from "@/lib/roboflowUpload";
+import type { LoggedUpload, Rating, UploadLogPage } from "@/lib/roboflowUpload";
 import type { NormalizedBox } from "@/types";
 import {
   DELETE_CONFIRM_MESSAGE,
   DELETE_FAILED_TEXT,
   DELETED_TEXT,
   LOG_TOAST_MS,
-  RATED_TEXT,
+  RATE_BUTTON_TONE,
+  RATE_DONE_TEXT,
+  RATE_ORDER,
   DETAIL_FRAME_ASPECT,
   LOG_PAGE_SIZE,
   LOG_STAGGER_TILES,
@@ -72,6 +67,24 @@ const toneOf = ({ outcome, rating }: LoggedUpload): string => {
     return "text-hud-amber";
   }
   return rating === "wrong" ? "text-white" : "text-white/60";
+};
+
+/**
+ * The ratings a frame can be moved to from the log. An unrated one takes a
+ * verdict in place; a rated one is uploaded again, which needs the picture
+ * kept with it. Either way a verdict needs the file it would attach.
+ */
+export const ratingsOfferedFor = (frame: LoggedUpload): Rating[] => {
+  if (frame.outcome !== "uploaded" || frame.imageId === undefined) {
+    return [];
+  }
+  const movable = frame.rating === "unrated" || frame.original === true;
+  return RATE_ORDER.filter(
+    (rating) =>
+      movable &&
+      rating !== frame.rating &&
+      (rating === "unrated" || frame.ratings?.[rating] !== undefined),
+  );
 };
 
 type MarkProps = {
@@ -216,45 +229,47 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   const frames = page?.frames ?? [];
   const selected = frames.find(({ seq }) => seq === picked) ?? frames[0];
   const roboflowUrl = selected && roboflowImageUrl(selected);
-  const ratable =
-    selected !== undefined &&
-    selected.outcome === "uploaded" &&
-    selected.rating === "unrated" &&
-    selected.ratings !== undefined &&
-    selected.imageId !== undefined &&
-    (upload?.active ?? false);
+  const offered = selected && upload?.active ? ratingsOfferedFor(selected) : [];
+  const ratable = offered.length > 0;
   const deletable =
     selected !== undefined &&
     selected.outcome === "uploaded" &&
     selected.imageId !== undefined &&
     (upload?.active ?? false);
-  const send = (
-    sent: Promise<UploadFailure | undefined>,
-    doneText: string,
-    failedText: string,
-  ) => {
+  /** Runs one request, then says how it ended and reads the log again. */
+  const send = (sent: Promise<void>) => {
     setSending(true);
-    void sent.then((failure) => {
+    void sent.then(() => {
       setSending(false);
-      setToast(
-        failure
-          ? { text: failedText, failed: true }
-          : { text: doneText, failed: false },
-      );
-      if (!failure) {
-        setEdits((count) => count + 1);
-      }
+      setEdits((count) => count + 1);
     });
   };
-  const rate = (verdict: Verdict) => {
-    if (upload && selected) {
-      send(upload.rateLogged(selected, verdict), RATED_TEXT, RATE_FAILED_TEXT);
+  const rate = (rating: Rating) => {
+    if (!upload || !selected) {
+      return;
     }
+    send(
+      upload.rateLogged(selected, rating).then((outcome) => {
+        const done = outcome === "rated" || outcome === "requeued";
+        setToast({
+          text: done ? RATE_DONE_TEXT[outcome] : RATE_FAILED_TEXT,
+          failed: !done,
+        });
+      }),
+    );
   };
   const remove = () => {
-    if (upload && selected && window.confirm(DELETE_CONFIRM_MESSAGE)) {
-      send(upload.deleteLogged(selected), DELETED_TEXT, DELETE_FAILED_TEXT);
+    if (!upload || !selected || !window.confirm(DELETE_CONFIRM_MESSAGE)) {
+      return;
     }
+    send(
+      upload.deleteLogged(selected).then((failure) => {
+        setToast({
+          text: failure ? DELETE_FAILED_TEXT : DELETED_TEXT,
+          failed: failure !== undefined,
+        });
+      }),
+    );
   };
 
   return (
@@ -376,32 +391,23 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
               {selected.name}
             </span>
             {ratable && (
-              <div className="mt-auto flex flex-col gap-2">
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    data-testid="upload-log-rate-wrong"
-                    disabled={sending}
-                    onClick={() => rate("wrong")}
-                    className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-white/40 text-base font-bold tracking-[0.14em] text-white transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
-                  >
-                    <ThumbsDown
-                      className="h-5 w-5 shrink-0"
-                      strokeWidth={2.5}
-                    />
-                    WRONG
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="upload-log-rate-correct"
-                    disabled={sending}
-                    onClick={() => rate("correct")}
-                    className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
-                  >
-                    <ThumbsUp className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                    RIGHT
-                  </button>
-                </div>
+              <div className="mt-auto flex gap-2">
+                {offered.map((rating) => {
+                  const Icon = RATING_ICON[rating];
+                  return (
+                    <button
+                      key={rating}
+                      type="button"
+                      data-testid={`upload-log-rate-${rating}`}
+                      disabled={sending}
+                      onClick={() => rate(rating)}
+                      className={`flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border text-base font-bold tracking-[0.1em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${RATE_BUTTON_TONE[rating]}`}
+                    >
+                      <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                      {RATING_TEXT[rating]}
+                    </button>
+                  );
+                })}
               </div>
             )}
             {roboflowUrl && (
