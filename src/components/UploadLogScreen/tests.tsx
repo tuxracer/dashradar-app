@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   frameOffsetPercent,
   LOG_PAGE_SIZE,
+  ratingsOfferedFor,
   UploadLogScreen,
 } from "@/components/UploadLogScreen";
 import { SampleUploadProvider } from "@/context/SampleUploadContext";
@@ -39,7 +40,7 @@ const renderLog = (log: LoggedUpload[]) => {
     accept: () => false,
     resolve: () => {},
     flush: () => {},
-    rate: async () => undefined,
+    rate: async () => "rated" as const,
     remove: async () => undefined,
     readLog,
   };
@@ -69,6 +70,50 @@ beforeEach(() => {
 });
 afterEach(() => {
   window.localStorage.clear();
+});
+
+describe("ratingsOfferedFor", () => {
+  const files = { correct: "<a/>", wrong: "<a/>" };
+
+  it("offers an unrated detection both verdicts, with or without its picture", () => {
+    expect(
+      ratingsOfferedFor(entry(1, { rating: "unrated", ratings: files })),
+    ).toEqual(["wrong", "correct"]);
+  });
+
+  it("offers a rated frame the other verdict and no rating, when its picture was kept", () => {
+    const rated = { rating: "wrong", ratings: files } as const;
+    expect(ratingsOfferedFor(entry(1, { ...rated, original: true }))).toEqual([
+      "correct",
+      "unrated",
+    ]);
+    // Changing it means uploading it again, which needs the picture.
+    expect(ratingsOfferedFor(entry(1, rated))).toEqual([]);
+  });
+
+  it("never offers a thumbs up for a frame with nothing detected", () => {
+    const bare = { ratings: { wrong: "<a/>" }, original: true };
+    expect(ratingsOfferedFor(entry(1, { ...bare, rating: "unrated" }))).toEqual(
+      ["wrong"],
+    );
+    expect(ratingsOfferedFor(entry(1, { ...bare, rating: "wrong" }))).toEqual([
+      "unrated",
+    ]);
+  });
+
+  it("offers nothing for a frame Roboflow refused", () => {
+    expect(
+      ratingsOfferedFor(
+        entry(1, {
+          outcome: "refused",
+          imageId: undefined,
+          rating: "unrated",
+          ratings: files,
+          original: true,
+        }),
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("frameOffsetPercent", () => {

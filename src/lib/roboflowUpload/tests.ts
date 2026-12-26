@@ -1,4 +1,3 @@
-import { omit } from "remeda";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import {
@@ -13,6 +12,7 @@ import {
   VERDICT_OFFER_MS,
 } from "./index";
 import type {
+  LoggedOriginal,
   QueuedSample,
   RoboflowTarget,
   SampleStore,
@@ -72,28 +72,42 @@ const memoryStore = (): SampleStore & {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
-const memoryLog = (): UploadLog & { entries: UploadLogEntry[] } => {
-  const entries: UploadLogEntry[] = [];
+const memoryLog = (): UploadLog & {
+  entries: UploadLogEntry[];
+  originals: Map<number, LoggedOriginal>;
+} => {
+  const held = new Map<number, UploadLogEntry>();
+  const originals = new Map<number, LoggedOriginal>();
+  let next = 1;
   return {
-    entries,
-    add: async (entry) => {
-      entries.push(entry);
+    get entries() {
+      return [...held.values()];
+    },
+    originals,
+    add: async (entry, original) => {
+      held.set(next, { ...entry, original: original !== undefined });
+      if (original) {
+        originals.set(next, original);
+      }
+      next += 1;
     },
     remove: async (seq) => {
-      entries.splice(seq - 1, 1);
+      held.delete(seq);
+      originals.delete(seq);
     },
     rate: async (seq, verdict) => {
-      entries[seq - 1] = {
-        ...omit(entries[seq - 1], ["ratings"]),
-        rating: verdict,
-      };
+      const entry = held.get(seq);
+      if (entry) {
+        held.set(seq, { ...entry, rating: verdict });
+      }
     },
+    original: async (seq) => originals.get(seq),
     list: async (limit) => ({
-      entries: entries
-        .map((entry, index) => ({ ...entry, seq: index + 1 }))
+      entries: [...held]
+        .map(([seq, entry]) => ({ ...entry, seq }))
         .reverse()
         .slice(0, limit),
-      total: entries.length,
+      total: held.size,
     }),
   };
 };
@@ -579,6 +593,9 @@ describe("createRoboflowUploader", () => {
       remove: async () => {
         throw new Error("quota");
       },
+      original: async () => {
+        throw new Error("quota");
+      },
       list: async () => {
         throw new Error("quota");
       },
@@ -618,15 +635,119 @@ describe("createRoboflowUploader", () => {
   it("rates an unrated detection afterwards with the model's boxes", async () => {
     const { uploader, calls, entry } = await uploadUnrated();
     expect(entry.rating).toBe("unrated");
-    expect(await uploader.rate(entry, "correct")).toBeUndefined();
+    expect(await uploader.rate(entry, "correct")).toBe("rated");
     expect(calls.map(({ url }) => url.pathname)).toEqual([
       "/ws/proj/annotate/img1",
     ]);
     expect(String(calls[0].init.body)).toContain("<object>");
     const [after] = (await uploader.readLog(1)).entries;
     expect(after.rating).toBe("correct");
-    // Rated once: nothing is left to rate it with again.
-    expect(after.ratings).toBeUndefined();
+  });
+
+  const uploadRated = async (verdict: "correct" | "wrong") => {
+    let images = 0;
+    const built = harness((url) => {
+      if (url.pathname.endsWith("/upload")) {
+        images += 1;
+        return json({ success: true, id: `img${images}` });
+      }
+      return json({ success: true });
+    });
+    built.uploader.setTarget(TARGET);
+    built.uploader.accept(saved("a.jpg"));
+    built.uploader.resolve(verdict);
+    await settle();
+    built.calls.length = 0;
+    const [entry] = (await built.uploader.readLog(1)).entries;
+    return { ...built, entry };
+  };
+
+  it("changes a rating by deleting the frame and uploading it again", async () => {
+    const { uploader, calls, entry } = await uploadRated("wrong");
+    expect(await uploader.rate(entry, "correct")).toBe("requeued");
+    await settle();
+    // The delete comes first: uploaded while Roboflow still held the frame,
+    // the new copy would be the one about to be deleted.
+    expect(
+      calls.map(({ url, init }) => `${init.method} ${url.pathname}`),
+    ).toEqual([
+      "DELETE /ws/proj/images",
+      "POST /ws/proj/upload",
+      "POST /ws/proj/annotate/img2",
+    ]);
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      images: ["img1"],
+    });
+    const tags = calls[1].url.searchParams.getAll("tag");
+    expect(tags).toContain("correct");
+    expect(tags).not.toContain("wrong");
+    const file = (calls[1].init.body as FormData).get("file") as File;
+    expect(await file.text()).toBe("square");
+    expect(String(calls[2].init.body)).toContain("<object>");
+    const { entries, total } = await uploader.readLog(10);
+    expect(total).toBe(1);
+    expect(entries[0]).toMatchObject({ rating: "correct", imageId: "img2" });
+  });
+
+  it("can change a rating more than once", async () => {
+    const { uploader, entry } = await uploadRated("wrong");
+    await uploader.rate(entry, "correct");
+    await settle();
+    const [again] = (await uploader.readLog(1)).entries;
+    expect(await uploader.rate(again, "wrong")).toBe("requeued");
+    await settle();
+    expect((await uploader.readLog(1)).entries[0].rating).toBe("wrong");
+  });
+
+  it("takes a rating off by uploading the frame again with none", async () => {
+    const { uploader, calls, entry } = await uploadRated("correct");
+    expect(await uploader.rate(entry, "unrated")).toBe("requeued");
+    await settle();
+    expect(
+      calls.map(({ url, init }) => `${init.method} ${url.pathname}`),
+    ).toEqual(["DELETE /ws/proj/images", "POST /ws/proj/upload"]);
+    expect(calls[1].url.searchParams.getAll("tag")).not.toContain("correct");
+    expect((await uploader.readLog(1)).entries[0].rating).toBe("unrated");
+  });
+
+  it("changes nothing when Roboflow will not delete the frame", async () => {
+    let deletes = true;
+    const { uploader, calls, log, store } = harness((url, init) =>
+      init.method === "DELETE" && !deletes ? json({}, 503) : ok(url),
+    );
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("wrong");
+    await settle();
+    calls.length = 0;
+    deletes = false;
+    const [entry] = (await uploader.readLog(1)).entries;
+    expect(await uploader.rate(entry, "correct")).toBe("busy");
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(store.samples.size).toBe(0);
+    expect(log.entries).toMatchObject([{ rating: "wrong" }]);
+  });
+
+  it("deletes nothing when the picture to upload again was not kept", async () => {
+    const { uploader, calls, entry, log } = await uploadRated("wrong");
+    log.originals.clear();
+    expect(await uploader.rate(entry, "correct")).toBe("rejected");
+    expect(calls).toHaveLength(0);
+    expect(log.entries).toHaveLength(1);
+  });
+
+  it("refuses a rating the frame has no file for", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("hand.jpg", "manual"));
+    uploader.resolve("wrong");
+    await settle();
+    calls.length = 0;
+    const [entry] = (await uploader.readLog(1)).entries;
+    // Nothing was detected, so there are no boxes for a thumbs up to send.
+    expect(await uploader.rate(entry, "correct")).toBe("rejected");
+    expect(calls).toHaveLength(0);
   });
 
   it("rates an unrated detection wrong afterwards with an empty annotation", async () => {
@@ -678,21 +799,6 @@ describe("createRoboflowUploader", () => {
     const [entry] = (await uploader.readLog(1)).entries;
     expect(await uploader.remove(entry)).toBe("busy");
     expect(log.entries).toHaveLength(1);
-  });
-
-  it("offers no rating for a hand-saved frame or one already rated", async () => {
-    const { uploader, log } = harness(ok);
-    uploader.setTarget(TARGET);
-    uploader.setAsking(false);
-    uploader.accept(saved("hand.jpg", "manual"));
-    uploader.setAsking(true);
-    uploader.accept(saved("a.jpg"));
-    uploader.resolve("correct");
-    await settle();
-    expect(log.entries).toHaveLength(2);
-    for (const entry of log.entries) {
-      expect(entry.ratings).toBeUndefined();
-    }
   });
 
   it("drops what was waiting for a verdict when uploads go off", async () => {

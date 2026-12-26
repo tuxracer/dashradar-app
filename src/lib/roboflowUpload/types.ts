@@ -1,4 +1,4 @@
-import { isNumber, isPlainObject, isString } from "remeda";
+import { isBoolean, isNumber, isPlainObject, isString } from "remeda";
 import type { DetectionCapture, SavedCapture } from "@/lib/detectionSaver";
 import { isNormalizedBox } from "@/types";
 import type { NormalizedBox } from "@/types";
@@ -21,10 +21,16 @@ export type Verdict = "correct" | "wrong";
  * The Pascal VOC file each verdict would attach to a frame. Kept with a
  * detection that uploads unrated, which is what lets it be rated afterwards.
  */
-export type RatingFiles = Readonly<Record<Verdict, string>>;
+export type RatingFiles = {
+  readonly wrong: string;
+  /** Absent for a frame with nothing detected, which has no boxes to send. */
+  readonly correct?: string;
+};
 
 const isRatingFiles = (value: unknown): value is RatingFiles =>
-  isPlainObject(value) && isString(value.correct) && isString(value.wrong);
+  isPlainObject(value) &&
+  isString(value.wrong) &&
+  (value.correct === undefined || isString(value.correct));
 
 /** How a frame was labeled when it uploaded: by a verdict, or not at all. */
 export type Rating = Verdict | "unrated";
@@ -58,8 +64,20 @@ export type UploadLogEntry = {
    * whatever the verdict on it. Absent for a frame saved by hand.
    */
   boxes?: readonly NormalizedBox[];
-  /** Present only while the frame is unrated and can still be rated. */
+  /** What each verdict would attach, for rating the frame from the log. */
   ratings?: RatingFiles;
+  /**
+   * Whether the picture that was sent is kept beside the log, which is what a
+   * changed rating is uploaded again from.
+   */
+  original?: boolean;
+};
+
+/** The picture a logged frame was sent as, and the tags it carried. */
+export type LoggedOriginal = {
+  image: Blob;
+  /** Without the verdict, which a changed rating replaces. */
+  tags: readonly string[];
 };
 
 const isAbsentOr = <T>(
@@ -76,6 +94,7 @@ export const isUploadLogEntry = (value: unknown): value is UploadLogEntry =>
   RATINGS.some((rating) => rating === value.rating) &&
   isAbsentOr(value.imageId, isString) &&
   isAbsentOr(value.ratings, isRatingFiles) &&
+  isAbsentOr(value.original, isBoolean) &&
   isAbsentOr(
     value.thumbnail,
     (present): present is Blob => present instanceof Blob,
@@ -100,10 +119,17 @@ export type UploadLogPage = {
 
 /** The record of finished uploads, kept on the device across launches. */
 export type UploadLog = {
-  add: (entry: UploadLogEntry) => Promise<void>;
+  /** Adds an entry, with the picture that was sent kept beside it if given. */
+  add: (entry: UploadLogEntry, original?: LoggedOriginal) => Promise<void>;
+  /** Removes an entry and the picture kept with it. */
   remove: (seq: number) => Promise<void>;
   /** Record a verdict given after the fact. An entry no longer held is left. */
   rate: (seq: number, verdict: Verdict) => Promise<void>;
+  /**
+   * The picture kept with an entry. Read one at a time, and never by `list`,
+   * so the sheet of thumbnails stays cheap however large these are.
+   */
+  original: (seq: number) => Promise<LoggedOriginal | undefined>;
   /**
    * The newest entries, newest first, and no more than the limit: every entry
    * carries a picture, so reading the whole log would load all of them.
@@ -132,7 +158,7 @@ export type QueuedSample = {
    * reads it; what Roboflow is told is the annotation.
    */
   boxes?: readonly NormalizedBox[];
-  /** Set on a detection that uploads unrated, for the log to carry. */
+  /** What each verdict would attach, for the log to carry. */
   ratings?: RatingFiles;
 };
 
@@ -194,6 +220,12 @@ export class UploadError extends Error {
 export const isUploadError = (value: unknown): value is UploadError =>
   value instanceof UploadError && UPLOAD_FAILURES.includes(value.code);
 
+/**
+ * How a change of rating ended: attached in place, queued to upload again, or
+ * the failure that stopped it.
+ */
+export type RateOutcome = "rated" | "requeued" | UploadFailure;
+
 /** What the uploader publishes for the UI. Replaced wholesale on change. */
 export type UploadSnapshot = {
   /** Detections on the glass waiting for a thumbs up or down. */
@@ -242,16 +274,18 @@ export type RoboflowUploader = {
   /** Try the queue now, for when the connection is known to be back. */
   flush: () => void;
   /**
-   * Give a verdict to a frame that uploaded unrated, straight to Roboflow.
-   * Resolves to why it failed, or undefined once the verdict is attached.
+   * Change how a logged frame is rated. An unrated frame takes a verdict in
+   * place. A rated one cannot: Roboflow keeps the annotation it has, so the
+   * frame is deleted there and queued to upload again from the kept picture
+   * under the new rating. Resolves to which of those happened, or why not.
    */
   rate: (
     entry: Pick<
       LoggedUpload,
-      "seq" | "name" | "project" | "imageId" | "ratings"
+      "seq" | "name" | "project" | "imageId" | "ratings" | "rating" | "boxes"
     >,
-    verdict: Verdict,
-  ) => Promise<UploadFailure | undefined>;
+    rating: Rating,
+  ) => Promise<RateOutcome>;
   /**
    * Delete a logged frame from its Roboflow project, then from the log.
    * Resolves to why it failed, or undefined once Roboflow has let it go.

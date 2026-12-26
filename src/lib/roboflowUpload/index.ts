@@ -1,4 +1,4 @@
-import { clamp, firstBy, isPlainObject, isString, omit } from "remeda";
+import { clamp, firstBy, isPlainObject, isString } from "remeda";
 import { escapeXml } from "@/lib/detectionSaver";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import type { Detection, NormalizedBox } from "@/types";
@@ -17,6 +17,8 @@ import {
   UPLOAD_LOG_STORE_NAME,
   UPLOAD_LOG_THUMBNAIL_QUALITY,
   UPLOAD_LOG_THUMBNAIL_SIDE,
+  UPLOAD_ORIGINALS_DB_NAME,
+  UPLOAD_ORIGINALS_STORE_NAME,
   UPLOAD_QUEUE_DB_NAME,
   UPLOAD_QUEUE_MAX,
   UPLOAD_QUEUE_STORE_NAME,
@@ -27,6 +29,7 @@ import {
 } from "./consts";
 import type {
   CutoutRegion,
+  LoggedOriginal,
   LoggedUpload,
   QueuedSample,
   Rating,
@@ -290,6 +293,9 @@ const deleteImage = async (
  * whose annotation could not be built still counts by its verdict, since the
  * tag reaches Roboflow either way.
  */
+const isVerdict = (tag: string): tag is Verdict =>
+  tag === "correct" || tag === "wrong";
+
 const ratingOf = ({ tags }: QueuedSample): Rating =>
   tags.includes("correct")
     ? "correct"
@@ -477,6 +483,12 @@ export const createIndexedDbSampleStore = (): SampleStore => {
   };
 };
 
+const isLoggedOriginal = (value: unknown): value is LoggedOriginal =>
+  isPlainObject(value) &&
+  value.image instanceof Blob &&
+  Array.isArray(value.tags) &&
+  value.tags.every(isString);
+
 /**
  * The on-device upload log. Keys count up, so key order is the order frames
  * finished in, and the oldest entries are trimmed past UPLOAD_LOG_MAX.
@@ -485,30 +497,48 @@ export const createIndexedDbUploadLog = (): UploadLog => {
   const store = lazyObjectStore(UPLOAD_LOG_DB_NAME, UPLOAD_LOG_STORE_NAME, {
     autoIncrement: true,
   });
+  const originals = lazyObjectStore(
+    UPLOAD_ORIGINALS_DB_NAME,
+    UPLOAD_ORIGINALS_STORE_NAME,
+    {},
+  );
   return {
-    add: async (entry) => {
+    add: async (entry, original) => {
+      const kept = original !== undefined;
       const entries = await store("readwrite");
-      await idbRequest(entries.add(entry));
-      const excess = (await idbRequest(entries.count())) - UPLOAD_LOG_MAX;
+      const seq = await idbRequest(entries.add({ ...entry, original: kept }));
+      if (kept) {
+        await idbRequest((await originals("readwrite")).put(original, seq));
+      }
+      const excess =
+        (await idbRequest((await store("readonly")).count())) - UPLOAD_LOG_MAX;
       if (excess > 0) {
-        const oldest = await idbRequest(entries.getAllKeys(undefined, excess));
+        const trimmed = await store("readwrite");
+        const oldest = await idbRequest(trimmed.getAllKeys(undefined, excess));
         const last = oldest[oldest.length - 1];
         if (last !== undefined) {
-          await idbRequest(entries.delete(IDBKeyRange.upperBound(last)));
+          const gone = IDBKeyRange.upperBound(last);
+          await idbRequest(trimmed.delete(gone));
+          await idbRequest((await originals("readwrite")).delete(gone));
         }
       }
     },
     remove: async (seq) => {
       await idbRequest((await store("readwrite")).delete(seq));
+      await idbRequest((await originals("readwrite")).delete(seq));
     },
     rate: async (seq, verdict) => {
       const entries = await store("readwrite");
       const held: unknown = await idbRequest(entries.get(seq));
       if (isUploadLogEntry(held)) {
-        await idbRequest(
-          entries.put({ ...omit(held, ["ratings"]), rating: verdict }, seq),
-        );
+        await idbRequest(entries.put({ ...held, rating: verdict }, seq));
       }
+    },
+    original: async (seq) => {
+      const held: unknown = await idbRequest(
+        (await originals("readonly")).get(seq),
+      );
+      return isLoggedOriginal(held) ? held : undefined;
     },
     list: async (limit) => {
       const entries = await store("readonly");
@@ -584,17 +614,23 @@ export const createRoboflowUploader = ({
     imageId: string | undefined,
   ) => {
     try {
-      await log.add({
-        name: sample.id,
-        at: Date.now(),
-        outcome,
-        rating: ratingOf(sample),
-        project: `${workspace}/${project}`,
-        imageId,
-        thumbnail: await thumbnail(sample.image).catch(() => undefined),
-        boxes: sample.boxes,
-        ratings: outcome === "uploaded" ? sample.ratings : undefined,
-      });
+      await log.add(
+        {
+          name: sample.id,
+          at: Date.now(),
+          outcome,
+          rating: ratingOf(sample),
+          project: `${workspace}/${project}`,
+          imageId,
+          thumbnail: await thumbnail(sample.image).catch(() => undefined),
+          boxes: sample.boxes,
+          ratings: outcome === "uploaded" ? sample.ratings : undefined,
+        },
+        {
+          image: sample.image,
+          tags: sample.tags.filter((tag) => !isVerdict(tag)),
+        },
+      );
     } catch {
       // A log that cannot be written must not stop the queue.
     }
@@ -701,14 +737,14 @@ export const createRoboflowUploader = ({
       tags,
       annotation,
       boxes: square && fractionalBoxes(square, capture.detections),
-      // A hand-saved frame has no detection to be right or wrong about.
-      ratings:
-        !verdict && square && capture.trigger === "detection"
-          ? {
-              correct: buildVocAnnotation(name, square, capture.detections),
-              wrong: buildVocAnnotation(name, square, []),
-            }
-          : undefined,
+      // A frame with nothing detected has no boxes to be right about.
+      ratings: square && {
+        wrong: buildVocAnnotation(name, square, []),
+        correct:
+          capture.detections.length > 0
+            ? buildVocAnnotation(name, square, capture.detections)
+            : undefined,
+      },
     });
   };
 
@@ -802,23 +838,56 @@ export const createRoboflowUploader = ({
     flush: () => {
       void drain();
     },
-    rate: async ({ seq, name, project, imageId, ratings }, verdict) => {
+    rate: async (entry, rating) => {
+      const { seq, name, project, imageId, ratings } = entry;
       const place = parseRoboflowProject(project);
-      if (!target || !place || !ratings || imageId === undefined) {
+      const annotation = rating === "unrated" ? undefined : ratings?.[rating];
+      if (
+        !target ||
+        !place ||
+        imageId === undefined ||
+        rating === entry.rating ||
+        (rating !== "unrated" && annotation === undefined)
+      ) {
         return "rejected";
       }
+      const destination = { ...target, ...place };
       try {
-        await uploadAnnotation(fetchFn, { ...target, ...place }, imageId, {
+        if (entry.rating === "unrated" && rating !== "unrated") {
+          await uploadAnnotation(fetchFn, destination, imageId, {
+            id: name,
+            annotation,
+          });
+          // Roboflow has the verdict either way; a log that cannot be written
+          // only leaves the frame reading as unrated here.
+          await log.rate(seq, rating).catch(() => undefined);
+          return "rated";
+        }
+        // Read before anything is deleted: with no picture to send again, the
+        // delete below would simply lose the frame.
+        const original = await log.original(seq).catch(() => undefined);
+        if (!original) {
+          return "rejected";
+        }
+        // Deleted before it is queued, never after: a frame uploaded while
+        // Roboflow still holds it comes back as the one about to be deleted.
+        await deleteImage(fetchFn, destination, imageId);
+        await store.put({
           id: name,
-          annotation: ratings[verdict],
+          image: original.image,
+          tags: [...original.tags, ...(rating === "unrated" ? [] : [rating])],
+          annotation,
+          boxes: entry.boxes,
+          ratings,
         });
+        // The upload writes its own entry when it lands.
+        await log.remove(seq).catch(() => undefined);
+        publish({ queued: await store.count().catch(() => snapshot.queued) });
+        void drain();
+        return "requeued";
       } catch (error) {
-        return isUploadError(error) ? error.code : "offline";
+        return isUploadError(error) ? error.code : "rejected";
       }
-      // Roboflow has the verdict either way; a log that cannot be written
-      // only leaves the frame reading as unrated here.
-      await log.rate(seq, verdict).catch(() => undefined);
-      return undefined;
     },
     remove: async ({ seq, project, imageId }) => {
       const place = parseRoboflowProject(project);
