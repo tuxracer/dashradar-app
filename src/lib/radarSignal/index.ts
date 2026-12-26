@@ -7,7 +7,6 @@ import {
   DECAY_PER_SEC,
   DIRECTION_LEFT_MAX,
   DIRECTION_RIGHT_MIN,
-  SIGNAL_FLOOR,
   SIGNAL_HIGH_COLOR,
   SIGNAL_LOW_COLOR,
 } from "./consts";
@@ -34,15 +33,17 @@ const mixColor = (
 };
 
 /**
- * Remap a raw score onto the meter's signal band: at or below SIGNAL_FLOOR reads
- * as zero, and the rest stretches over the full range. Shared by the meter and
- * the contact so the two always agree on how strong a score is.
+ * Remap a raw score onto the meter's signal band: at or below `floor` reads as
+ * zero, and the rest stretches over the full range. The floor is the
+ * confidence threshold in force, never a constant of the meter's own: with
+ * any other value a detection that cleared the threshold can read as no
+ * signal, so it is saved and counted while the glass shows nothing.
  */
-export const signalFromScore = (score: number): number => {
-  if (score <= SIGNAL_FLOOR) {
+export const signalFromScore = (score: number, floor: number): number => {
+  if (score <= floor || floor >= 1) {
     return 0;
   }
-  return clamp01((score - SIGNAL_FLOOR) / (1 - SIGNAL_FLOOR));
+  return clamp01((score - floor) / (1 - floor));
 };
 
 /** Which third of the frame a contact's box center falls in. */
@@ -65,8 +66,8 @@ export const hudScore = (hud: HudModel | undefined): number =>
   hud?.top?.score ?? 0;
 
 /** The frame's highest score, remapped so the meter uses its full range. */
-export const hudSignal = (hud: HudModel | undefined): number =>
-  signalFromScore(hudScore(hud));
+export const hudSignal = (hud: HudModel | undefined, floor: number): number =>
+  signalFromScore(hudScore(hud), floor);
 
 /**
  * One peak-hold + decay step. The value snaps up to `raw` instantly and eases

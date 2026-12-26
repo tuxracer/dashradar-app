@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHudModel } from "@/lib/detection";
+import { buildHudModel, CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import type { HudModel } from "@/lib/detection";
 import type { Detection } from "@/types";
 import {
@@ -12,8 +12,10 @@ import {
   signalFromScore,
   stepMeter,
   DECAY_PER_SEC,
-  SIGNAL_FLOOR,
 } from "@/lib/radarSignal";
+
+/** The threshold these tests run the meter at, as a lowered slider would. */
+const FLOOR = 0.5;
 
 const det = (score: number): Detection => ({
   label: "police",
@@ -27,8 +29,8 @@ const det = (score: number): Detection => ({
  */
 const hudOf = (detections: Detection[]): HudModel => buildHudModel(detections);
 
-/** The score halfway up the [SIGNAL_FLOOR, 1] band the ladder stretches over. */
-const bandMidpoint = SIGNAL_FLOOR + (1 - SIGNAL_FLOOR) / 2;
+/** The score halfway up the [FLOOR, 1] band the ladder stretches over. */
+const bandMidpoint = FLOOR + (1 - FLOOR) / 2;
 
 const rgbChannels = (color: string): [number, number, number] => {
   const match = color.match(/rgb\((\d+), (\d+), (\d+)\)/);
@@ -40,33 +42,45 @@ const rgbChannels = (color: string): [number, number, number] => {
 
 describe("hudSignal", () => {
   it("returns 0 for an undefined HUD", () => {
-    expect(hudSignal(undefined)).toBe(0);
+    expect(hudSignal(undefined, FLOOR)).toBe(0);
   });
 
   it("returns 0 when there are no detections", () => {
-    expect(hudSignal(hudOf([]))).toBe(0);
+    expect(hudSignal(hudOf([]), FLOOR)).toBe(0);
   });
 
   it("returns 0 for a score at the floor", () => {
-    expect(hudSignal(hudOf([det(SIGNAL_FLOOR)]))).toBe(0);
+    expect(hudSignal(hudOf([det(FLOOR)]), FLOOR)).toBe(0);
   });
 
   it("maps a full-confidence score to 1", () => {
-    expect(hudSignal(hudOf([det(1)]))).toBe(1);
+    expect(hudSignal(hudOf([det(1)]), FLOOR)).toBe(1);
   });
 
   it("remaps the midpoint of the [floor, 1] band to 0.5", () => {
-    expect(hudSignal(hudOf([det(bandMidpoint)]))).toBeCloseTo(0.5, 5);
+    expect(hudSignal(hudOf([det(bandMidpoint)]), FLOOR)).toBeCloseTo(0.5, 5);
   });
 
   it("takes the max score across the frame's detections", () => {
     // The strongest detection sits between two weaker ones, so a meter reading
     // the first or the last would land somewhere other than the midpoint.
     expect(
-      hudSignal(
-        hudOf([det(SIGNAL_FLOOR), det(bandMidpoint), det(SIGNAL_FLOOR)]),
-      ),
+      hudSignal(hudOf([det(FLOOR), det(bandMidpoint), det(FLOOR)]), FLOOR),
     ).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe("the meter's zero point", () => {
+  it("registers a detection that clears a lowered threshold", () => {
+    // Between a lowered slider and the built-in threshold: detected, so the
+    // meter has to show it.
+    const score = (FLOOR + CONFIDENCE_THRESHOLD) / 2;
+    expect(hudSignal(hudOf([det(score)]), FLOOR)).toBeGreaterThan(0);
+  });
+
+  it("stays at zero for the same score under a threshold above it", () => {
+    const score = (FLOOR + CONFIDENCE_THRESHOLD) / 2;
+    expect(hudSignal(hudOf([det(score)]), CONFIDENCE_THRESHOLD)).toBe(0);
   });
 });
 
@@ -83,7 +97,7 @@ describe("hudScore", () => {
     // The whole point of the raw readout: the band's midpoint reads as its own
     // score, not the 0.5 the meter's [floor, 1] stretch turns it into.
     expect(hudScore(hudOf([det(bandMidpoint)]))).toBe(bandMidpoint);
-    expect(hudScore(hudOf([det(SIGNAL_FLOOR)]))).toBe(SIGNAL_FLOOR);
+    expect(hudScore(hudOf([det(FLOOR)]))).toBe(FLOOR);
   });
 
   it("takes the max score across the frame's detections", () => {
@@ -141,14 +155,14 @@ describe("signalColor", () => {
 
 describe("signalFromScore", () => {
   it("maps scores at or below the floor to zero", () => {
-    expect(signalFromScore(SIGNAL_FLOOR)).toBe(0);
-    expect(signalFromScore(0)).toBe(0);
+    expect(signalFromScore(FLOOR, FLOOR)).toBe(0);
+    expect(signalFromScore(0, FLOOR)).toBe(0);
   });
 
   it("remaps the floor-to-one band onto zero-to-one", () => {
-    const mid = SIGNAL_FLOOR + (1 - SIGNAL_FLOOR) / 2;
-    expect(signalFromScore(mid)).toBeCloseTo(0.5);
-    expect(signalFromScore(1)).toBe(1);
+    const mid = FLOOR + (1 - FLOOR) / 2;
+    expect(signalFromScore(mid, FLOOR)).toBeCloseTo(0.5);
+    expect(signalFromScore(1, FLOOR)).toBe(1);
   });
 });
 

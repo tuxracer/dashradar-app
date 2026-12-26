@@ -105,7 +105,7 @@ export const processDetectionResult = ({
       contact = {
         image: crop.image,
         score: cropDetection.score,
-        signal: signalFromScore(cropDetection.score),
+        signal: signalFromScore(cropDetection.score, confidenceThreshold),
         box: cropDetection.box,
         direction: contactDirection(cropDetection.box),
         at,

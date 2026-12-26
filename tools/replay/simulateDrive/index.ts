@@ -123,7 +123,7 @@ export const simulateDrive = async ({
       // Only what clears the real threshold reaches the tracker and the meter.
       const confirmed = sightings.filter((d) => d.score >= threshold);
       const { tracks } = tracker.update(confirmed, landedAtMs);
-      signal = hudSignal(buildHudModel(tracks));
+      signal = hudSignal(buildHudModel(tracks), threshold);
       topScore = sightings.reduce((top, d) => Math.max(top, d.score), 0);
       if (arm.longRange) {
         planner = observeScan(

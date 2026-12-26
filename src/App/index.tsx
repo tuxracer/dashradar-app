@@ -97,6 +97,7 @@ const RadarScreen = () => {
     sceneFov,
     showDebug,
     commitModelIds,
+    confidenceThreshold,
   } = useSettings();
   // The voting view announces a detection only by asking about it. Its meter
   // is shown an empty road, so it reads as a live detector and nothing more:
@@ -328,7 +329,7 @@ const RadarScreen = () => {
           scanAt={scan?.at}
           frame={scan?.frame}
           fovDeg={sceneFov}
-          confidence={hudSignal(hud)}
+          confidence={hudSignal(hud, confidenceThreshold)}
           audioEnabled={radarAudio}
           initializing={status !== "running"}
           debug={showDebug}
@@ -338,7 +339,7 @@ const RadarScreen = () => {
         />
       ) : (
         <RadarDetectorScreen
-          confidence={hudSignal(shownHud)}
+          confidence={hudSignal(shownHud, confidenceThreshold)}
           audioEnabled={radarAudio}
           contact={voting ? undefined : contact}
           initializing={status !== "running"}

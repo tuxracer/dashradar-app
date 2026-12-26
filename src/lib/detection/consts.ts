@@ -8,7 +8,7 @@ import { MATCH_THRESHOLD } from "@/lib/detectionTracker";
  *
  * It does not survive a checkpoint change. Every release recalibrates its own
  * score distribution, so a swap means moving this to the new recommended
- * threshold, and SIGNAL_FLOOR with it.
+ * threshold.
  */
 export const CONFIDENCE_THRESHOLD = 0.8;
 
