@@ -6,6 +6,7 @@ import { SAVED_FRAME_JPEG_QUALITY } from "@/workers/detection/consts";
 import { centerCropRegion } from "@/workers/detection/inference";
 import type { FramePoint } from "@/workers/detection/inference";
 import {
+  DRAWN_BOX_CLASS,
   OFFER_CUTOUT_MIN_SIDE_PX,
   OFFER_CUTOUT_SCALE,
   ROBOFLOW_API_ORIGIN,
@@ -32,6 +33,7 @@ import type {
   LoggedOriginal,
   LoggedUpload,
   QueuedSample,
+  RateOutcome,
   Rating,
   RoboflowTarget,
   RoboflowUploader,
@@ -121,21 +123,25 @@ const fractionalBoxes = (
       ymax: ymax / square.region.side,
     }));
 
+type PixelBox = {
+  name: string;
+  xmin: number;
+  xmax: number;
+  ymin: number;
+  ymax: number;
+};
+
 /**
- * A Pascal VOC file for the square cut from a frame, in whole pixels of the
- * square. Boxes arrive as fractions of the whole frame, so each is moved into
- * the square and clipped to it, and one left with no area is dropped. With no
- * boxes the file names no objects, which is how Roboflow is told the image
- * holds nothing to find. Boxes carry the checkpoint's own class name, since
- * that is the dataset's.
+ * A Pascal VOC file for a picture, its boxes rounded to whole pixels. One left
+ * with no area is dropped, and with none left the file names no objects, which
+ * is how Roboflow is told the image holds nothing to find.
  */
-export const buildVocAnnotation = (
+const vocFile = (
   name: string,
-  square: Pick<SquareCrop, "frame" | "region">,
-  detections: readonly Detection[],
+  { width, height }: { width: number; height: number },
+  boxes: readonly PixelBox[],
 ): string => {
-  const side = Math.round(square.region.side);
-  const objects = boxesInSquare(square, detections)
+  const objects = boxes
     .map((box) => {
       const xmin = Math.round(box.xmin);
       const xmax = Math.round(box.xmax);
@@ -152,10 +158,52 @@ export const buildVocAnnotation = (
     .join("");
   return [
     `<annotation><filename>${escapeXml(name)}</filename>`,
-    `<size><width>${side}</width><height>${side}</height><depth>3</depth></size>`,
+    `<size><width>${width}</width><height>${height}</height><depth>3</depth></size>`,
     objects,
     `</annotation>`,
   ].join("");
+};
+
+/**
+ * A Pascal VOC file for the square cut from a frame. Boxes arrive as fractions
+ * of the whole frame, so each is moved into the square and clipped to it.
+ * Boxes carry the checkpoint's own class name, since that is the dataset's.
+ */
+export const buildVocAnnotation = (
+  name: string,
+  square: Pick<SquareCrop, "frame" | "region">,
+  detections: readonly Detection[],
+): string => {
+  const side = Math.round(square.region.side);
+  return vocFile(
+    name,
+    { width: side, height: side },
+    boxesInSquare(square, detections),
+  );
+};
+
+/**
+ * A Pascal VOC file for boxes drawn by hand over the picture that was sent,
+ * given as fractions of it and each clipped to it.
+ */
+const buildDrawnAnnotation = (
+  name: string,
+  size: { width: number; height: number },
+  boxes: readonly NormalizedBox[],
+): string => {
+  const along = (fraction: number, extent: number) =>
+    clamp(fraction * extent, { min: 0, max: extent });
+  return vocFile(
+    name,
+    size,
+    boxes.map((box) => ({
+      name: DRAWN_BOX_CLASS,
+      xmin: along(box.xmin, size.width),
+      xmax: along(box.xmax, size.width),
+      ymin: along(box.ymin, size.height),
+      ymax: along(box.ymax, size.height),
+    })),
+  );
 };
 
 /**
@@ -289,19 +337,14 @@ const deleteImage = async (
 };
 
 /**
- * How a queued frame was labeled, read off the verdict tag it carries. A frame
+ * How a queued frame was labeled, read off the label tag it carries. A frame
  * whose annotation could not be built still counts by its verdict, since the
  * tag reaches Roboflow either way.
  */
-const isVerdict = (tag: string): tag is Verdict =>
-  tag === "correct" || tag === "wrong";
+const LABEL_TAGS: readonly Rating[] = ["correct", "wrong", "drawn"];
 
 const ratingOf = ({ tags }: QueuedSample): Rating =>
-  tags.includes("correct")
-    ? "correct"
-    : tags.includes("wrong")
-      ? "wrong"
-      : "unrated";
+  LABEL_TAGS.find((label) => tags.includes(label)) ?? "unrated";
 
 /**
  * Cuts out the square the detector scanned, at the frame's own resolution.
@@ -419,6 +462,13 @@ const shrinkToThumbnail = async (image: Blob): Promise<Blob> => {
   }
 };
 
+const measurePicture = async (image: Blob) => {
+  const bitmap = await createImageBitmap(image);
+  const size = { width: bitmap.width, height: bitmap.height };
+  bitmap.close();
+  return size;
+};
+
 const idbRequest = <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
     request.onsuccess = () => {
@@ -527,11 +577,11 @@ export const createIndexedDbUploadLog = (): UploadLog => {
       await idbRequest((await store("readwrite")).delete(seq));
       await idbRequest((await originals("readwrite")).delete(seq));
     },
-    rate: async (seq, verdict) => {
+    rate: async (seq, rating, drawn) => {
       const entries = await store("readwrite");
       const held: unknown = await idbRequest(entries.get(seq));
       if (isUploadLogEntry(held)) {
-        await idbRequest(entries.put({ ...held, rating: verdict }, seq));
+        await idbRequest(entries.put({ ...held, rating, drawn }, seq));
       }
     },
     original: async (seq) => {
@@ -584,6 +634,7 @@ export const createRoboflowUploader = ({
   fetchFn = (...args) => fetch(...args),
   crop = cropToScannedSquare,
   thumbnail = shrinkToThumbnail,
+  measure = measurePicture,
 }: RoboflowUploaderOptions): RoboflowUploader => {
   let target: RoboflowTarget | undefined;
   let pending: SavedCapture[] = [];
@@ -596,7 +647,7 @@ export const createRoboflowUploader = ({
     awaitingVerdict: 0,
     queued: 0,
     uploaded: 0,
-    landed: { correct: 0, wrong: 0, unrated: 0 },
+    landed: { correct: 0, wrong: 0, unrated: 0, drawn: 0 },
   };
   const listeners = new Set<() => void>();
 
@@ -624,11 +675,14 @@ export const createRoboflowUploader = ({
           imageId,
           thumbnail: await thumbnail(sample.image).catch(() => undefined),
           boxes: sample.boxes,
+          drawn: sample.drawn,
           ratings: outcome === "uploaded" ? sample.ratings : undefined,
         },
         {
           image: sample.image,
-          tags: sample.tags.filter((tag) => !isVerdict(tag)),
+          tags: sample.tags.filter(
+            (tag) => !LABEL_TAGS.some((label) => label === tag),
+          ),
         },
       );
     } catch {
@@ -781,6 +835,68 @@ export const createRoboflowUploader = ({
     }
   };
 
+  /**
+   * Replaces how a logged frame is labeled on Roboflow. An unrated frame
+   * takes its annotation in place; a labeled one is deleted and queued to
+   * upload again from the kept picture.
+   */
+  const relabel = async (
+    entry: Parameters<RoboflowUploader["rate"]>[0],
+    {
+      rating,
+      annotation,
+      drawn,
+    }: {
+      rating: Rating;
+      annotation: string | undefined;
+      drawn?: readonly NormalizedBox[];
+    },
+  ): Promise<RateOutcome> => {
+    const { seq, name, project, imageId, ratings } = entry;
+    const place = parseRoboflowProject(project);
+    if (!target || !place || imageId === undefined) {
+      return "rejected";
+    }
+    const destination = { ...target, ...place };
+    try {
+      if (entry.rating === "unrated" && rating !== "unrated") {
+        await uploadAnnotation(fetchFn, destination, imageId, {
+          id: name,
+          annotation,
+        });
+        // Roboflow has the label either way; a log that cannot be written
+        // only leaves the frame reading as unrated here.
+        await log.rate(seq, rating, drawn).catch(() => undefined);
+        return "rated";
+      }
+      // Read before anything is deleted: with no picture to send again, the
+      // delete below would simply lose the frame.
+      const original = await log.original(seq).catch(() => undefined);
+      if (!original) {
+        return "rejected";
+      }
+      // Deleted before it is queued, never after: a frame uploaded while
+      // Roboflow still holds it comes back as the one about to be deleted.
+      await deleteImage(fetchFn, destination, imageId);
+      await store.put({
+        id: name,
+        image: original.image,
+        tags: [...original.tags, ...(rating === "unrated" ? [] : [rating])],
+        annotation,
+        boxes: entry.boxes,
+        drawn,
+        ratings,
+      });
+      // The upload writes its own entry when it lands.
+      await log.remove(seq).catch(() => undefined);
+      publish({ queued: await store.count().catch(() => snapshot.queued) });
+      void drain();
+      return "requeued";
+    } catch (error) {
+      return isUploadError(error) ? error.code : "rejected";
+    }
+  };
+
   return {
     getSnapshot: () => snapshot,
     subscribe: (onChange) => {
@@ -839,54 +955,31 @@ export const createRoboflowUploader = ({
       void drain();
     },
     rate: async (entry, rating) => {
-      const { seq, name, project, imageId, ratings } = entry;
-      const place = parseRoboflowProject(project);
-      const annotation = rating === "unrated" ? undefined : ratings?.[rating];
-      if (
-        !target ||
-        !place ||
-        imageId === undefined ||
-        rating === entry.rating ||
+      const annotation =
+        rating === "unrated" ? undefined : entry.ratings?.[rating];
+      return rating === entry.rating ||
         (rating !== "unrated" && annotation === undefined)
-      ) {
-        return "rejected";
-      }
-      const destination = { ...target, ...place };
+        ? "rejected"
+        : relabel(entry, { rating, annotation });
+    },
+    annotate: async (entry, boxes) => {
       try {
-        if (entry.rating === "unrated" && rating !== "unrated") {
-          await uploadAnnotation(fetchFn, destination, imageId, {
-            id: name,
-            annotation,
-          });
-          // Roboflow has the verdict either way; a log that cannot be written
-          // only leaves the frame reading as unrated here.
-          await log.rate(seq, rating).catch(() => undefined);
-          return "rated";
-        }
-        // Read before anything is deleted: with no picture to send again, the
-        // delete below would simply lose the frame.
-        const original = await log.original(seq).catch(() => undefined);
+        const original = await log.original(entry.seq);
         if (!original) {
           return "rejected";
         }
-        // Deleted before it is queued, never after: a frame uploaded while
-        // Roboflow still holds it comes back as the one about to be deleted.
-        await deleteImage(fetchFn, destination, imageId);
-        await store.put({
-          id: name,
-          image: original.image,
-          tags: [...original.tags, ...(rating === "unrated" ? [] : [rating])],
-          annotation,
-          boxes: entry.boxes,
-          ratings,
-        });
-        // The upload writes its own entry when it lands.
-        await log.remove(seq).catch(() => undefined);
-        publish({ queued: await store.count().catch(() => snapshot.queued) });
-        void drain();
-        return "requeued";
-      } catch (error) {
-        return isUploadError(error) ? error.code : "rejected";
+        const annotation = buildDrawnAnnotation(
+          entry.name,
+          await measure(original.image),
+          boxes,
+        );
+        // Nothing drawn, or nothing with any area, would mark the frame as
+        // holding nothing, which is the wrong verdict's job.
+        return annotation.includes("<object>")
+          ? await relabel(entry, { rating: "drawn", annotation, drawn: boxes })
+          : "rejected";
+      } catch {
+        return "rejected";
       }
     },
     remove: async ({ seq, project, imageId }) => {

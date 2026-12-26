@@ -17,7 +17,7 @@ type Landed = Readonly<Record<Rating, number>>;
 /** What is on the glass: the frames that landed, or why one did not. */
 type Notice = { landed: Landed } | { failure: UploadFailure };
 
-const NONE_LANDED: Landed = { correct: 0, wrong: 0, unrated: 0 };
+const NONE_LANDED: Landed = { correct: 0, wrong: 0, unrated: 0, drawn: 0 };
 
 /**
  * Developer option: says how an upload to Roboflow went, under the status
@@ -51,6 +51,7 @@ export const UploadToast = () => {
         correct: add("correct"),
         wrong: add("wrong"),
         unrated: add("unrated"),
+        drawn: add("drawn"),
       },
     });
   }

@@ -11,6 +11,12 @@ export const ROBOFLOW_BATCH_NAME = "dashradar";
 export const ROBOFLOW_SOURCE_TAG = "dashradar";
 
 /**
+ * The class a box drawn by hand is given. Drawing is for the patrol vehicle
+ * the detector missed, and this is the dataset's name for one.
+ */
+export const DRAWN_BOX_CLASS = "police";
+
+/**
  * How long a detection waits for a thumbs up or down before it is taken as a
  * thumbs down. The question covers the meter for all of it, so it is kept to
  * what a glance and a tap need.

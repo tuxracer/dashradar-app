@@ -32,10 +32,13 @@ const isRatingFiles = (value: unknown): value is RatingFiles =>
   isString(value.wrong) &&
   (value.correct === undefined || isString(value.correct));
 
-/** How a frame was labeled when it uploaded: by a verdict, or not at all. */
-export type Rating = Verdict | "unrated";
+/**
+ * How a frame is labeled on Roboflow: by a verdict on what the detector found,
+ * by boxes someone drew over it by hand, or not at all.
+ */
+export type Rating = Verdict | "unrated" | "drawn";
 
-const RATINGS: readonly Rating[] = ["correct", "wrong", "unrated"];
+const RATINGS: readonly Rating[] = ["correct", "wrong", "unrated", "drawn"];
 
 /**
  * How a queued frame ended: it reached Roboflow, or Roboflow refused it for
@@ -64,6 +67,11 @@ export type UploadLogEntry = {
    * whatever the verdict on it. Absent for a frame saved by hand.
    */
   boxes?: readonly NormalizedBox[];
+  /**
+   * The boxes drawn on it by hand, as fractions of the picture that was sent.
+   * Present exactly while the rating is "drawn".
+   */
+  drawn?: readonly NormalizedBox[];
   /** What each verdict would attach, for rating the frame from the log. */
   ratings?: RatingFiles;
   /**
@@ -79,6 +87,9 @@ export type LoggedOriginal = {
   /** Without the verdict, which a changed rating replaces. */
   tags: readonly string[];
 };
+
+const isBoxes = (value: unknown): value is NormalizedBox[] =>
+  Array.isArray(value) && value.every(isNormalizedBox);
 
 const isAbsentOr = <T>(
   value: unknown,
@@ -99,11 +110,8 @@ export const isUploadLogEntry = (value: unknown): value is UploadLogEntry =>
     value.thumbnail,
     (present): present is Blob => present instanceof Blob,
   ) &&
-  isAbsentOr(
-    value.boxes,
-    (present): present is NormalizedBox[] =>
-      Array.isArray(present) && present.every(isNormalizedBox),
-  );
+  isAbsentOr(value.boxes, isBoxes) &&
+  isAbsentOr(value.drawn, isBoxes);
 
 /** A log entry as read back, with the key that orders it. */
 export type LoggedUpload = UploadLogEntry & {
@@ -123,8 +131,15 @@ export type UploadLog = {
   add: (entry: UploadLogEntry, original?: LoggedOriginal) => Promise<void>;
   /** Removes an entry and the picture kept with it. */
   remove: (seq: number) => Promise<void>;
-  /** Record a verdict given after the fact. An entry no longer held is left. */
-  rate: (seq: number, verdict: Verdict) => Promise<void>;
+  /**
+   * Record a label given after the fact, with the boxes if they were drawn by
+   * hand. An entry no longer held is left.
+   */
+  rate: (
+    seq: number,
+    rating: Exclude<Rating, "unrated">,
+    drawn?: readonly NormalizedBox[],
+  ) => Promise<void>;
   /**
    * The picture kept with an entry. Read one at a time, and never by `list`,
    * so the sheet of thumbnails stays cheap however large these are.
@@ -158,6 +173,8 @@ export type QueuedSample = {
    * reads it; what Roboflow is told is the annotation.
    */
   boxes?: readonly NormalizedBox[];
+  /** The boxes drawn on it by hand, for the log to carry. */
+  drawn?: readonly NormalizedBox[];
   /** What each verdict would attach, for the log to carry. */
   ratings?: RatingFiles;
 };
@@ -284,7 +301,20 @@ export type RoboflowUploader = {
       LoggedUpload,
       "seq" | "name" | "project" | "imageId" | "ratings" | "rating" | "boxes"
     >,
-    rating: Rating,
+    rating: Exclude<Rating, "drawn">,
+  ) => Promise<RateOutcome>;
+  /**
+   * Label a logged frame with boxes drawn over it by hand, as fractions of
+   * the picture that was sent, replacing whatever it was labeled with. Lands
+   * the way a changed rating does, and needs the kept picture either way,
+   * since the annotation is written in that picture's pixels.
+   */
+  annotate: (
+    entry: Pick<
+      LoggedUpload,
+      "seq" | "name" | "project" | "imageId" | "ratings" | "rating" | "boxes"
+    >,
+    boxes: readonly NormalizedBox[],
   ) => Promise<RateOutcome>;
   /**
    * Delete a logged frame from its Roboflow project, then from the log.
@@ -315,4 +345,6 @@ export type RoboflowUploaderOptions = {
   ) => Promise<SquareCrop>;
   /** Test seam: defaults to shrinking on a canvas. */
   thumbnail?: (image: Blob) => Promise<Blob>;
+  /** Test seam: defaults to decoding the picture for its size in pixels. */
+  measure?: (image: Blob) => Promise<{ width: number; height: number }>;
 };
