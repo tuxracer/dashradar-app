@@ -287,8 +287,8 @@ export type RoboflowUploader = {
    */
   accept: (saved: SavedCapture) => boolean;
   /**
-   * Whether a detection is held for a verdict. Off, which is how it starts,
-   * detections upload unlabeled and whatever was waiting is dropped.
+   * Whether a frame saved by hand is held for a verdict. Off, which is how it
+   * starts, those upload unlabeled. A detection is held either way.
    */
   setAsking: (asking: boolean) => void;
   /** Label every detection waiting for a verdict and queue it. */
