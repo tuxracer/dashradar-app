@@ -16,6 +16,7 @@ import { roboflowImageUrl } from "@/lib/roboflowUpload";
 import type { LoggedUpload, Rating, UploadLogPage } from "@/lib/roboflowUpload";
 import type { NormalizedBox } from "@/types";
 import {
+  CONFIDENCE_WORD,
   DELETE_CONFIRM_MESSAGE,
   DELETE_FAILED_TEXT,
   DELETED_TEXT,
@@ -45,6 +46,8 @@ const dayFormat = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
 });
+
+const percentFormat = new Intl.NumberFormat(undefined, { style: "percent" });
 
 const EMPTY_PAGE: UploadLogPage = { entries: [], total: 0 };
 
@@ -500,6 +503,14 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
                 {labelOf(selected)}
               </span>
             </span>
+            {selected.confidence !== undefined && (
+              <span
+                data-testid="upload-log-confidence"
+                className="text-base font-bold tabular-nums tracking-[0.14em] text-white/90"
+              >
+                {percentFormat.format(selected.confidence)} {CONFIDENCE_WORD}
+              </span>
+            )}
             <span className="break-words text-sm font-medium text-white/60">
               {dayFormat.format(selected.at)} · {selected.project}
               <br />

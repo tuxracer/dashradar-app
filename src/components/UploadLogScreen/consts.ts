@@ -57,6 +57,9 @@ export const LOG_TOAST_MS = 3_000;
 export const DELETE_CONFIRM_MESSAGE =
   "Delete this frame from Roboflow and from the log?";
 
+/** What follows the detector's score on the opened frame. */
+export const CONFIDENCE_WORD = "CONFIDENCE";
+
 /** What a frame Roboflow would not take reads as, in place of its rating. */
 export const REFUSED_TEXT = "REFUSED";
 
