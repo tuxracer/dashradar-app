@@ -46,6 +46,8 @@ const HALVES: readonly {
   },
 ];
 
+const percentFormat = new Intl.NumberFormat(undefined, { style: "percent" });
+
 /**
  * The time left before silence is taken as an answer, drawn as the background
  * of the half it will be taken as filling up. Keyed by its deadline, so a new
@@ -148,6 +150,12 @@ export const VerdictButtons = () => {
   // Nothing was detected in the frame being asked about: there are no boxes
   // to be right about, so the other answer is to upload it as it is.
   const bare = chosen?.bare ?? offered?.detections.length === 0;
+  // The score of the detection the picture is cut around, which is the
+  // strongest one in the frame.
+  const confidence = offered?.detections.reduce<number | undefined>(
+    (top, { score }) => (top === undefined || score > top ? score : top),
+    undefined,
+  );
   const unanswered: Verdict = bare ? "correct" : "wrong";
   return (
     <>
@@ -193,12 +201,22 @@ export const VerdictButtons = () => {
         );
       })}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 top-16 z-40 flex items-center justify-center portrait:items-start portrait:pt-[6vh]">
-        <canvas
-          ref={pictureRef}
-          data-testid="verdict-picture"
-          data-drawn="false"
-          className="size-[min(56vh,40vw)] rounded border-2 border-white/40 bg-surface data-[drawn=false]:invisible portrait:size-[min(26vh,72vw)]"
-        />
+        <div className="relative">
+          <canvas
+            ref={pictureRef}
+            data-testid="verdict-picture"
+            data-drawn="false"
+            className="peer block size-[min(56vh,40vw)] rounded border-2 border-white/40 bg-surface data-[drawn=false]:invisible portrait:size-[min(26vh,72vw)]"
+          />
+          {confidence !== undefined && (
+            <span
+              data-testid="verdict-confidence"
+              className="absolute inset-x-0.5 bottom-0.5 rounded-b bg-surface/75 py-[0.6vh] text-center text-[min(6vh,1.75rem)] font-bold tabular-nums leading-none tracking-[0.08em] text-white peer-data-[drawn=false]:invisible"
+            >
+              {percentFormat.format(confidence)}
+            </span>
+          )}
+        </div>
       </div>
     </>
   );
