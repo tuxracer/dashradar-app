@@ -75,6 +75,7 @@ const TOGGLE_ROWS: ReadonlyArray<{
   { label: "Zoom indicator", key: "zoomIndicator", afterTap: true },
   { label: "Round-trip", key: "roundTripIndicator", afterTap: true },
   { label: "Scan interval", key: "scanIntervalIndicator", afterTap: true },
+  { label: "Resolution", key: "resolutionIndicator", afterTap: true },
   { label: "Sweep", key: "sweepScan", afterTap: false },
   { label: "Profile operations", key: "profileOperations", afterTap: true },
   { label: "Tap to save frame", key: "tapToSaveFrame", afterTap: true },

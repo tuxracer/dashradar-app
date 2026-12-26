@@ -100,8 +100,10 @@ export const DeveloperScreen = ({
     roundTripIndicator,
     toggleRoundTripIndicator,
     scanIntervalIndicator,
+    resolutionIndicator,
     sweepScan,
     toggleScanIntervalIndicator,
+    toggleResolutionIndicator,
     toggleSweepScan,
     cameraPreview,
     toggleCameraPreview,
@@ -222,6 +224,17 @@ export const DeveloperScreen = ({
           description="Shows the time between scans in the status bar."
           on={scanIntervalIndicator}
           onToggle={toggleScanIntervalIndicator}
+        />
+      ),
+    },
+    {
+      key: "resolutionIndicator",
+      row: (
+        <ToggleRow
+          label="Resolution"
+          description="Shows the camera feed's size in the status bar."
+          on={resolutionIndicator}
+          onToggle={toggleResolutionIndicator}
         />
       ),
     },
