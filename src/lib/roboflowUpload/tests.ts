@@ -348,23 +348,30 @@ describe("createRoboflowUploader", () => {
     expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
   });
 
-  it("uploads a detection unlabeled, unasked, while nobody is being asked", async () => {
-    const { uploader, calls } = harness(ok);
+  it("asks about a detection whatever the glass is showing, and sends nothing unasked", async () => {
+    const { uploader, calls, store } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.setAsking(false);
     uploader.accept(saved("a.jpg"));
     await settle();
-    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
-    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
+    expect(calls).toHaveLength(0);
+    expect(store.samples.size).toBe(0);
+    // Unanswered, it goes up as wrong like any other detection.
+    await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS);
+    expect(uploader.getSnapshot().landed).toMatchObject({
+      wrong: 1,
+      unrated: 0,
+    });
   });
 
-  it("drops the question and its frames when asking stops", async () => {
+  it("keeps a detection's question up when asking stops", async () => {
     const { uploader, calls } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("a.jpg"));
     uploader.setAsking(false);
     await settle();
-    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
     expect(calls).toHaveLength(0);
   });
 
@@ -581,6 +588,7 @@ describe("createRoboflowUploader", () => {
     uploader.setTarget(TARGET);
     uploader.setAsking(false);
     uploader.accept(saved("a.jpg"));
+    uploader.resolve("correct");
     uploader.accept(saved("hand.jpg", "manual"));
     await settle();
     const byName = (name: string) =>
@@ -647,8 +655,12 @@ describe("createRoboflowUploader", () => {
   const uploadUnrated = async () => {
     const built = harness(ok);
     built.uploader.setTarget(TARGET);
-    built.uploader.setAsking(false);
+    // A detection only ever lands unrated by having its rating taken off.
     built.uploader.accept(saved("a.jpg"));
+    built.uploader.resolve("wrong");
+    await settle();
+    const [rated] = (await built.uploader.readLog(1)).entries;
+    await built.uploader.rate(rated, "unrated");
     await settle();
     built.calls.length = 0;
     const [entry] = (await built.uploader.readLog(1)).entries;
@@ -871,7 +883,7 @@ describe("createRoboflowUploader", () => {
     );
     uploader.setTarget(TARGET);
     uploader.setAsking(false);
-    uploader.accept(saved("a.jpg"));
+    uploader.accept(saved("hand.jpg", "manual"));
     await settle();
     online = false;
     const [entry] = (await uploader.readLog(1)).entries;
@@ -899,7 +911,7 @@ describe("createRoboflowUploader", () => {
     );
     uploader.setTarget(TARGET);
     uploader.setAsking(false);
-    uploader.accept(saved("a.jpg"));
+    uploader.accept(saved("hand.jpg", "manual"));
     await settle();
     online = false;
     const [entry] = (await uploader.readLog(1)).entries;

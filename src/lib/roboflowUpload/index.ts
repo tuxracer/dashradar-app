@@ -620,8 +620,8 @@ export const createIndexedDbUploadLog = (): UploadLog => {
 /**
  * Sends saved frames to a Roboflow project, each cut down to the square the
  * detector scanned. A frame someone asked for by hand
- * is queued unlabeled at once, as is a detection, while nobody is being asked.
- * While someone is, every frame first waits for a thumbs up or down: up attaches the model's boxes, down marks the image as holding
+ * is queued unlabeled at once while nobody is being asked. A detection always
+ * waits for a thumbs up or down first, as does every frame while asking: up attaches the model's boxes, down marks the image as holding
  * nothing, and no answer within VERDICT_OFFER_MS counts as a thumbs down. A
  * detection inside VERDICT_COOLDOWN_MS of the last question is not sent at
  * all, so nothing detected while asking ever uploads unrated. Every
@@ -923,15 +923,18 @@ export const createRoboflowUploader = ({
       if (!target) {
         return false;
       }
-      if (!asking) {
+      const byHand = saved.capture.trigger === "manual";
+      if (byHand && !asking) {
         void queueSaved(saved, undefined);
         return true;
       }
-      // While asking, every frame is sent with a verdict or not at all. A
-      // detection that lands in the quiet spell is taken and dropped, and the
-      // oldest waiting frame makes room the same way. A frame saved by hand
-      // is asked about whenever it comes, since someone just asked for it.
-      if (saved.capture.trigger !== "manual" && Date.now() < quietUntil) {
+      // A detection is sent with a verdict or not at all, whatever the glass
+      // is showing: this is the one place it could slip through unrated, so
+      // nothing here depends on the view. One that lands in the quiet spell
+      // is taken and dropped, and the oldest waiting frame makes room the
+      // same way. A frame saved by hand while asking is asked about whenever
+      // it comes, since someone just asked for it.
+      if (!byHand && Date.now() < quietUntil) {
         return true;
       }
       pending = [...pending, saved].slice(-VERDICT_PENDING_MAX);
@@ -950,9 +953,6 @@ export const createRoboflowUploader = ({
     },
     setAsking: (next) => {
       asking = next;
-      if (!next) {
-        takePending();
-      }
     },
     resolve: settlePending,
     flush: () => {
