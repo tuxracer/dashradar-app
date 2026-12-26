@@ -3,7 +3,6 @@
 // TopK, which parks this graph's TopK on CPU and makes graph capture impossible.
 import { env, InferenceSession, Tensor } from "onnxruntime-web/webgpu";
 import { isWebKitUa } from "@/lib/browserEngine";
-import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import {
   BUILT_IN_MODELS,
   DEFAULT_MODEL,
@@ -846,7 +845,7 @@ self.onmessage = (event: MessageEvent<unknown>) => {
     zoom: request.zoom ?? ZOOM_OFF,
     center: request.center,
     source: request.source,
-    confidenceThreshold: request.confidenceThreshold ?? CONFIDENCE_THRESHOLD,
+    confidenceThreshold: request.confidenceThreshold,
     forceScan: request.forceScan ?? false,
   });
 };

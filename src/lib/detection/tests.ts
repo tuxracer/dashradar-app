@@ -12,6 +12,13 @@ import {
 import { ZOOM_2X } from "@/workers/detection/consts";
 import { centerCropRegion } from "@/workers/detection/inference";
 
+/** enrichDetections at the default threshold unless a test names another. */
+const enrich = (
+  raw: unknown,
+  threshold: number = CONFIDENCE_THRESHOLD,
+  scanRegion?: NormalizedBox,
+) => enrichDetections(raw, threshold, scanRegion);
+
 const box = (
   xmin: number,
   ymin: number,
@@ -28,7 +35,7 @@ const detection = (overrides: Partial<Detection> = {}): Detection => ({
 
 describe("enrichDetections", () => {
   it("keeps whatever class the model reported", () => {
-    const result = enrichDetections([
+    const result = enrich([
       { label: "bicycle", score: 0.92, box: box(0.1, 0.1, 0.3, 0.3) },
     ]);
 
@@ -37,7 +44,7 @@ describe("enrichDetections", () => {
   });
 
   it("drops low-confidence detections", () => {
-    const result = enrichDetections(
+    const result = enrich(
       [
         {
           label: "police",
@@ -51,7 +58,7 @@ describe("enrichDetections", () => {
   });
 
   it("keeps a detection just above the threshold", () => {
-    const result = enrichDetections(
+    const result = enrich(
       [
         {
           label: "police",
@@ -65,14 +72,14 @@ describe("enrichDetections", () => {
   });
 
   it("ignores malformed entries and non-arrays", () => {
-    expect(enrichDetections("junk")).toEqual([]);
-    expect(
-      enrichDetections([{ label: "police", score: "high", box: {} }, 42]),
-    ).toEqual([]);
+    expect(enrich("junk")).toEqual([]);
+    expect(enrich([{ label: "police", score: "high", box: {} }, 42])).toEqual(
+      [],
+    );
   });
 
   it("keeps a detection below the default threshold when given a lower one", () => {
-    const result = enrichDetections(
+    const result = enrich(
       [{ label: "police", score: 0.3, box: box(0.1, 0.1, 0.3, 0.3) }],
       0.2,
     );
@@ -80,7 +87,7 @@ describe("enrichDetections", () => {
   });
 
   it("drops a detection below the explicit threshold", () => {
-    const result = enrichDetections(
+    const result = enrich(
       [{ label: "police", score: 0.3, box: box(0.1, 0.1, 0.3, 0.3) }],
       0.4,
     );
@@ -88,7 +95,7 @@ describe("enrichDetections", () => {
   });
 
   it("filters at the default threshold with no threshold argument", () => {
-    const result = enrichDetections(
+    const result = enrich(
       [
         {
           label: "police",
@@ -102,7 +109,7 @@ describe("enrichDetections", () => {
   });
 
   it("folds car and truck into the one vehicle class, keeping the raw word", () => {
-    const result = enrichDetections([
+    const result = enrich([
       { label: "car", score: 0.9, box: box(0.1, 0.1, 0.3, 0.3) },
       { label: "Truck", score: 0.9, box: box(0.5, 0.5, 0.7, 0.7) },
     ]);
@@ -118,7 +125,7 @@ describe("enrichDetections", () => {
   });
 
   it("leaves labels outside the fold untouched, with no raw word attached", () => {
-    const result = enrichDetections([
+    const result = enrich([
       { label: "police", score: 0.9, box: box(0.1, 0.1, 0.3, 0.3) },
       // Exact match only: a custom checkpoint's compound name keeps its word.
       { label: "fire truck", score: 0.9, box: box(0.5, 0.5, 0.7, 0.7) },
@@ -132,7 +139,7 @@ describe("enrichDetections", () => {
   });
 
   it("collapses overlapping same-class boxes to the strongest, with its raw word", () => {
-    const result = enrichDetections([
+    const result = enrich([
       { label: "truck", score: 0.88, box: box(0.42, 0.52, 0.62, 0.82) },
       { label: "car", score: 0.9, box: box(0.4, 0.5, 0.6, 0.8) },
     ]);
@@ -148,7 +155,7 @@ describe("enrichDetections", () => {
     // IoU ~0.44 here: for the alternation bug to exist at all, the pair must
     // overlap above the tracker's cross-frame match floor, so the dedupe floor
     // has to sit exactly there, not at a higher round number.
-    const result = enrichDetections([
+    const result = enrich([
       { label: "car", score: 0.9, box: box(0.4, 0.5, 0.6, 0.8) },
       { label: "truck", score: 0.88, box: box(0.47, 0.52, 0.67, 0.82) },
     ]);
@@ -158,7 +165,7 @@ describe("enrichDetections", () => {
   it("keeps same-class neighbors whose boxes only brush each other", () => {
     // Two real cars side by side overlap a little; only near-coincident boxes
     // are the double-fired pair the dedupe exists for.
-    const result = enrichDetections([
+    const result = enrich([
       { label: "car", score: 0.9, box: box(0.2, 0.5, 0.45, 0.8) },
       { label: "car", score: 0.88, box: box(0.4, 0.5, 0.65, 0.8) },
     ]);
@@ -167,7 +174,7 @@ describe("enrichDetections", () => {
 
   it("keeps overlapping boxes of different classes", () => {
     // A person standing in front of a vehicle is two objects, not a duplicate.
-    const result = enrichDetections([
+    const result = enrich([
       { label: "car", score: 0.9, box: box(0.4, 0.5, 0.6, 0.8) },
       { label: "person", score: 0.88, box: box(0.42, 0.52, 0.62, 0.82) },
     ]);
@@ -178,9 +185,9 @@ describe("enrichDetections", () => {
     // A landscape frame's centered square region, the world the model saw.
     const region = scanRegionBox({ width: 1280, height: 720 });
     const hood = [{ label: "car", score: 0.9, box: box(0.23, 0.75, 0.77, 1) }];
-    expect(enrichDetections(hood, undefined, region)).toHaveLength(0);
+    expect(enrich(hood, undefined, region)).toHaveLength(0);
     // Without the region the geometry means nothing, so nothing is dropped.
-    expect(enrichDetections(hood, undefined)).toHaveLength(1);
+    expect(enrich(hood, undefined)).toHaveLength(1);
   });
 });
 

@@ -196,6 +196,7 @@ export const createDetectionEngine = ({
     sceneGate: true,
     zoom: ZOOM_OFF,
     longRange: false,
+    // Only until the settings push the value in force, before any scan.
     confidenceThreshold: CONFIDENCE_THRESHOLD,
     consoleDiagnostics: false,
   });
