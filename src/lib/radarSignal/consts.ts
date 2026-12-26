@@ -1,18 +1,9 @@
-import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
-
 /**
  * Peak-hold falloff per second. Results land a second or more apart, so this has
  * to be slow enough for the peak to bridge consecutive ones or the meter
  * whipsaws on score jitter. Attack stays instant: latch on fast, fall off slow.
  */
 export const DECAY_PER_SEC = 0.15;
-
-/**
- * Scores at or below this map to zero, so the meter spends its range on the band
- * that can arrive. Imported rather than copied: below the threshold wastes the
- * bottom of the range, above it reads real detections as no signal.
- */
-export const SIGNAL_FLOOR = CONFIDENCE_THRESHOLD;
 
 /**
  * Bracket color at the weakest signal (amber, the app accent), as an [r, g, b]

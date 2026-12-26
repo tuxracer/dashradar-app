@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { FAINT_THRESHOLD } from "@/lib/detection";
 import { processDetectionResult } from "@/lib/processDetectionResult";
-import { SIGNAL_FLOOR } from "@/lib/radarSignal";
 import type { Detection, RawDetection } from "@/types";
 
 /** Fake bitmap; the function only carries or discards it, never draws it. */
@@ -89,7 +88,8 @@ describe("processDetectionResult", () => {
   });
 
   it("builds a contact from a valid crop, with the remapped signal and heading", () => {
-    const midBand = SIGNAL_FLOOR + (1 - SIGNAL_FLOOR) / 2;
+    // Halfway up the band above the threshold this result is filtered at.
+    const midBand = 0.5 + (1 - 0.5) / 2;
     const image = bitmap();
     const result = processDetectionResult({
       detections: [police(midBand)],

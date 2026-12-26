@@ -10,7 +10,6 @@ import { DEFAULT_MODEL } from "@/lib/detectionModels";
 import type { DetectionModel } from "@/lib/detectionModels";
 import type { DetectionSaver } from "@/lib/detectionSaver";
 import type { DetectionTelemetry } from "@/lib/detectionTelemetry";
-import { SIGNAL_FLOOR } from "@/lib/radarSignal";
 import { CANDIDATE_FLOOR } from "@/lib/scanPlanner";
 import type { RawDetection } from "@/types";
 import { INPUT_SIZE, ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
@@ -835,9 +834,9 @@ describe("contact", () => {
 
   it("exposes a contact built from the cropped detection", () => {
     const { engine, worker } = withContact();
-    // A score halfway up the [SIGNAL_FLOOR, 1] band remaps to 0.5 signal;
+    // A score halfway up the band above the threshold remaps to 0.5 signal;
     // center-x 0.2 is left.
-    const midBand = SIGNAL_FLOOR + (1 - SIGNAL_FLOOR) / 2;
+    const midBand = CONFIDENCE_THRESHOLD + (1 - CONFIDENCE_THRESHOLD) / 2;
     worker.emit({
       type: "detections",
       detections: [policeDetection(midBand, 0.15, 0.25)],
