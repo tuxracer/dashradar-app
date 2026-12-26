@@ -126,8 +126,11 @@ export type WorkerRequest =
        * coordinates either way.
        */
       source?: { width: number; height: number };
-      /** Minimum confidence for this frame's decode, filtered inside the worker. */
-      confidenceThreshold?: number;
+      /**
+       * Minimum confidence for this frame's decode, filtered inside the worker.
+       * Required: the worker holds no threshold of its own to fall back on.
+       */
+      confidenceThreshold: number;
       /**
        * Run inference whatever the scene-change gate makes of the frame. The
        * worker measures the movement, but the sender decides when skipping has
@@ -172,8 +175,7 @@ export const isWorkerRequest = (value: unknown): value is WorkerRequest => {
     (value.zoom === undefined || isNumber(value.zoom)) &&
     (value.center === undefined || isFramePoint(value.center)) &&
     (value.source === undefined || isFrameSize(value.source)) &&
-    (value.confidenceThreshold === undefined ||
-      isNumber(value.confidenceThreshold)) &&
+    isNumber(value.confidenceThreshold) &&
     (value.forceScan === undefined || isBoolean(value.forceScan))
   );
 };

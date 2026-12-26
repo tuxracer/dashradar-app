@@ -76,21 +76,23 @@ describe("isWorkerRequest", () => {
   it("accepts detect with and without the includeCrop flag", () => {
     vi.stubGlobal("ImageBitmap", FakeImageBitmap);
     const frame = new FakeImageBitmap();
-    expect(isWorkerRequest({ type: "detect", frame })).toBe(true);
-    expect(isWorkerRequest({ type: "detect", frame, includeCrop: true })).toBe(
-      true,
-    );
-    expect(isWorkerRequest({ type: "detect", frame, includeCrop: false })).toBe(
-      true,
-    );
+    const detect = { type: "detect", frame, confidenceThreshold: 0.3 };
+    expect(isWorkerRequest(detect)).toBe(true);
+    expect(isWorkerRequest({ ...detect, includeCrop: true })).toBe(true);
+    expect(isWorkerRequest({ ...detect, includeCrop: false })).toBe(true);
   });
 
   it("rejects a non-boolean includeCrop", () => {
     vi.stubGlobal("ImageBitmap", FakeImageBitmap);
     const frame = new FakeImageBitmap();
-    expect(isWorkerRequest({ type: "detect", frame, includeCrop: "no" })).toBe(
-      false,
-    );
+    expect(
+      isWorkerRequest({
+        type: "detect",
+        frame,
+        confidenceThreshold: 0.3,
+        includeCrop: "no",
+      }),
+    ).toBe(false);
   });
 
   it("accepts a detect message carrying a numeric confidenceThreshold", () => {
@@ -99,6 +101,12 @@ describe("isWorkerRequest", () => {
     expect(
       isWorkerRequest({ type: "detect", frame, confidenceThreshold: 0.3 }),
     ).toBe(true);
+  });
+
+  it("rejects a detect message that names no confidenceThreshold", () => {
+    vi.stubGlobal("ImageBitmap", FakeImageBitmap);
+    const frame = new FakeImageBitmap();
+    expect(isWorkerRequest({ type: "detect", frame })).toBe(false);
   });
 
   it("rejects a non-number confidenceThreshold", () => {

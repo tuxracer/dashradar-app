@@ -5,7 +5,6 @@ import { centerCropRegion } from "@/workers/detection/inference";
 import type { FramePoint } from "@/workers/detection/inference";
 import { iou } from "@/lib/detectionTracker";
 import {
-  CONFIDENCE_THRESHOLD,
   DUPLICATE_IOU_THRESHOLD,
   NORMALIZED_CLASSES,
   OWN_HOOD_MAX_BOTTOM_GAP,
@@ -99,7 +98,9 @@ const dedupeDetections = (detections: Detection[]): Detection[] => {
 };
 
 /**
- * Validate raw worker output and keep what clears the threshold. There is no
+ * Validate raw worker output and keep what clears the threshold, which the
+ * caller hands in: the threshold in force is one value held in settings, and
+ * a default here would be a second one. There is no
  * allowlist: every label the model emits is kept, though it surfaces as its
  * normalized class and same-class duplicates collapse to the strongest box.
  * With a `scanRegion`, boxes shaped like the camera car's own hood are dropped
@@ -107,7 +108,7 @@ const dedupeDetections = (detections: Detection[]): Detection[] => {
  */
 export const enrichDetections = (
   raw: unknown,
-  threshold: number = CONFIDENCE_THRESHOLD,
+  threshold: number,
   scanRegion?: NormalizedBox,
 ): Detection[] => {
   if (!Array.isArray(raw)) {
