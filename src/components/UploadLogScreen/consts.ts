@@ -11,11 +11,18 @@ export const LOG_STAGGER_TILES = 12;
  */
 export const LOG_PAGE_SIZE = 60;
 
-/** What the opened frame reads when a rating given from the log did not land. */
-export const RATE_FAILED_TEXT = "NOT SENT, TRY AGAIN";
-
-/** What the opened frame reads when deleting it from Roboflow did not work. */
+/**
+ * What the screen's toast reads for each way a rating or a deletion made here
+ * can end. Roboflow answering is the only proof either one happened, so both
+ * outcomes are said out loud.
+ */
+export const RATED_TEXT = "RATED";
+export const RATE_FAILED_TEXT = "NOT RATED, TRY AGAIN";
+export const DELETED_TEXT = "DELETED";
 export const DELETE_FAILED_TEXT = "NOT DELETED, TRY AGAIN";
+
+/** How long that toast stays up, in milliseconds. */
+export const LOG_TOAST_MS = 3_000;
 
 /** Confirmation asked before a frame is deleted from Roboflow and the log. */
 export const DELETE_CONFIRM_MESSAGE =
