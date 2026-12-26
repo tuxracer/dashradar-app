@@ -36,6 +36,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   zoomIndicator: false,
   roundTripIndicator: false,
   scanIntervalIndicator: false,
+  sweepScan: false,
   cameraPreview: false,
   detectionView: false,
   rawConfidence: false,

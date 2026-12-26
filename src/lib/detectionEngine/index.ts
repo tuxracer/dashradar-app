@@ -49,11 +49,13 @@ import type { Contact } from "@/lib/processDetectionResult";
 import { processDetectionResult } from "@/lib/processDetectionResult";
 import {
   CANDIDATE_FLOOR,
+  advanceSweep,
   fixedView,
   initialPlannerState,
   observeScan,
   observeSkip,
   planView,
+  sweepView,
 } from "@/lib/scanPlanner";
 import type { ScanView } from "@/lib/scanPlanner";
 import { waitForServiceWorkerControl } from "@/lib/serviceWorker";
@@ -196,6 +198,7 @@ export const createDetectionEngine = ({
     sceneGate: true,
     zoom: ZOOM_OFF,
     longRange: false,
+    sweep: false,
     // Only until the settings push the value in force, before any scan.
     confidenceThreshold: CONFIDENCE_THRESHOLD,
     consoleDiagnostics: false,
@@ -361,7 +364,10 @@ export const createDetectionEngine = ({
    * Kept here rather than in the worker, which cannot see a pause or a recycle.
    * Per view, or a busy wide view would vouch for a far tile nobody has scanned.
    */
-  const lastScanAt = new Map<ScanView["kind"], number>();
+  const lastScanAt = new Map<string, number>();
+  /** One entry per place a view reads, so each sweep position has its own. */
+  const viewKey = ({ kind, center }: ScanView) =>
+    `${kind}:${center.x}:${center.y}`;
   let debug: DebugSnapshot = INITIAL_DEBUG;
   /**
    * When the worker last answered a frame. Cleared with the pump, so the first
@@ -567,7 +573,7 @@ export const createDetectionEngine = ({
    * engine's to see and none the worker's.
    */
   const forceScan = (sceneGate: boolean, view: ScanView): boolean => {
-    const scannedAt = lastScanAt.get(view.kind);
+    const scannedAt = lastScanAt.get(viewKey(view));
     return (
       !sceneGate ||
       view.kind === "look" ||
@@ -776,26 +782,28 @@ export const createDetectionEngine = ({
               frame.view.center,
             )
           : undefined;
-        const { confidenceThreshold, longRange } = settings$.value;
+        const { confidenceThreshold, longRange, sweep } = settings$.value;
         if (frame) {
-          lastScanAt.set(frame.view.kind, at);
+          lastScanAt.set(viewKey(frame.view), at);
           // The planner alone sees the weak sightings a long-range scan decodes.
           // processDetectionResult below filters at the real threshold, so none
           // of them reaches the tracker, the meter, or the beeper.
-          planner = longRange
-            ? observeScan(
-                planner,
-                frame.view,
-                { width: frame.width, height: frame.height },
-                enrichDetections(
-                  message.detections,
-                  Math.min(confidenceThreshold, CANDIDATE_FLOOR),
-                  scanRegion,
-                ),
-                confidenceThreshold,
-                at,
-              )
-            : initialPlannerState();
+          planner = sweep
+            ? advanceSweep(planner)
+            : longRange
+              ? observeScan(
+                  planner,
+                  frame.view,
+                  { width: frame.width, height: frame.height },
+                  enrichDetections(
+                    message.detections,
+                    Math.min(confidenceThreshold, CANDIDATE_FLOOR),
+                    scanRegion,
+                  ),
+                  confidenceThreshold,
+                  at,
+                )
+              : initialPlannerState();
         }
         const result = processDetectionResult({
           detections: message.detections,
@@ -963,6 +971,7 @@ export const createDetectionEngine = ({
       const {
         zoom,
         longRange,
+        sweep,
         includeContact,
         saveDetections,
         confidenceThreshold,
@@ -974,7 +983,11 @@ export const createDetectionEngine = ({
       // A cutout and a saved frame both need the picture the boxes map onto.
       const wholeFrame = includeContact || includeFrame;
       const viewFor = (source: Size) =>
-        longRange ? planView(planner, source) : fixedView(zoom);
+        sweep
+          ? sweepView(planner.turn, source, zoom)
+          : longRange
+            ? planView(planner, source)
+            : fixedView(zoom);
       return captureFrame(video, viewFor, !wholeFrame).pipe(
         switchMap(({ frame, captureMs, source, view }) =>
           merge(

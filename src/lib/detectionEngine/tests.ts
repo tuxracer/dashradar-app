@@ -128,6 +128,7 @@ const DEFAULT_ENGINE_SETTINGS: EngineSettings = {
   sceneGate: true,
   zoom: ZOOM_OFF,
   longRange: false,
+  sweep: false,
   confidenceThreshold: CONFIDENCE_THRESHOLD,
   consoleDiagnostics: false,
 };
@@ -1138,6 +1139,36 @@ describe("long range", () => {
     worker.emit({ type: "detections", detections, timing });
     await vi.advanceTimersByTimeAsync(MIN_FRAME_INTERVAL_MS);
   };
+
+  it("sweeps the frame side to side, one scan per square, and starts over", async () => {
+    const built = testEngine();
+    built.engine.updateSettings({ ...DEFAULT_ENGINE_SETTINGS, sweep: true });
+    built.worker.emit({ type: "ready" });
+    built.engine.setInputs({ video: fakeVideo(1920, 1080) });
+    await vi.advanceTimersByTimeAsync(0);
+    await answer(built.worker);
+    await answer(built.worker);
+    const centers = detects(built.worker).map(({ center }) => center?.x);
+    expect(centers).toHaveLength(3);
+    // Left of the middle, right of it, then left again: no extra scans.
+    expect(centers[0]).toBeLessThan(0.5);
+    expect(centers[1]).toBeGreaterThan(0.5);
+    expect(centers[2]).toBe(centers[0]);
+  });
+
+  it("keeps a vehicle seen on one side through the scan of the other", async () => {
+    const built = testEngine();
+    built.engine.updateSettings({ ...DEFAULT_ENGINE_SETTINGS, sweep: true });
+    built.worker.emit({ type: "ready" });
+    built.engine.setInputs({ video: fakeVideo(1920, 1080) });
+    await vi.advanceTimersByTimeAsync(0);
+    await answer(built.worker, [
+      { label: "police", score: 0.95, box: distantBox },
+    ]);
+    // The other side's scan cannot see it, and must not read as it leaving.
+    await answer(built.worker, []);
+    expect(built.engine.getSnapshot().hud?.top?.score).toBe(0.95);
+  });
 
   it("takes turns between the wide view and a tile instead of adding scans", async () => {
     const { worker } = await scanningLongRange();

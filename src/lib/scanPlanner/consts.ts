@@ -47,3 +47,9 @@ export const FOLLOW_WIDE_EVERY = 3;
  * which is where a level dash mount puts the horizon.
  */
 export const FAR_VIEW_CENTER = { x: 0.5, y: 0.5 } as const;
+
+/**
+ * How far past a whole number of squares a frame's shape may run before the
+ * sweep adds a view for the remainder, as a fraction of a square.
+ */
+export const SWEEP_FIT_EPSILON = 0.01;

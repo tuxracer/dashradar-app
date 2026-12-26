@@ -3,9 +3,10 @@ import type { FramePoint } from "@/workers/detection/inference";
 /**
  * What a scan is for. `wide` is the whole centered square shrunk to the model's
  * input; `far` is a tile of native camera pixels on the horizon; `look` is the
- * same tile aimed at something a scan just reported.
+ * same tile aimed at something a scan just reported; `sweep` is one of the
+ * full-height squares a sweep steps through to cover the frame side to side.
  */
-export type ScanViewKind = "wide" | "far" | "look";
+export type ScanViewKind = "wide" | "far" | "look" | "sweep";
 
 /** The region one scan reads, as the crop factor and center the capture uses. */
 export type ScanView = {
