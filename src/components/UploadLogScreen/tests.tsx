@@ -30,6 +30,7 @@ const entry = (
 const renderLog = (
   log: LoggedUpload[],
   readOriginal: RoboflowUploader["readOriginal"] = async () => undefined,
+  annotate: RoboflowUploader["annotate"] = async () => "rated" as const,
 ) => {
   const readLog = vi.fn(async (limit: number) => ({
     entries: log.slice(0, limit),
@@ -44,6 +45,7 @@ const renderLog = (
     resolve: () => {},
     flush: () => {},
     rate: async () => "rated" as const,
+    annotate,
     remove: async () => undefined,
     readOriginal,
     readLog,
@@ -62,7 +64,7 @@ const SNAPSHOT = {
   awaitingVerdict: 0,
   queued: 0,
   uploaded: 0,
-  landed: { correct: 0, wrong: 0, unrated: 0 },
+  landed: { correct: 0, wrong: 0, unrated: 0, drawn: 0 },
 };
 
 let minted = 0;

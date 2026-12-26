@@ -23,17 +23,31 @@ export const RATE_DONE_TEXT = {
   requeued: "UPLOADING AGAIN",
 } as const;
 export const RATE_FAILED_TEXT = "NOT RATED, TRY AGAIN";
+export const DRAW_DONE_TEXT = {
+  rated: "BOXES SAVED",
+  requeued: "UPLOADING AGAIN",
+} as const;
+export const DRAW_FAILED_TEXT = "NOT SAVED, TRY AGAIN";
+
+/** What the drawing screen asks for. Every box drawn there is a patrol vehicle. */
+export const DRAW_HINT =
+  "Drag a box around each patrol vehicle. Pinch to zoom, tap a box to take or drop it.";
 export const DELETED_TEXT = "DELETED";
 export const DELETE_FAILED_TEXT = "NOT DELETED, TRY AGAIN";
 
 /** The order rating buttons sit in, matching the halves of the question. */
-export const RATE_ORDER: readonly Rating[] = ["wrong", "correct", "unrated"];
+export const RATE_ORDER: readonly Exclude<Rating, "drawn">[] = [
+  "wrong",
+  "correct",
+  "unrated",
+];
 
 /** Each rating button's colors, matching how that rating reads in the log. */
 export const RATE_BUTTON_TONE: Record<Rating, string> = {
   wrong: "border-white/40 text-white",
   correct: "border-hud-amber text-hud-amber",
   unrated: "border-white/25 text-white/60",
+  drawn: "border-hud-amber text-hud-amber",
 };
 
 /** How long that toast stays up, in milliseconds. */

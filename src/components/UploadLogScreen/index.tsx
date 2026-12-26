@@ -4,9 +4,11 @@ import {
   Check,
   ChevronLeft,
   CloudOff,
+  PenLine,
   Trash2,
 } from "lucide-react";
 import { clamp } from "remeda";
+import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
@@ -17,6 +19,9 @@ import {
   DELETE_CONFIRM_MESSAGE,
   DELETE_FAILED_TEXT,
   DELETED_TEXT,
+  DRAW_DONE_TEXT,
+  DRAW_FAILED_TEXT,
+  DRAW_HINT,
   LOG_TOAST_MS,
   RATE_BUTTON_TONE,
   RATE_DONE_TEXT,
@@ -63,7 +68,7 @@ const toneOf = ({ outcome, rating }: LoggedUpload): string => {
   if (outcome === "refused") {
     return "text-red-500";
   }
-  if (rating === "correct") {
+  if (rating === "correct" || rating === "drawn") {
     return "text-hud-amber";
   }
   return rating === "wrong" ? "text-white" : "text-white/60";
@@ -74,7 +79,9 @@ const toneOf = ({ outcome, rating }: LoggedUpload): string => {
  * verdict in place; a rated one is uploaded again, which needs the picture
  * kept with it. Either way a verdict needs the file it would attach.
  */
-export const ratingsOfferedFor = (frame: LoggedUpload): Rating[] => {
+export const ratingsOfferedFor = (
+  frame: LoggedUpload,
+): Exclude<Rating, "drawn">[] => {
   if (frame.outcome !== "uploaded" || frame.imageId === undefined) {
     return [];
   }
@@ -106,6 +113,10 @@ const Mark = ({ frame, className, strokeWidth }: MarkProps) => {
 const labelOf = ({ outcome, rating }: LoggedUpload): string =>
   outcome === "refused" ? REFUSED_TEXT : RATING_TEXT[rating];
 
+/** The boxes a frame is shown with: the ones drawn by hand, if any were. */
+const boxesShown = (frame: LoggedUpload): readonly NormalizedBox[] =>
+  frame.drawn ?? frame.boxes ?? [];
+
 type PictureProps = {
   frame: Frame;
   /** Outline weight for the detector's boxes, as a Tailwind border class. */
@@ -129,7 +140,7 @@ const Picture = ({ frame, boxClass }: PictureProps) => {
         </span>
       )}
       {frame.url &&
-        frame.boxes?.map((box: NormalizedBox, index) => (
+        boxesShown(frame).map((box, index) => (
           <span
             // Boxes have no identity beyond their place in the list.
             key={index}
@@ -146,18 +157,17 @@ const Picture = ({ frame, boxClass }: PictureProps) => {
   );
 };
 
-type OpenedPictureProps = {
-  frame: Frame;
-  readOriginal?: (seq: number) => Promise<Blob | undefined>;
-};
+type ReadOriginal = (seq: number) => Promise<Blob | undefined>;
 
 /**
- * The opened frame's picture: the thumbnail at once, then the full picture
- * that was sent, which is what a small distant vehicle has to be judged from.
- * One at a time and only here, since each is a megapixel to decode. Keyed by
- * frame where it is used, so a new frame starts from its own thumbnail.
+ * An address for the full picture kept with a frame, once it is read. One at
+ * a time and only for a frame that is opened, since each is a megapixel to
+ * decode.
  */
-const OpenedPicture = ({ frame, readOriginal }: OpenedPictureProps) => {
+const useFullPicture = (
+  frame: LoggedUpload,
+  readOriginal: ReadOriginal | undefined,
+): string | undefined => {
   const [full, setFull] = useState<string>();
   const seq = frame.original === true ? frame.seq : undefined;
   useEffect(() => {
@@ -180,8 +190,49 @@ const OpenedPicture = ({ frame, readOriginal }: OpenedPictureProps) => {
       }
     };
   }, [seq, readOriginal]);
+  return full;
+};
+
+type OpenedPictureProps = {
+  frame: Frame;
+  readOriginal?: ReadOriginal;
+};
+
+/**
+ * The opened frame's picture: the thumbnail at once, then the full picture
+ * that was sent, which is what a small distant vehicle has to be judged from.
+ * Keyed by frame where it is used, so a new frame starts from its own
+ * thumbnail.
+ */
+const OpenedPicture = ({ frame, readOriginal }: OpenedPictureProps) => {
+  const full = useFullPicture(frame, readOriginal);
   return (
     <Picture frame={{ ...frame, url: full ?? frame.url }} boxClass="border-2" />
+  );
+};
+
+type DrawingProps = OpenedPictureProps & {
+  saving: boolean;
+  onSave: (boxes: readonly NormalizedBox[]) => void;
+  onCancel: () => void;
+};
+
+/**
+ * The drawing screen over one logged frame. It starts from the boxes already
+ * drawn on it and shows the detector's dashed, to be taken one at a time:
+ * every box saved here is sent as a patrol vehicle, which not everything a
+ * detector boxes is.
+ */
+const Drawing = ({ frame, readOriginal, ...editor }: DrawingProps) => {
+  const full = useFullPicture(frame, readOriginal);
+  return (
+    <BoxEditor
+      src={full ?? frame.url}
+      initial={frame.drawn}
+      reference={frame.boxes}
+      hint={DRAW_HINT}
+      {...editor}
+    />
   );
 };
 
@@ -203,6 +254,8 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   const [limit, setLimit] = useState(LOG_PAGE_SIZE);
   const [page, setPage] = useState<{ frames: Frame[]; total: number }>();
   const [picked, setPicked] = useState<number>();
+  // The frame the drawing screen is open over, if it is.
+  const [drawing, setDrawing] = useState<number>();
   // Counts the ratings and deletions made here, which change the log without
   // moving either of the uploader's counts the read below otherwise follows.
   const [edits, setEdits] = useState(0);
@@ -268,6 +321,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   const frames = page?.frames ?? [];
   const selected = frames.find(({ seq }) => seq === picked) ?? frames[0];
   const roboflowUrl = selected && roboflowImageUrl(selected);
+  const focus = selected && boxesShown(selected)[0];
   const offered = selected && upload?.active ? ratingsOfferedFor(selected) : [];
   const ratable = offered.length > 0;
   const deletable =
@@ -275,6 +329,8 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     selected.outcome === "uploaded" &&
     selected.imageId !== undefined &&
     (upload?.active ?? false);
+  // Drawn boxes are written in the kept picture's pixels, so one is needed.
+  const drawable = deletable && selected.original === true;
   /** Runs one request, then says how it ended and reads the log again. */
   const send = (sent: Promise<void>) => {
     setSending(true);
@@ -283,7 +339,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
       setEdits((count) => count + 1);
     });
   };
-  const rate = (rating: Rating) => {
+  const rate = (rating: Exclude<Rating, "drawn">) => {
     if (!upload || !selected) {
       return;
     }
@@ -294,6 +350,24 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
           text: done ? RATE_DONE_TEXT[outcome] : RATE_FAILED_TEXT,
           failed: !done,
         });
+      }),
+    );
+  };
+  const annotate = (boxes: readonly NormalizedBox[]) => {
+    if (!upload || !selected) {
+      return;
+    }
+    send(
+      upload.annotateLogged(selected, boxes).then((outcome) => {
+        const done = outcome === "rated" || outcome === "requeued";
+        setToast({
+          text: done ? DRAW_DONE_TEXT[outcome] : DRAW_FAILED_TEXT,
+          failed: !done,
+        });
+        // Left open on a failure, so the boxes are there to send again.
+        if (done) {
+          setDrawing(undefined);
+        }
       }),
     );
   };
@@ -398,9 +472,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
             <div
               style={{
                 top: `${frameOffsetPercent(
-                  selected.boxes?.[0]
-                    ? (selected.boxes[0].ymin + selected.boxes[0].ymax) / 2
-                    : 0.5,
+                  focus ? (focus.ymin + focus.ymax) / 2 : 0.5,
                 )}%`,
               }}
               className="absolute inset-x-0 aspect-square"
@@ -453,13 +525,25 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
                 })}
               </div>
             )}
+            {drawable && (
+              <button
+                type="button"
+                data-testid="upload-log-draw"
+                disabled={sending}
+                onClick={() => setDrawing(selected.seq)}
+                className={`flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-hud-amber ${ratable ? "" : "mt-auto"} text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none`}
+              >
+                <PenLine className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                DRAW BOXES
+              </button>
+            )}
             {roboflowUrl && (
               <a
                 href={roboflowUrl}
                 target="_blank"
                 rel="noreferrer"
                 data-testid="upload-log-open"
-                className={`flex min-h-13 shrink-0 items-center justify-center gap-2 rounded-xl bg-hud-amber ${ratable ? "" : "mt-auto"} text-base font-bold tracking-[0.14em] text-surface transition active:scale-[0.97] motion-reduce:transition-none`}
+                className={`flex min-h-13 shrink-0 items-center justify-center gap-2 rounded-xl bg-hud-amber ${ratable || drawable ? "" : "mt-auto"} text-base font-bold tracking-[0.14em] text-surface transition active:scale-[0.97] motion-reduce:transition-none`}
               >
                 OPEN IN ROBOFLOW
                 <ArrowUpRight className="h-5 w-5 shrink-0" strokeWidth={2.5} />
@@ -480,8 +564,18 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
           </div>
         </div>
       )}
+      {selected && drawing === selected.seq && (
+        <Drawing
+          key={selected.seq}
+          frame={selected}
+          readOriginal={upload?.readOriginal}
+          saving={sending}
+          onSave={annotate}
+          onCancel={() => setDrawing(undefined)}
+        />
+      )}
       {toast && (
-        <div className="pointer-events-none fixed inset-x-0 top-[max(1.5rem,env(safe-area-inset-top))] flex justify-center">
+        <div className="pointer-events-none fixed inset-x-0 top-[max(1.5rem,env(safe-area-inset-top))] z-20 flex justify-center">
           <span
             // Remounted per message, so a second one in a row drops in again.
             key={toast.text}

@@ -1,4 +1,4 @@
-import { CloudUpload, ThumbsDown, ThumbsUp } from "lucide-react";
+import { CloudUpload, PenLine, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { Rating, UploadFailure } from "@/lib/roboflowUpload";
 
 /**
@@ -27,14 +27,21 @@ export const RATING_TEXT: Record<Rating, string> = {
   correct: "RIGHT",
   wrong: "WRONG",
   unrated: "NO RATING",
+  drawn: "DRAWN",
 };
 
 /** The order ratings are listed in when one toast covers several. */
-export const RATINGS: readonly Rating[] = ["correct", "wrong", "unrated"];
+export const RATINGS: readonly Rating[] = [
+  "correct",
+  "wrong",
+  "unrated",
+  "drawn",
+];
 
 /** The mark for each rating, shared with the upload log so they read alike. */
 export const RATING_ICON: Record<Rating, typeof ThumbsUp> = {
   correct: ThumbsUp,
   wrong: ThumbsDown,
   unrated: CloudUpload,
+  drawn: PenLine,
 };

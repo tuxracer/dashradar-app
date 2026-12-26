@@ -95,10 +95,10 @@ const memoryLog = (): UploadLog & {
       held.delete(seq);
       originals.delete(seq);
     },
-    rate: async (seq, verdict) => {
+    rate: async (seq, rating, drawn) => {
       const entry = held.get(seq);
       if (entry) {
-        held.set(seq, { ...entry, rating: verdict });
+        held.set(seq, { ...entry, rating, drawn });
       }
     },
     original: async (seq) => originals.get(seq),
@@ -134,6 +134,7 @@ const harness = (
       region: { sx: 50, sy: 0, side: 100 },
     }),
     thumbnail: async () => new Blob(["thumb"], { type: "image/jpeg" }),
+    measure: async () => ({ width: 100, height: 100 }),
   });
   uploader.setAsking(true);
   return { store, calls, uploader, log };
@@ -255,6 +256,7 @@ describe("createRoboflowUploader", () => {
       correct: 1,
       wrong: 0,
       unrated: 0,
+      drawn: 0,
     });
   });
 
@@ -422,6 +424,7 @@ describe("createRoboflowUploader", () => {
       correct: 0,
       wrong: 1,
       unrated: 1,
+      drawn: 0,
     });
   });
 
@@ -733,6 +736,89 @@ describe("createRoboflowUploader", () => {
     const { uploader, calls, entry, log } = await uploadRated("wrong");
     log.originals.clear();
     expect(await uploader.rate(entry, "correct")).toBe("rejected");
+    expect(calls).toHaveLength(0);
+    expect(log.entries).toHaveLength(1);
+  });
+
+  const DRAWN = [{ xmin: 0.1, ymin: 0.2, xmax: 0.3, ymax: 0.45 }];
+  const annotationOf = (call: { init: RequestInit }) =>
+    (JSON.parse(String(call.init.body)) as { annotationFile: string })
+      .annotationFile;
+
+  it("labels an unrated frame in place with boxes drawn by hand", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.setAsking(false);
+    uploader.accept(saved("hand.jpg", "manual"));
+    await settle();
+    calls.length = 0;
+    const [entry] = (await uploader.readLog(1)).entries;
+    expect(await uploader.annotate(entry, DRAWN)).toBe("rated");
+    expect(calls.map(({ url }) => url.pathname)).toEqual([
+      "/ws/proj/annotate/img1",
+    ]);
+    // Fractions of the 100px picture, as whole pixels of it.
+    const file = annotationOf(calls[0]);
+    expect(file).toContain("<name>police</name>");
+    expect(file).toContain(
+      "<xmin>10</xmin><ymin>20</ymin><xmax>30</xmax><ymax>45</ymax>",
+    );
+    expect(file).toContain("<width>100</width><height>100</height>");
+    const [after] = (await uploader.readLog(1)).entries;
+    expect(after).toMatchObject({ rating: "drawn", drawn: DRAWN });
+  });
+
+  it("replaces a rated frame's label with drawn boxes by uploading it again", async () => {
+    const { uploader, calls, entry } = await uploadRated("correct");
+    expect(await uploader.annotate(entry, DRAWN)).toBe("requeued");
+    await settle();
+    expect(
+      calls.map(({ url, init }) => `${init.method} ${url.pathname}`),
+    ).toEqual([
+      "DELETE /ws/proj/images",
+      "POST /ws/proj/upload",
+      "POST /ws/proj/annotate/img2",
+    ]);
+    const tags = calls[1].url.searchParams.getAll("tag");
+    expect(tags).toContain("drawn");
+    expect(tags).not.toContain("correct");
+    // Only what was drawn: the detector's own box is not sent with it.
+    expect(annotationOf(calls[2]).match(/<object>/g)).toHaveLength(1);
+    expect(annotationOf(calls[2])).not.toContain("police-suv");
+    const [after] = (await uploader.readLog(1)).entries;
+    expect(after).toMatchObject({ rating: "drawn", drawn: DRAWN });
+    // The detector's boxes stay on record, so the frame can be rated back.
+    expect(after.boxes).toHaveLength(1);
+    expect(uploader.getSnapshot().landed.drawn).toBe(1);
+  });
+
+  it("redraws a drawn frame, and drops the drawing when it is rated instead", async () => {
+    const { uploader, entry } = await uploadRated("correct");
+    await uploader.annotate(entry, DRAWN);
+    await settle();
+    const [drawn] = (await uploader.readLog(1)).entries;
+    const again = [{ xmin: 0.5, ymin: 0.5, xmax: 0.9, ymax: 0.9 }];
+    expect(await uploader.annotate(drawn, again)).toBe("requeued");
+    await settle();
+    const [redrawn] = (await uploader.readLog(1)).entries;
+    expect(redrawn).toMatchObject({ rating: "drawn", drawn: again });
+    expect(await uploader.rate(redrawn, "correct")).toBe("requeued");
+    await settle();
+    const [rated] = (await uploader.readLog(1)).entries;
+    expect(rated.rating).toBe("correct");
+    expect(rated.drawn).toBeUndefined();
+  });
+
+  it("sends nothing for a drawing with no box of any area, or no kept picture", async () => {
+    const { uploader, calls, entry, log } = await uploadRated("correct");
+    expect(await uploader.annotate(entry, [])).toBe("rejected");
+    expect(
+      await uploader.annotate(entry, [
+        { xmin: 0.4, ymin: 0.4, xmax: 0.4, ymax: 0.6 },
+      ]),
+    ).toBe("rejected");
+    log.originals.clear();
+    expect(await uploader.annotate(entry, DRAWN)).toBe("rejected");
     expect(calls).toHaveLength(0);
     expect(log.entries).toHaveLength(1);
   });
