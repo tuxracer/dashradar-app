@@ -903,6 +903,11 @@ export const createRoboflowUploader = ({
       await log.remove(seq).catch(() => undefined);
       return undefined;
     },
+    readOriginal: (seq) =>
+      log
+        .original(seq)
+        .then((original) => original?.image)
+        .catch(() => undefined),
     readLog: (limit) =>
       log.list(limit).catch(() => ({ entries: [], total: 0 })),
   };

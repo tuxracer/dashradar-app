@@ -293,6 +293,11 @@ export type RoboflowUploader = {
   remove: (
     entry: Pick<LoggedUpload, "seq" | "project" | "imageId">,
   ) => Promise<UploadFailure | undefined>;
+  /**
+   * The full picture kept with a logged frame, for looking at one closely.
+   * Undefined if none was kept or it cannot be read.
+   */
+  readOriginal: (seq: number) => Promise<Blob | undefined>;
   /** The newest finished uploads on record. Empty if the log is unreadable. */
   readLog: (limit: number) => Promise<UploadLogPage>;
 };

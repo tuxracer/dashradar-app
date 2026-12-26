@@ -146,6 +146,45 @@ const Picture = ({ frame, boxClass }: PictureProps) => {
   );
 };
 
+type OpenedPictureProps = {
+  frame: Frame;
+  readOriginal?: (seq: number) => Promise<Blob | undefined>;
+};
+
+/**
+ * The opened frame's picture: the thumbnail at once, then the full picture
+ * that was sent, which is what a small distant vehicle has to be judged from.
+ * One at a time and only here, since each is a megapixel to decode. Keyed by
+ * frame where it is used, so a new frame starts from its own thumbnail.
+ */
+const OpenedPicture = ({ frame, readOriginal }: OpenedPictureProps) => {
+  const [full, setFull] = useState<string>();
+  const seq = frame.original === true ? frame.seq : undefined;
+  useEffect(() => {
+    if (seq === undefined || !readOriginal) {
+      return;
+    }
+    let cancelled = false;
+    let minted: string | undefined;
+    void readOriginal(seq).then((image) => {
+      if (cancelled || !image) {
+        return;
+      }
+      minted = URL.createObjectURL(image);
+      setFull(minted);
+    });
+    return () => {
+      cancelled = true;
+      if (minted) {
+        URL.revokeObjectURL(minted);
+      }
+    };
+  }, [seq, readOriginal]);
+  return (
+    <Picture frame={{ ...frame, url: full ?? frame.url }} boxClass="border-2" />
+  );
+};
+
 type UploadLogScreenProps = {
   onClose: () => void;
 };
@@ -366,7 +405,11 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
               }}
               className="absolute inset-x-0 aspect-square"
             >
-              <Picture frame={selected} boxClass="border-2" />
+              <OpenedPicture
+                key={selected.seq}
+                frame={selected}
+                readOriginal={upload?.readOriginal}
+              />
             </div>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
