@@ -170,6 +170,29 @@ describe("DeveloperScreen", () => {
     expect(stored("confidenceThreshold")).toBe(0.3);
   });
 
+  it("puts a slider back where it started, and offers nothing to reset there", () => {
+    renderEnabled();
+    const reset = screen.getByRole("button", { name: /reset scene fov/i });
+    expect(reset).toBeDisabled();
+    fireEvent.change(screen.getByRole("slider", { name: /scene fov/i }), {
+      target: { value: "75" },
+    });
+    fireEvent.click(reset);
+    expect(stored("sceneFov")).toBe(DEVELOPER_OPTIONS_OFF.sceneFov);
+    expect(reset).toBeDisabled();
+    // The other slider's button is its own.
+    fireEvent.change(screen.getByRole("slider", { name: /min confidence/i }), {
+      target: { value: "0.3" },
+    });
+    expect(reset).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: /reset min confidence/i }),
+    );
+    expect(stored("confidenceThreshold")).toBe(
+      DEVELOPER_OPTIONS_OFF.confidenceThreshold,
+    );
+  });
+
   it("persists a lens picked from the Scene FoV slider", () => {
     renderEnabled();
     const slider = screen.getByRole("slider", { name: /scene fov/i });
