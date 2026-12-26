@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  Check,
   ChevronLeft,
   CloudOff,
   ThumbsDown,
@@ -22,6 +23,9 @@ import type { NormalizedBox } from "@/types";
 import {
   DELETE_CONFIRM_MESSAGE,
   DELETE_FAILED_TEXT,
+  DELETED_TEXT,
+  LOG_TOAST_MS,
+  RATED_TEXT,
   DETAIL_FRAME_ASPECT,
   LOG_PAGE_SIZE,
   LOG_STAGGER_TILES,
@@ -150,8 +154,18 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   // Counts the ratings and deletions made here, which change the log without
   // moving either of the uploader's counts the read below otherwise follows.
   const [edits, setEdits] = useState(0);
-  // The one request to Roboflow this screen has out, or the last that failed.
-  const [request, setRequest] = useState<{ seq: number; failed?: string }>();
+  // Whether a request to Roboflow is out, and how the last one ended.
+  const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState<{ text: string; failed: boolean }>();
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setToast(undefined);
+    }, LOG_TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
   // The one owner of every picture address this screen mints, keyed by entry,
   // so a re-read keeps the addresses already on screen instead of swapping
   // each picture for an identical one.
@@ -214,15 +228,19 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     selected.outcome === "uploaded" &&
     selected.imageId !== undefined &&
     (upload?.active ?? false);
-  const sending = request !== undefined && request.failed === undefined;
   const send = (
-    seq: number,
     sent: Promise<UploadFailure | undefined>,
+    doneText: string,
     failedText: string,
   ) => {
-    setRequest({ seq });
+    setSending(true);
     void sent.then((failure) => {
-      setRequest(failure ? { seq, failed: failedText } : undefined);
+      setSending(false);
+      setToast(
+        failure
+          ? { text: failedText, failed: true }
+          : { text: doneText, failed: false },
+      );
       if (!failure) {
         setEdits((count) => count + 1);
       }
@@ -230,16 +248,12 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   };
   const rate = (verdict: Verdict) => {
     if (upload && selected) {
-      send(
-        selected.seq,
-        upload.rateLogged(selected, verdict),
-        RATE_FAILED_TEXT,
-      );
+      send(upload.rateLogged(selected, verdict), RATED_TEXT, RATE_FAILED_TEXT);
     }
   };
   const remove = () => {
     if (upload && selected && window.confirm(DELETE_CONFIRM_MESSAGE)) {
-      send(selected.seq, upload.deleteLogged(selected), DELETE_FAILED_TEXT);
+      send(upload.deleteLogged(selected), DELETED_TEXT, DELETE_FAILED_TEXT);
     }
   };
 
@@ -414,12 +428,29 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
                 DELETE
               </button>
             )}
-            {request?.failed !== undefined && request.seq === selected.seq && (
-              <span className="text-sm font-semibold tracking-[0.14em] text-red-500">
-                {request.failed}
-              </span>
-            )}
           </div>
+        </div>
+      )}
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-0 top-[max(1.5rem,env(safe-area-inset-top))] flex justify-center">
+          <span
+            // Remounted per message, so a second one in a row drops in again.
+            key={toast.text}
+            data-testid="upload-log-toast"
+            data-failed={toast.failed}
+            className={`flex animate-drop-in items-center gap-3 rounded-full border bg-surface/90 px-6 py-3 text-xl font-semibold tracking-[0.2em] motion-reduce:animate-none ${
+              toast.failed
+                ? "border-red-500/60 text-red-500"
+                : "border-hud-amber/60 text-hud-amber"
+            }`}
+          >
+            {toast.failed ? (
+              <CloudOff className="h-7 w-7 shrink-0" strokeWidth={2.5} />
+            ) : (
+              <Check className="h-7 w-7 shrink-0" strokeWidth={2.5} />
+            )}
+            {toast.text}
+          </span>
         </div>
       )}
     </div>
