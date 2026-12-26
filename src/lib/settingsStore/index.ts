@@ -128,6 +128,7 @@ export const createSettingsStore = (): SettingsStore => {
           zoomIndicator: stored.zoomIndicator,
           roundTripIndicator: stored.roundTripIndicator,
           scanIntervalIndicator: stored.scanIntervalIndicator,
+          resolutionIndicator: stored.resolutionIndicator,
           sweepScan: stored.sweepScan,
           cameraPreview: stored.cameraPreview,
           detectionView: stored.detectionView,

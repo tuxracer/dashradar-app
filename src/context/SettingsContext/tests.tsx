@@ -78,6 +78,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "resolutionIndicator",
+    toggle: "toggleResolutionIndicator",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "sweepScan",
     toggle: "toggleSweepScan",
     fresh: true,
@@ -203,6 +209,7 @@ describe("SettingsContext", () => {
       zoomIndicator: false,
       roundTripIndicator: false,
       scanIntervalIndicator: false,
+      resolutionIndicator: false,
       sweepScan: true,
       cameraPreview: false,
       detectionView: false,

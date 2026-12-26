@@ -56,6 +56,7 @@ export const SettingsProvider = ({ children }: SettingsProviderProps) => {
       toggleZoomIndicator: () => store.toggle("zoomIndicator"),
       toggleRoundTripIndicator: () => store.toggle("roundTripIndicator"),
       toggleScanIntervalIndicator: () => store.toggle("scanIntervalIndicator"),
+      toggleResolutionIndicator: () => store.toggle("resolutionIndicator"),
       toggleSweepScan: () => store.toggle("sweepScan"),
       toggleConsoleDiagnostics: () => store.toggle("consoleDiagnostics"),
       toggleSaveDetections: () => store.toggle("saveDetections"),

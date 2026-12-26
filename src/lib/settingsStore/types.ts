@@ -110,6 +110,8 @@ export type Settings = {
    * trip plus the rest the pacing adds after it.
    */
   scanIntervalIndicator: boolean;
+  /** Whether a status-bar pill shows the size of the frames the camera grants. */
+  resolutionIndicator: boolean;
   /**
    * Whether each scan steps across the frame, so the sides the centered
    * square leaves out are read too. Not a zoom: it moves the square the zoom
@@ -202,6 +204,7 @@ export type DeveloperOptions = Pick<
   | "zoomIndicator"
   | "roundTripIndicator"
   | "scanIntervalIndicator"
+  | "resolutionIndicator"
   | "sweepScan"
   | "cameraPreview"
   | "detectionView"
@@ -299,6 +302,7 @@ const FIELD_VALIDATORS: {
   zoomIndicator: isBoolean,
   roundTripIndicator: isBoolean,
   scanIntervalIndicator: isBoolean,
+  resolutionIndicator: isBoolean,
   sweepScan: isBoolean,
   cameraPreview: isBoolean,
   detectionView: isBoolean,
