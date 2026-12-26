@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CAMERA_CONSTRAINTS_LONG_RANGE,
+  CAMERA_CONSTRAINTS_WIDE,
   cameraFeed,
   getCameraStream,
   isCameraError,
@@ -129,9 +129,9 @@ describe("cameraFeed", () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     const subscription = cameraFeed(
       document.createElement("video"),
-      CAMERA_CONSTRAINTS_LONG_RANGE,
+      CAMERA_CONSTRAINTS_WIDE,
     ).subscribe();
-    expect(getUserMedia).toHaveBeenCalledWith(CAMERA_CONSTRAINTS_LONG_RANGE);
+    expect(getUserMedia).toHaveBeenCalledWith(CAMERA_CONSTRAINTS_WIDE);
     subscription.unsubscribe();
   });
 

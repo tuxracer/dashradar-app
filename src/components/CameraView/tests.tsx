@@ -1,7 +1,7 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CameraView } from "@/components/CameraView";
-import { CAMERA_CONSTRAINTS_LONG_RANGE, isCameraError } from "@/lib/camera";
+import { CAMERA_CONSTRAINTS_WIDE, isCameraError } from "@/lib/camera";
 import type { CameraFeedEvent } from "@/lib/camera";
 
 afterEach(() => {
@@ -115,13 +115,11 @@ describe("CameraView", () => {
       <CameraView onEvent={onEvent} onError={() => {}} />,
     );
     await waitFor(() => expect(onEvent).toHaveBeenCalledTimes(1));
-    rerender(<CameraView longRange onEvent={onEvent} onError={() => {}} />);
+    rerender(<CameraView wide onEvent={onEvent} onError={() => {}} />);
     // The first stream is released before the larger one is live.
     expect(stop).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(onEvent).toHaveBeenCalledTimes(2));
-    expect(getUserMedia).toHaveBeenLastCalledWith(
-      CAMERA_CONSTRAINTS_LONG_RANGE,
-    );
+    expect(getUserMedia).toHaveBeenLastCalledWith(CAMERA_CONSTRAINTS_WIDE);
   });
 
   it("does not restart the camera when handlers change identity", async () => {

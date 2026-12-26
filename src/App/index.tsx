@@ -98,6 +98,7 @@ const RadarScreen = () => {
     showDebug,
     commitModelIds,
     confidenceThreshold,
+    sweepScan,
   } = useSettings();
   // The voting view announces a detection only by asking about it. Its meter
   // is shown an empty road, so it reads as a live detector and nothing more:
@@ -305,7 +306,7 @@ const RadarScreen = () => {
         updateSettled && (
           <CameraView
             visible={detectionView}
-            longRange={zoomMode === "range"}
+            wide={zoomMode === "range" || sweepScan}
             onEvent={handleFeedEvent}
             onError={handleCameraError}
           />
