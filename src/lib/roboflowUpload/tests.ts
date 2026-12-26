@@ -203,6 +203,7 @@ describe("createRoboflowUploader", () => {
   it("uploads a hand-saved frame unlabeled, with the key in a header", async () => {
     const { uploader, calls, store } = harness(ok);
     uploader.setTarget(TARGET);
+    uploader.setAsking(false);
     expect(uploader.accept(saved("a-manual.jpg", "manual"))).toBe(true);
     await settle();
     expect(calls).toHaveLength(1);
@@ -351,6 +352,35 @@ describe("createRoboflowUploader", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("asks about a hand-saved frame too, even in the quiet spell after a question", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("wrong");
+    await settle();
+    calls.length = 0;
+
+    uploader.accept(saved("hand.jpg", "manual"));
+    await settle();
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each(["correct", "wrong"] as const)(
+    "tags a hand-saved frame %s without calling it empty",
+    async (verdict) => {
+      const { uploader, calls } = harness(ok);
+      uploader.setTarget(TARGET);
+      uploader.accept(saved("hand.jpg", "manual"));
+      uploader.resolve(verdict);
+      await settle();
+      // No annotation either way: with nothing detected, an empty one would
+      // tell Roboflow the frame holds nothing, which a tap says is untrue.
+      expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
+      expect(calls[0].url.searchParams.getAll("tag")).toContain(verdict);
+    },
+  );
+
   it("marks an unanswered detection wrong once the countdown runs out", async () => {
     const { uploader, calls } = harness(ok);
     uploader.setTarget(TARGET);
@@ -391,6 +421,7 @@ describe("createRoboflowUploader", () => {
       return ok(url);
     });
     uploader.setTarget(TARGET);
+    uploader.setAsking(false);
     uploader.accept(saved("a-manual.jpg", "manual"));
     await settle();
     expect(store.samples.size).toBe(1);
@@ -428,6 +459,7 @@ describe("createRoboflowUploader", () => {
   it("stops on a refused key and keeps the queue", async () => {
     const { uploader, store, calls } = harness(() => json({}, 401));
     uploader.setTarget(TARGET);
+    uploader.setAsking(false);
     uploader.accept(saved("a-manual.jpg", "manual"));
     uploader.accept(saved("b-manual.jpg", "manual"));
     await settle();
@@ -444,6 +476,7 @@ describe("createRoboflowUploader", () => {
         : ok(url),
     );
     uploader.setTarget(TARGET);
+    uploader.setAsking(false);
     uploader.accept(saved("a-manual.jpg", "manual"));
     uploader.accept(saved("b-manual.jpg", "manual"));
     await settle();
@@ -462,6 +495,7 @@ describe("createRoboflowUploader", () => {
     uploader.accept(saved("a.jpg"));
     uploader.resolve("wrong");
     await settle();
+    uploader.setAsking(false);
     uploader.accept(saved("b-manual.jpg", "manual"));
     await settle();
     const { entries, total } = await uploader.readLog(10);
@@ -498,6 +532,7 @@ describe("createRoboflowUploader", () => {
   it("logs nothing for a frame still waiting in the queue", async () => {
     const { uploader, log } = harness(() => json({}, 503));
     uploader.setTarget(TARGET);
+    uploader.setAsking(false);
     uploader.accept(saved("a-manual.jpg", "manual"));
     await settle();
     expect(log.entries).toHaveLength(0);
@@ -519,6 +554,7 @@ describe("createRoboflowUploader", () => {
       },
     });
     uploader.setTarget(TARGET);
+    uploader.setAsking(false);
     uploader.accept(saved("a-manual.jpg", "manual"));
     uploader.accept(saved("b-manual.jpg", "manual"));
     await settle();
@@ -530,6 +566,7 @@ describe("createRoboflowUploader", () => {
   it("stops taking frames once the queue is full", async () => {
     const { uploader, store } = harness(() => json({}, 401));
     uploader.setTarget(TARGET);
+    uploader.setAsking(false);
     for (let index = 0; index <= UPLOAD_QUEUE_MAX; index += 1) {
       uploader.accept(saved(`${index}-manual.jpg`, "manual"));
       await settle();
@@ -616,7 +653,9 @@ describe("createRoboflowUploader", () => {
   it("offers no rating for a hand-saved frame or one already rated", async () => {
     const { uploader, log } = harness(ok);
     uploader.setTarget(TARGET);
+    uploader.setAsking(false);
     uploader.accept(saved("hand.jpg", "manual"));
+    uploader.setAsking(true);
     uploader.accept(saved("a.jpg"));
     uploader.resolve("correct");
     await settle();

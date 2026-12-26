@@ -540,8 +540,8 @@ export const createIndexedDbUploadLog = (): UploadLog => {
 /**
  * Sends saved frames to a Roboflow project, each cut down to the square the
  * detector scanned. A frame someone asked for by hand
- * is queued unlabeled at once, as is a detection while nobody is being asked.
- * Otherwise a detection first waits for a thumbs up or down: up attaches the model's boxes, down marks the image as holding
+ * is queued unlabeled at once, as is a detection, while nobody is being asked.
+ * While someone is, every frame first waits for a thumbs up or down: up attaches the model's boxes, down marks the image as holding
  * nothing, and no answer within VERDICT_OFFER_MS counts as a thumbs down. A
  * detection inside VERDICT_COOLDOWN_MS of the last question is not sent at
  * all, so nothing detected while asking ever uploads unrated. Every
@@ -687,8 +687,11 @@ export const createRoboflowUploader = ({
     const square = await crop(image, capture.zoom, capture.center).catch(
       () => undefined,
     );
+    // With nothing detected there is no annotation to send for either answer:
+    // an empty one would mark as holding nothing a frame someone saved because
+    // it holds something the detector missed. The tag carries the verdict.
     const annotation =
-      verdict && square
+      verdict && square && capture.detections.length > 0
         ? buildVocAnnotation(
             name,
             square,
@@ -755,14 +758,15 @@ export const createRoboflowUploader = ({
       if (!target) {
         return false;
       }
-      if (saved.capture.trigger === "manual" || !asking) {
+      if (!asking) {
         void queueSaved(saved, undefined);
         return true;
       }
-      // While asking, a detection is sent with a verdict or not at all: one
-      // that lands in the quiet spell is taken and dropped, never uploaded
-      // unrated, and the oldest waiting frame makes room the same way.
-      if (Date.now() < quietUntil) {
+      // While asking, every frame is sent with a verdict or not at all. A
+      // detection that lands in the quiet spell is taken and dropped, and the
+      // oldest waiting frame makes room the same way. A frame saved by hand
+      // is asked about whenever it comes, since someone just asked for it.
+      if (saved.capture.trigger !== "manual" && Date.now() < quietUntil) {
         return true;
       }
       pending = [...pending, saved].slice(-VERDICT_PENDING_MAX);
