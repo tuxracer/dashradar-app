@@ -27,7 +27,10 @@ const entry = (
 });
 
 /** Renders the screen over an uploader whose log holds the given entries. */
-const renderLog = (log: LoggedUpload[]) => {
+const renderLog = (
+  log: LoggedUpload[],
+  readOriginal: RoboflowUploader["readOriginal"] = async () => undefined,
+) => {
   const readLog = vi.fn(async (limit: number) => ({
     entries: log.slice(0, limit),
     total: log.length,
@@ -42,6 +45,7 @@ const renderLog = (log: LoggedUpload[]) => {
     flush: () => {},
     rate: async () => "rated" as const,
     remove: async () => undefined,
+    readOriginal,
     readLog,
   };
   const view = render(
@@ -140,6 +144,27 @@ describe("UploadLogScreen", () => {
     expect(
       within(screen.getByTestId("upload-log-detail")).getByText(/frame-1\.jpg/),
     ).toBeInTheDocument();
+  });
+
+  it("swaps the opened frame to its full picture, and gives it back on moving on", async () => {
+    const full = new Blob(["full"], { type: "image/jpeg" });
+    const { user } = renderLog(
+      [entry(2, { original: true }), entry(1)],
+      async () => full,
+    );
+    const detail = await screen.findByTestId("upload-log-detail");
+    const fullUrl = await vi.waitFor(() => {
+      const made = vi
+        .mocked(URL.createObjectURL)
+        .mock.calls.findIndex(([blob]) => blob === full);
+      expect(made).toBeGreaterThanOrEqual(0);
+      return `blob:mock/${made + 1}`;
+    });
+    await vi.waitFor(() =>
+      expect(detail.querySelector("img")?.getAttribute("src")).toBe(fullUrl),
+    );
+    await user.click(screen.getAllByTestId("upload-log-tile")[1]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(fullUrl);
   });
 
   it("links a landed frame to Roboflow and a refused one nowhere", async () => {
