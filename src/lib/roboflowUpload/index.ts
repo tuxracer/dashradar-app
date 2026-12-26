@@ -687,11 +687,8 @@ export const createRoboflowUploader = ({
     const square = await crop(image, capture.zoom, capture.center).catch(
       () => undefined,
     );
-    // With nothing detected there is no annotation to send for either answer:
-    // an empty one would mark as holding nothing a frame someone saved because
-    // it holds something the detector missed. The tag carries the verdict.
     const annotation =
-      verdict && square && capture.detections.length > 0
+      verdict && square
         ? buildVocAnnotation(
             name,
             square,
@@ -730,9 +727,21 @@ export const createRoboflowUploader = ({
     return taken;
   };
 
-  const settlePending = (verdict: Verdict) => {
+  /**
+   * Answers every waiting frame, or with no answer gives each its default. A
+   * frame with nothing detected has no boxes to be right about, so its other
+   * answer is to upload it as it is for its boxes to be drawn, and that is
+   * its default: it was saved by hand for something the detector missed, and
+   * silence must not mark it as holding nothing.
+   */
+  const settlePending = (answer: Verdict | undefined) => {
     for (const saved of takePending()) {
-      void queueSaved(saved, verdict);
+      const bare = saved.capture.detections.length === 0;
+      const verdict = answer ?? (bare ? "correct" : "wrong");
+      void queueSaved(
+        saved,
+        bare && verdict === "correct" ? undefined : verdict,
+      );
     }
   };
 
@@ -771,10 +780,10 @@ export const createRoboflowUploader = ({
       }
       pending = [...pending, saved].slice(-VERDICT_PENDING_MAX);
       window.clearTimeout(offerTimer);
-      // Silence counts as a thumbs down; the glass counts it down so it is
-      // never a surprise.
+      // Silence is an answer too; the glass counts it down so it is never a
+      // surprise.
       offerTimer = window.setTimeout(() => {
-        settlePending("wrong");
+        settlePending(undefined);
       }, VERDICT_OFFER_MS);
       publish({
         awaitingVerdict: pending.length,

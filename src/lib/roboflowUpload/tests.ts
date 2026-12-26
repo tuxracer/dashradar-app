@@ -366,20 +366,50 @@ describe("createRoboflowUploader", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it.each(["correct", "wrong"] as const)(
-    "tags a hand-saved frame %s without calling it empty",
-    async (verdict) => {
-      const { uploader, calls } = harness(ok);
-      uploader.setTarget(TARGET);
-      uploader.accept(saved("hand.jpg", "manual"));
-      uploader.resolve(verdict);
-      await settle();
-      // No annotation either way: with nothing detected, an empty one would
-      // tell Roboflow the frame holds nothing, which a tap says is untrue.
-      expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
-      expect(calls[0].url.searchParams.getAll("tag")).toContain(verdict);
-    },
-  );
+  it("uploads a hand-saved frame as it is when the answer is to upload it", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("hand.jpg", "manual"));
+    uploader.resolve("correct");
+    await settle();
+    // No annotation and no verdict: it goes up for its boxes to be drawn.
+    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
+    expect(calls[0].url.searchParams.getAll("tag")).not.toContain("correct");
+    expect(uploader.getSnapshot().landed.unrated).toBe(1);
+  });
+
+  it("marks a hand-saved frame as holding nothing on a thumbs down", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("hand.jpg", "manual"));
+    uploader.resolve("wrong");
+    await settle();
+    expect(calls.map(({ url }) => url.pathname)).toEqual([
+      "/ws/proj/upload",
+      "/ws/proj/annotate/img1",
+    ]);
+    expect(String(calls[1].init.body)).not.toContain("<object>");
+  });
+
+  it("uploads an unanswered hand-saved frame as it is, while a detection beside it goes wrong", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.accept(saved("hand.jpg", "manual"));
+    await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS);
+    const uploads = calls.filter(({ url }) => url.pathname.endsWith("/upload"));
+    const tagsOf = (name: string) =>
+      uploads
+        .find(({ init }) => (init.body as FormData).get("name") === name)
+        ?.url.searchParams.getAll("tag");
+    expect(tagsOf("a.jpg")).toContain("wrong");
+    expect(tagsOf("hand.jpg")).not.toContain("wrong");
+    expect(uploader.getSnapshot().landed).toEqual({
+      correct: 0,
+      wrong: 1,
+      unrated: 1,
+    });
+  });
 
   it("marks an unanswered detection wrong once the countdown runs out", async () => {
     const { uploader, calls } = harness(ok);

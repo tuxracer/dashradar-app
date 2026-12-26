@@ -9,3 +9,6 @@ export const VERDICT_CONFIRM_MS = 700;
  * few centimeters across, so more would only hold memory.
  */
 export const VERDICT_PICTURE_MAX_SIDE_PX = 512;
+
+/** What the right half reads for a frame with nothing detected in it. */
+export const UPLOAD_WORD = "UPLOAD";

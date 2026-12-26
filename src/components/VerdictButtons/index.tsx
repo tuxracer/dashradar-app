@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ThumbsDown, ThumbsUp } from "lucide-react";
+import { CloudUpload, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
 import { offerCutoutRegion, VERDICT_OFFER_MS } from "@/lib/roboflowUpload";
 import type { Verdict } from "@/lib/roboflowUpload";
-import { VERDICT_CONFIRM_MS, VERDICT_PICTURE_MAX_SIDE_PX } from "./consts";
+import {
+  UPLOAD_WORD,
+  VERDICT_CONFIRM_MS,
+  VERDICT_PICTURE_MAX_SIDE_PX,
+} from "./consts";
 
 export * from "./consts";
 
@@ -19,6 +23,8 @@ const HALVES: readonly {
   place: string;
   idle: string;
   lit: string;
+  /** How the countdown fills this half: from its outer edge, in its color. */
+  fill: string;
 }[] = [
   {
     verdict: "wrong",
@@ -27,6 +33,7 @@ const HALVES: readonly {
     place: "left-0 items-start border-r border-white/20 pl-[5vw]",
     idle: "bg-white/[0.05] text-white",
     lit: "bg-white text-surface",
+    fill: "origin-left bg-white/25",
   },
   {
     verdict: "correct",
@@ -35,21 +42,28 @@ const HALVES: readonly {
     place: "right-0 items-end pr-[5vw]",
     idle: "bg-hud-amber/[0.12] text-hud-amber",
     lit: "bg-hud-amber text-surface",
+    fill: "origin-right bg-hud-amber/30",
   },
 ];
 
 /**
- * The time left before silence is taken as a thumbs down, drawn as the wrong
- * half's own background filling up. Keyed by its deadline, so a new one
- * starts it over; the head start keeps a remount from restarting the clock.
- * Reduced motion gets the same fill in ten steps.
+ * The time left before silence is taken as an answer, drawn as the background
+ * of the half it will be taken as filling up. Keyed by its deadline, so a new
+ * one starts it over; the head start keeps a remount from restarting the
+ * clock. Reduced motion gets the same fill in ten steps.
  */
-const CountdownFill = ({ endsAt }: { endsAt: number }) => {
+const CountdownFill = ({
+  endsAt,
+  className,
+}: {
+  endsAt: number;
+  className: string;
+}) => {
   const [elapsed] = useState(() => VERDICT_OFFER_MS - (endsAt - Date.now()));
   return (
     <span
       data-testid="verdict-countdown"
-      className="absolute inset-0 origin-left animate-fill-x bg-white/25 motion-reduce:[animation-timing-function:steps(10,end)]"
+      className={`absolute inset-0 animate-fill-x motion-reduce:[animation-timing-function:steps(10,end)] ${className}`}
       style={{
         animationDuration: `${VERDICT_OFFER_MS}ms`,
         animationDelay: `${-elapsed}ms`,
@@ -63,7 +77,9 @@ const CountdownFill = ({ endsAt }: { endsAt: number }) => {
  * is the question. A tap anywhere on the left half says the detection was
  * wrong and sends the frame as holding nothing; anywhere on the right says it
  * was right and sends it with the model's boxes. No tap is taken as wrong, and
- * that half fills up as the time for it runs out. Half a screen is a target a
+ * that half fills up as the time for it runs out. A frame with nothing
+ * detected, saved by hand, turns the right half into UPLOAD, which sends it as
+ * it is and is what no tap is taken as. Half a screen is a target a
  * hand finds without a look. Between them sits the picture being asked about,
  * which lets taps through to the half under it. The question replaces the
  * meter outright, on an opaque backdrop, so the detection it is asking about
@@ -73,7 +89,9 @@ const CountdownFill = ({ endsAt }: { endsAt: number }) => {
 export const VerdictButtons = () => {
   const upload = useSampleUpload();
   const { settingsOpen } = useSettings();
-  const [chosen, setChosen] = useState<Verdict>();
+  // Carries whether the frame was bare, since the frame itself is gone by
+  // the time the chosen half is lit and still has to read as what was tapped.
+  const [chosen, setChosen] = useState<{ verdict: Verdict; bare: boolean }>();
 
   useEffect(() => {
     if (!chosen) {
@@ -127,44 +145,53 @@ export const VerdictButtons = () => {
   if (!upload || settingsOpen || (!offering && !chosen)) {
     return null;
   }
+  // Nothing was detected in the frame being asked about: there are no boxes
+  // to be right about, so the other answer is to upload it as it is.
+  const bare = chosen?.bare ?? offered?.detections.length === 0;
+  const unanswered: Verdict = bare ? "correct" : "wrong";
   return (
     <>
       <div
         data-testid="verdict-backdrop"
         className="fixed inset-x-0 bottom-0 top-16 z-40 bg-surface"
       />
-      {HALVES.filter(({ verdict }) => !chosen || verdict === chosen).map(
-        ({ verdict, Icon, word, place, idle, lit }) => (
+      {HALVES.filter(
+        ({ verdict }) => !chosen || verdict === chosen.verdict,
+      ).map(({ verdict, Icon, word, place, idle, lit, fill }) => {
+        const uploads = bare && verdict === "correct";
+        const Shown = uploads ? CloudUpload : Icon;
+        return (
           <button
             key={verdict}
             type="button"
             data-testid={`verdict-${verdict}`}
             disabled={chosen !== undefined}
             onClick={() => {
-              setChosen(verdict);
+              setChosen({ verdict, bare });
               upload.resolveVerdict(verdict);
             }}
             className={`fixed bottom-0 top-16 z-40 flex w-1/2 animate-swap-in overflow-hidden flex-col justify-center transition-colors motion-reduce:animate-none motion-reduce:transition-none ${place} ${
-              chosen === verdict ? lit : idle
+              chosen?.verdict === verdict ? lit : idle
             }`}
           >
-            {verdict === "wrong" &&
+            {verdict === unanswered &&
               !chosen &&
               upload.offerEndsAt !== undefined && (
                 <CountdownFill
                   key={upload.offerEndsAt}
                   endsAt={upload.offerEndsAt}
+                  className={fill}
                 />
               )}
             <span className="relative flex flex-col items-center gap-[2vh]">
-              <Icon className="size-[min(30vh,8rem)]" strokeWidth={1.75} />
+              <Shown className="size-[min(30vh,8rem)]" strokeWidth={1.75} />
               <span className="pl-[0.24em] text-[min(5vh,1.5rem)] font-bold tracking-[0.24em]">
-                {word}
+                {uploads ? UPLOAD_WORD : word}
               </span>
             </span>
           </button>
-        ),
-      )}
+        );
+      })}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 top-16 z-40 flex items-center justify-center portrait:items-start portrait:pt-[6vh]">
         <canvas
           ref={pictureRef}
