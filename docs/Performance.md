@@ -209,8 +209,8 @@ speed. They are now the Fold's largest cost at 46% together.
 
 Measured 26 December 2026 from one screenshot, taken on a dash mount in direct
 sun after a long stretch of scanning on a real drive. This is close to the worst
-conditions the app meets. Gaps between scans reached about 10 seconds on this
-drive.
+conditions the app meets. Gaps between scans reached about 13 seconds on this
+drive, with or without Profile operations on.
 
 | Setup            | Value                                                    |
 | ---------------- | -------------------------------------------------------- |
@@ -246,20 +246,22 @@ drive.
 
 ### What this says
 
-**The round trip here is not a normal scan.** The screenshot is of the fifth
-scan of a new worker, which is the scan that collects and reports the profile.
-That report runs after the inference timer stops and before the result is sent,
-so it is counted as overhead, and it is the likely source of the 3.6 seconds
-there. That is inferred from where the report sits in the code, not measured.
+**Most of this round trip is not inference.** The worker's own stages add up to
+about 1.4 seconds, and the other 3.6 are overhead, time between the frame being
+handed over and its result arriving that no stage accounts for.
 
-**The pacing then turns one slow scan into a long gap.** A round trip of five
-seconds earns the longest rest the pacing allows, so the next scan starts about
-ten seconds after this one did. With Profile operations left on, every worker
-restart repeats five slowed scans, which would account for the ten-second gaps
-seen on this drive. Whether they also happen with it off is not known.
+**The profiler explains part of that at most.** The screenshot is of the fifth
+scan of a new worker, the scan that collects and reports the profile, and that
+report is counted as overhead. But gaps of up to 13 seconds were seen on the
+same drive with Profile operations off. The longest rest the pacing allows is
+five seconds, so those were round trips of about eight seconds with no profiler
+running. Where that time goes is not known. A screenshot of the debug panel
+during one of those gaps, with profiling off, would show whether it sits in
+inference or in overhead.
 
-**Inference itself took about 1.3 seconds.** At that round trip the pacing
-would space scans about five seconds apart.
+**Inference itself took about 1.3 seconds.** If that were the whole round trip,
+the pacing would space scans about five seconds apart, so the gaps seen are not
+explained by a slower GPU alone.
 
 **How much of that is heat cannot be read off this profile.** The only cool
 profiles of this phone are of the earlier Nano checkpoint. Against the 1.31.1
