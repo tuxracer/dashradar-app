@@ -576,6 +576,26 @@ describe("createRoboflowUploader", () => {
     ]);
   });
 
+  it("logs the detector's highest score, and none for a frame with nothing detected", async () => {
+    const { uploader, log } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.setAsking(false);
+    uploader.accept(saved("a.jpg"));
+    uploader.accept(saved("hand.jpg", "manual"));
+    await settle();
+    const byName = (name: string) =>
+      log.entries.find((entry) => entry.name === name);
+    expect(byName("a.jpg")?.confidence).toBe(0.9);
+    expect(byName("hand.jpg")?.confidence).toBeUndefined();
+  });
+
+  it("keeps the score through a changed rating", async () => {
+    const { uploader, entry } = await uploadRated("wrong");
+    await uploader.rate(entry, "correct");
+    await settle();
+    expect((await uploader.readLog(1)).entries[0].confidence).toBe(0.9);
+  });
+
   it("logs nothing for a frame still waiting in the queue", async () => {
     const { uploader, log } = harness(() => json({}, 503));
     uploader.setTarget(TARGET);

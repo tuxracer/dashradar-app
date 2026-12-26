@@ -72,6 +72,8 @@ export type UploadLogEntry = {
    * Present exactly while the rating is "drawn".
    */
   drawn?: readonly NormalizedBox[];
+  /** The detector's highest score in the frame. Absent with nothing detected. */
+  confidence?: number;
   /** What each verdict would attach, for rating the frame from the log. */
   ratings?: RatingFiles;
   /**
@@ -104,6 +106,7 @@ export const isUploadLogEntry = (value: unknown): value is UploadLogEntry =>
   UPLOAD_OUTCOMES.some((outcome) => outcome === value.outcome) &&
   RATINGS.some((rating) => rating === value.rating) &&
   isAbsentOr(value.imageId, isString) &&
+  isAbsentOr(value.confidence, isNumber) &&
   isAbsentOr(value.ratings, isRatingFiles) &&
   isAbsentOr(value.original, isBoolean) &&
   isAbsentOr(
@@ -175,6 +178,8 @@ export type QueuedSample = {
   boxes?: readonly NormalizedBox[];
   /** The boxes drawn on it by hand, for the log to carry. */
   drawn?: readonly NormalizedBox[];
+  /** The detector's highest score in the frame, for the log to carry. */
+  confidence?: number;
   /** What each verdict would attach, for the log to carry. */
   ratings?: RatingFiles;
 };
@@ -299,7 +304,14 @@ export type RoboflowUploader = {
   rate: (
     entry: Pick<
       LoggedUpload,
-      "seq" | "name" | "project" | "imageId" | "ratings" | "rating" | "boxes"
+      | "seq"
+      | "name"
+      | "project"
+      | "imageId"
+      | "ratings"
+      | "rating"
+      | "boxes"
+      | "confidence"
     >,
     rating: Exclude<Rating, "drawn">,
   ) => Promise<RateOutcome>;
@@ -312,7 +324,14 @@ export type RoboflowUploader = {
   annotate: (
     entry: Pick<
       LoggedUpload,
-      "seq" | "name" | "project" | "imageId" | "ratings" | "rating" | "boxes"
+      | "seq"
+      | "name"
+      | "project"
+      | "imageId"
+      | "ratings"
+      | "rating"
+      | "boxes"
+      | "confidence"
     >,
     boxes: readonly NormalizedBox[],
   ) => Promise<RateOutcome>;

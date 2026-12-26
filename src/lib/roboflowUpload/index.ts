@@ -676,6 +676,7 @@ export const createRoboflowUploader = ({
           thumbnail: await thumbnail(sample.image).catch(() => undefined),
           boxes: sample.boxes,
           drawn: sample.drawn,
+          confidence: sample.confidence,
           ratings: outcome === "uploaded" ? sample.ratings : undefined,
         },
         {
@@ -791,6 +792,8 @@ export const createRoboflowUploader = ({
       tags,
       annotation,
       boxes: square && fractionalBoxes(square, capture.detections),
+      confidence: firstBy(capture.detections, [({ score }) => score, "desc"])
+        ?.score,
       // A frame with nothing detected has no boxes to be right about.
       ratings: square && {
         wrong: buildVocAnnotation(name, square, []),
@@ -884,6 +887,7 @@ export const createRoboflowUploader = ({
         tags: [...original.tags, ...(rating === "unrated" ? [] : [rating])],
         annotation,
         boxes: entry.boxes,
+        confidence: entry.confidence,
         drawn,
         ratings,
       });
