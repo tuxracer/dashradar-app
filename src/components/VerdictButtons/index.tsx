@@ -85,8 +85,9 @@ const CountdownFill = ({
  * hand finds without a look. Between them sits the picture being asked about,
  * which lets taps through to the half under it. The question replaces the
  * meter outright, on an opaque backdrop, so the detection it is asking about
- * is never also announced underneath. It stops short of the status bar so the
- * settings gear keeps working.
+ * is never also announced underneath. That takes the whole glass, status bar
+ * included: whatever view is behind it, none of it may show around the edges,
+ * and the settings gear is back the moment the question closes.
  */
 export const VerdictButtons = () => {
   const upload = useSampleUpload();
@@ -161,7 +162,7 @@ export const VerdictButtons = () => {
     <>
       <div
         data-testid="verdict-backdrop"
-        className="fixed inset-x-0 bottom-0 top-16 z-40 bg-surface"
+        className="fixed inset-0 z-40 bg-surface"
       />
       {HALVES.filter(
         ({ verdict }) => !chosen || verdict === chosen.verdict,
@@ -178,7 +179,7 @@ export const VerdictButtons = () => {
               setChosen({ verdict, bare });
               upload.resolveVerdict(verdict);
             }}
-            className={`fixed bottom-0 top-16 z-40 flex w-1/2 animate-swap-in overflow-hidden flex-col justify-center transition-colors motion-reduce:animate-none motion-reduce:transition-none ${place} ${
+            className={`fixed inset-y-0 z-40 flex w-1/2 animate-swap-in overflow-hidden flex-col justify-center transition-colors motion-reduce:animate-none motion-reduce:transition-none ${place} ${
               chosen?.verdict === verdict ? lit : idle
             }`}
           >
@@ -200,7 +201,7 @@ export const VerdictButtons = () => {
           </button>
         );
       })}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 top-16 z-40 flex items-center justify-center portrait:items-start portrait:pt-[6vh]">
+      <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center portrait:items-start portrait:pt-[max(10vh,env(safe-area-inset-top))]">
         <div className="relative">
           <canvas
             ref={pictureRef}
