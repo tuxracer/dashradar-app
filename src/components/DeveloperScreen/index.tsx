@@ -10,8 +10,10 @@ import { useVideoSource } from "@/context/VideoSourceContext";
 import { resetAppData } from "@/lib/resetAppData";
 import { SCENE_FOV_DEG_MAX, SCENE_FOV_DEG_MIN } from "@/lib/scenePlacement";
 import {
+  DEVELOPER_GROUPS,
   RESET_CONFIRM_MESSAGE,
   ROW_ENTER_STAGGER_MS,
+  UNGROUPED_TITLE,
   VIEW_MODE_OPTIONS,
   ZOOM_MODE_OPTIONS,
 } from "./consts";
@@ -587,6 +589,28 @@ export const DeveloperScreen = ({
     },
   ];
 
+  // Sorted into the groups the screen lists them under. A row no group names
+  // is kept, under its own heading, since a hidden row has no other way back.
+  const grouped = new Set(DEVELOPER_GROUPS.flatMap(({ keys }) => keys));
+  const sections = [
+    ...DEVELOPER_GROUPS.map(({ title, keys }) => ({
+      title,
+      entries: keys.flatMap((key) => rows.filter((row) => row.key === key)),
+    })),
+    {
+      title: UNGROUPED_TITLE,
+      entries: rows.filter(({ key }) => !grouped.has(key)),
+    },
+  ].filter(({ entries }) => entries.length > 0);
+  // Each section's place in the whole list, so the entrance stagger runs down
+  // the screen rather than restarting under every heading.
+  const groups = sections.map((section, index) => ({
+    ...section,
+    first: sections
+      .slice(0, index)
+      .reduce((count, { entries }) => count + entries.length, 0),
+  }));
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-surface">
       <div className="flex animate-rise-in items-center gap-6 px-6 pb-4 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none">
@@ -620,20 +644,37 @@ export const DeveloperScreen = ({
               toggleDeveloperOptions();
             }}
           />
-
-          {developerOptions &&
-            rows.map(({ key, row }, index) => (
-              <div
-                key={key}
-                style={{
-                  animationDelay: `${(index + 1) * ROW_ENTER_STAGGER_MS}ms`,
-                }}
-                className="flex animate-rise-in flex-col motion-reduce:animate-none"
-              >
-                {row}
-              </div>
-            ))}
         </div>
+
+        {developerOptions &&
+          groups.map(({ title, entries, first }) => (
+            <section
+              key={title}
+              className="mx-auto flex w-full max-w-2xl flex-col"
+            >
+              <h2
+                style={{
+                  animationDelay: `${(first + 1) * ROW_ENTER_STAGGER_MS}ms`,
+                }}
+                className="animate-rise-in pb-1 pt-8 text-sm font-semibold tracking-[0.24em] text-hud-amber/80 motion-reduce:animate-none"
+              >
+                {title}
+              </h2>
+              <div className="flex flex-col divide-y divide-white/10 border-t border-white/10">
+                {entries.map(({ key, row }, index) => (
+                  <div
+                    key={key}
+                    style={{
+                      animationDelay: `${(first + index + 1) * ROW_ENTER_STAGGER_MS}ms`,
+                    }}
+                    className="flex animate-rise-in flex-col motion-reduce:animate-none"
+                  >
+                    {row}
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
       </div>
     </div>
   );
