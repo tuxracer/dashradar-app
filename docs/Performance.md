@@ -11,7 +11,9 @@ Max, with nearly half of its time in one kind of operation, layer
 normalization. Upgrading to 1.31.1 cut the Fold's inference from about 860 ms
 to about 550 ms, mostly by making layer normalization 2.8 times faster. It is
 still the Fold's second largest cost and still far slower than on the iPhone,
-which has not been profiled on 1.31.1 yet. A MacBook Pro is also recorded
+which has not been profiled on 1.31.1 yet. A third Fold profile records the
+current Small checkpoint on a hot dash mount, where one scan's inference took
+about 1.3 seconds. A MacBook Pro is also recorded
 below, only as a reference point for what fast hardware does with the model.
 
 ## Taking a profile
@@ -202,6 +204,69 @@ that pays about half a millisecond per dispatch, that saved roughly 35 ms.
 
 Gemm and MatMul did not move, which fits their being limited by the GPU's raw
 speed. They are now the Fold's largest cost at 46% together.
+
+## The Fold hot, on a drive
+
+Measured 26 December 2026 from one screenshot, taken on a dash mount in direct
+sun after a long stretch of scanning on a real drive. This is close to the worst
+conditions the app meets. Gaps between scans reached about 10 seconds on this
+drive.
+
+| Setup            | Value                                                    |
+| ---------------- | -------------------------------------------------------- |
+| Model            | `tuxracer/las-vegas-metro-rfdetr-small`, `onnx/model_fp16.onnx`, weights `v5.1` |
+| Runtime          | onnxruntime-web 1.31.1, WebGPU, graph capture on         |
+| wasm runtime     | 4 threads, cross-origin isolated                         |
+| Camera frame     | 1920x1080, zoom 1x, sweep on                             |
+| Throttle         | On                                                       |
+| Not recorded     | Air temperature, minutes scanned, Android and Chrome versions |
+
+| Stage      | Time      |
+| ---------- | --------- |
+| Round trip | 5001.1 ms |
+| Inference  | 1287.5 ms |
+| Preprocess | 87.8 ms   |
+| Capture    | 1.7 ms    |
+| Overhead   | 3625.7 ms |
+| Interval   | 8696.9 ms |
+
+| Operation              | Time per scan | Per run |
+| ---------------------- | ------------- | ------- |
+| Gemm                   | 356.7 ms ×112 | 3.2 ms  |
+| LayerNormalization     | 278.0 ms ×38  | 7.3 ms  |
+| MatMul                 | 156.6 ms ×30  | 5.2 ms  |
+| Transpose              | 54.9 ms ×90   | 0.6 ms  |
+| Softmax                | 53.8 ms ×18   | 3.0 ms  |
+| Conv                   | 35.8 ms ×9    | 4.0 ms  |
+| SkipLayerNormalization | 27.5 ms ×10   | 2.8 ms  |
+| Gelu                   | 22.9 ms ×12   | 1.9 ms  |
+| Mul                    | 22.2 ms ×52   | 0.4 ms  |
+| Add                    | 17.9 ms ×36   | 0.5 ms  |
+| **Timed total**        | 1066.6 ms     |         |
+
+### What this says
+
+**The round trip here is not a normal scan.** The screenshot is of the fifth
+scan of a new worker, which is the scan that collects and reports the profile.
+That report runs after the inference timer stops and before the result is sent,
+so it is counted as overhead, and it is the likely source of the 3.6 seconds
+there. That is inferred from where the report sits in the code, not measured.
+
+**The pacing then turns one slow scan into a long gap.** A round trip of five
+seconds earns the longest rest the pacing allows, so the next scan starts about
+ten seconds after this one did. With Profile operations left on, every worker
+restart repeats five slowed scans, which would account for the ten-second gaps
+seen on this drive. Whether they also happen with it off is not known.
+
+**Inference itself took about 1.3 seconds.** At that round trip the pacing
+would space scans about five seconds apart.
+
+**How much of that is heat cannot be read off this profile.** The only cool
+profiles of this phone are of the earlier Nano checkpoint. Against the 1.31.1
+one above, the three largest operations each cost about 1.8 times as much per
+run, but the Small checkpoint may also do more work in each run, so that ratio
+mixes heat with the model. A profile of `v5.1` on the same phone, cool and
+indoors, would separate the two.
 
 ## iPhone 17 Pro Max
 
