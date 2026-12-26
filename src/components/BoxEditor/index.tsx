@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import type { PointerEvent, WheelEvent } from "react";
-import { Check, ChevronLeft, Undo2 } from "lucide-react";
+import { Check, ChevronLeft, Trash2 } from "lucide-react";
 import { clamp, firstBy } from "remeda";
 import type { NormalizedBox } from "@/types";
 import {
   EDITOR_BOX_STROKE_PX,
+  EDITOR_HANDLE_PX,
+  EDITOR_HANDLE_REACH_PX,
   EDITOR_MAX_ZOOM,
   EDITOR_MIN_BOX_PX,
   EDITOR_TAP_SLOP_PX,
@@ -52,6 +54,77 @@ export const boxAt = (
     ({ box }) => (box.xmax - box.xmin) * (box.ymax - box.ymin),
   )?.index;
 
+/** What a finger put down on the selected box takes hold of. */
+export type BoxHold =
+  | { kind: "move" }
+  | {
+      kind: "resize";
+      /** The opposite corner, which stays where it is. */
+      anchor: Point;
+      /** From the finger to the corner it took, so the corner does not jump. */
+      offset: Point;
+    };
+
+/**
+ * What a point takes hold of on a box drawn at `size` screen pixels: a corner
+ * within a fingertip's reach, the box itself anywhere else inside it, or
+ * nothing. Inside a small box the corners' reach shrinks with it, so there is
+ * always a middle left to move it by.
+ */
+export const holdOn = (
+  box: NormalizedBox,
+  point: Point,
+  size: Size,
+): BoxHold | undefined => {
+  const inside =
+    point.x >= box.xmin &&
+    point.x <= box.xmax &&
+    point.y >= box.ymin &&
+    point.y <= box.ymax;
+  const short = Math.min(
+    (box.xmax - box.xmin) * size.width,
+    (box.ymax - box.ymin) * size.height,
+  );
+  const reach = inside
+    ? Math.min(EDITOR_HANDLE_REACH_PX, short / 3)
+    : EDITOR_HANDLE_REACH_PX;
+  const corner = firstBy(
+    [
+      { x: box.xmin, y: box.ymin, anchor: { x: box.xmax, y: box.ymax } },
+      { x: box.xmax, y: box.ymin, anchor: { x: box.xmin, y: box.ymax } },
+      { x: box.xmin, y: box.ymax, anchor: { x: box.xmax, y: box.ymin } },
+      { x: box.xmax, y: box.ymax, anchor: { x: box.xmin, y: box.ymin } },
+    ].map((at) => ({
+      ...at,
+      away: Math.hypot(
+        (at.x - point.x) * size.width,
+        (at.y - point.y) * size.height,
+      ),
+    })),
+    ({ away }) => away,
+  );
+  if (corner && corner.away <= reach) {
+    return {
+      kind: "resize",
+      anchor: corner.anchor,
+      offset: { x: corner.x - point.x, y: corner.y - point.y },
+    };
+  }
+  return inside ? { kind: "move" } : undefined;
+};
+
+/** A box slid by a distance, stopped whole at the picture's edge. */
+export const slideBox = (box: NormalizedBox, by: Point): NormalizedBox => {
+  const dx = clamp(by.x, { min: -box.xmin, max: 1 - box.xmax });
+  const dy = clamp(by.y, { min: -box.ymin, max: 1 - box.ymax });
+  return {
+    xmin: box.xmin + dx,
+    ymin: box.ymin + dy,
+    xmax: box.xmax + dx,
+    ymax: box.ymax + dy,
+  };
+};
+
 /**
  * The view at a new scale in which whatever sat under `from` now sits under
  * `to`, both in stage pixels. Held between no zoom and the most allowed, and
@@ -86,11 +159,10 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 type BoxOutlineProps = {
   box: NormalizedBox;
-  scale: number;
   className: string;
 };
 
-const BoxOutline = ({ box, scale, className }: BoxOutlineProps) => (
+const BoxOutline = ({ box, className }: BoxOutlineProps) => (
   <span
     className={`pointer-events-none absolute ${className}`}
     style={{
@@ -98,7 +170,7 @@ const BoxOutline = ({ box, scale, className }: BoxOutlineProps) => (
       top: `${box.ymin * 100}%`,
       width: `${(box.xmax - box.xmin) * 100}%`,
       height: `${(box.ymax - box.ymin) * 100}%`,
-      borderWidth: `${EDITOR_BOX_STROKE_PX / scale}px`,
+      borderWidth: EDITOR_BOX_STROKE_PX,
     }}
   />
 );
@@ -121,9 +193,18 @@ type BoxEditorProps = {
   onCancel: () => void;
 };
 
+/** The finger that is down and what it is doing, with where it started. */
+type Gesture = { pointerId: number; down: Point; from: Point } & (
+  | { kind: "draw"; to: Point }
+  // Moving or resizing the selected box, which is put back as `box` if the
+  // gesture turns out to be a tap or a pinch.
+  | { kind: "edit"; hold: BoxHold; index: number; box: NormalizedBox }
+);
+
 /**
  * A full-screen picture to draw boxes over. One finger drags a box, two pinch
- * and pan, and a tap takes a reference box or removes a drawn one. Every
+ * and pan, and a tap selects a drawn box or takes a reference one. The
+ * selected box moves by its middle and resizes by its corners. Every
  * position is read off the picture's own on-screen rectangle, so the drawing
  * math never needs to know how far in the view is.
  */
@@ -147,12 +228,8 @@ export const BoxEditor = ({
   const [aspect, setAspect] = useState(1);
   const [view, setView] = useState(UNZOOMED);
   const [boxes, setBoxes] = useState<readonly NormalizedBox[]>(initial);
-  const [draft, setDraft] = useState<{
-    pointerId: number;
-    down: Point;
-    from: Point;
-    to: Point;
-  }>();
+  const [selected, setSelected] = useState<number>();
+  const [gesture, setGesture] = useState<Gesture>();
 
   const onStage = (client: Point): Point => {
     const rect = stageRef.current?.getBoundingClientRect();
@@ -177,16 +254,42 @@ export const BoxEditor = ({
     return first && second ? [first, second] : undefined;
   };
 
-  const tap = (point: Point) => {
-    const mine = boxAt(boxes, point);
+  const sheetSize = (): Size | undefined => {
+    const rect = sheetRef.current?.getBoundingClientRect();
+    return rect && { width: rect.width, height: rect.height };
+  };
+  const bigEnough = (box: NormalizedBox): boolean => {
+    const size = sheetSize();
+    return (
+      size !== undefined &&
+      (box.xmax - box.xmin) * size.width >= EDITOR_MIN_BOX_PX &&
+      (box.ymax - box.ymin) * size.height >= EDITOR_MIN_BOX_PX
+    );
+  };
+  const replaced = (index: number, box: NormalizedBox) =>
+    boxes.map((held, at) => (at === index ? box : held));
+  /** Drops the gesture in hand, undoing whatever it had done to a box. */
+  const abandon = (held: Gesture | undefined) => {
+    setGesture(undefined);
+    if (held?.kind === "edit") {
+      setBoxes(replaced(held.index, held.box));
+    }
+  };
+
+  /** A tap on the given boxes, which are the ones before any gesture. */
+  const tap = (held: readonly NormalizedBox[], point: Point) => {
+    const mine = boxAt(held, point);
     if (mine !== undefined) {
-      setBoxes(boxes.filter((_, index) => index !== mine));
+      setSelected(mine === selected ? undefined : mine);
       return;
     }
     const theirs = boxAt(reference, point);
-    if (theirs !== undefined) {
-      setBoxes([...boxes, reference[theirs]]);
+    if (theirs === undefined) {
+      setSelected(undefined);
+      return;
     }
+    setBoxes([...held, reference[theirs]]);
+    setSelected(held.length);
   };
 
   const handleDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -198,7 +301,7 @@ export const BoxEditor = ({
     if (pair) {
       // A second finger turns the gesture into a pinch and drops the box the
       // first had started.
-      setDraft(undefined);
+      abandon(gesture);
       pinch.current ??= {
         view,
         mid: onStage(midpoint(...pair)),
@@ -207,9 +310,18 @@ export const BoxEditor = ({
       return;
     }
     const from = onPicture(client);
-    if (from) {
-      setDraft({ pointerId: event.pointerId, down: client, from, to: from });
+    const size = sheetSize();
+    if (!from || !size) {
+      return;
     }
+    const start = { pointerId: event.pointerId, down: client, from };
+    const box = selected === undefined ? undefined : boxes[selected];
+    const hold = box && holdOn(box, from, size);
+    setGesture(
+      selected !== undefined && box && hold
+        ? { ...start, kind: "edit", hold, index: selected, box }
+        : { ...start, kind: "draw", to: from },
+    );
   };
 
   const handleMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -233,9 +345,25 @@ export const BoxEditor = ({
       return;
     }
     const to = onPicture(client);
-    if (draft?.pointerId === event.pointerId && to) {
-      setDraft({ ...draft, to });
+    if (gesture?.pointerId !== event.pointerId || !to) {
+      return;
     }
+    if (gesture.kind === "draw") {
+      setGesture({ ...gesture, to });
+      return;
+    }
+    const { hold, index, box, from } = gesture;
+    setBoxes(
+      replaced(
+        index,
+        hold.kind === "move"
+          ? slideBox(box, { x: to.x - from.x, y: to.y - from.y })
+          : boxBetween(hold.anchor, {
+              x: to.x + hold.offset.x,
+              y: to.y + hold.offset.y,
+            }),
+      ),
+    );
   };
 
   const release = (event: PointerEvent<HTMLDivElement>): boolean => {
@@ -250,31 +378,36 @@ export const BoxEditor = ({
   const handleUp = (event: PointerEvent<HTMLDivElement>) => {
     // The finger left over from a pinch draws nothing until it is put down
     // again.
-    if (release(event) || draft?.pointerId !== event.pointerId) {
+    if (release(event) || gesture?.pointerId !== event.pointerId) {
       return;
     }
-    setDraft(undefined);
+    setGesture(undefined);
     const client = { x: event.clientX, y: event.clientY };
-    const to = onPicture(client) ?? draft.to;
-    if (distance(client, draft.down) < EDITOR_TAP_SLOP_PX) {
-      tap(to);
+    const before =
+      gesture.kind === "edit" ? replaced(gesture.index, gesture.box) : boxes;
+    if (distance(client, gesture.down) < EDITOR_TAP_SLOP_PX) {
+      setBoxes(before);
+      tap(before, onPicture(client) ?? gesture.from);
       return;
     }
-    const box = boxBetween(draft.from, to);
-    const rect = sheetRef.current?.getBoundingClientRect();
-    if (
-      rect &&
-      (box.xmax - box.xmin) * rect.width >= EDITOR_MIN_BOX_PX &&
-      (box.ymax - box.ymin) * rect.height >= EDITOR_MIN_BOX_PX
-    ) {
+    if (gesture.kind === "edit") {
+      // A corner dragged onto its opposite leaves nothing worth keeping.
+      if (!bigEnough(boxes[gesture.index])) {
+        setBoxes(before);
+      }
+      return;
+    }
+    const box = boxBetween(gesture.from, onPicture(client) ?? gesture.to);
+    if (bigEnough(box)) {
       setBoxes([...boxes, box]);
+      setSelected(boxes.length);
     }
   };
 
   const handleCancel = (event: PointerEvent<HTMLDivElement>) => {
     release(event);
-    if (draft?.pointerId === event.pointerId) {
-      setDraft(undefined);
+    if (gesture?.pointerId === event.pointerId) {
+      abandon(gesture);
     }
   };
 
@@ -285,6 +418,7 @@ export const BoxEditor = ({
     setView(moveView(view, at, at, view.scale * factor, stageSize()));
   };
 
+  const held = selected === undefined ? undefined : boxes[selected];
   const button =
     "flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border px-4 text-base font-bold tracking-[0.12em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none landscape:flex-none";
   return (
@@ -302,10 +436,16 @@ export const BoxEditor = ({
         onWheel={handleWheel}
         className="relative min-h-0 min-w-0 flex-1 cursor-crosshair touch-none select-none overflow-hidden bg-black [container-type:size]"
       >
+        {/* Zoomed by its size and not by a transform, so an outline stays
+            the weight it was given instead of being magnified with the
+            picture. */}
         <div
-          className="absolute inset-0 flex origin-top-left items-center justify-center"
+          className="absolute flex items-center justify-center"
           style={{
-            transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+            left: view.x,
+            top: view.y,
+            width: `${view.scale * 100}%`,
+            height: `${view.scale * 100}%`,
           }}
         >
           <div
@@ -314,7 +454,7 @@ export const BoxEditor = ({
             style={{
               aspectRatio: aspect,
               // As large as fits the stage on both axes at the picture's shape.
-              width: `min(100cqw, calc(100cqh * ${aspect}))`,
+              width: `calc(min(100cqw, calc(100cqh * ${aspect})) * ${view.scale})`,
             }}
           >
             {src && (
@@ -337,7 +477,6 @@ export const BoxEditor = ({
                 // Boxes have no identity beyond their place in the list.
                 key={index}
                 box={box}
-                scale={view.scale}
                 className="border-dashed border-white/60"
               />
             ))}
@@ -345,14 +484,35 @@ export const BoxEditor = ({
               <BoxOutline
                 key={index}
                 box={box}
-                scale={view.scale}
-                className="border-hud-amber bg-hud-amber/10"
+                className={
+                  index === selected
+                    ? "border-hud-amber bg-hud-amber/15"
+                    : "border-hud-amber/70"
+                }
               />
             ))}
-            {draft && (
+            {held &&
+              [
+                [held.xmin, held.ymin],
+                [held.xmax, held.ymin],
+                [held.xmin, held.ymax],
+                [held.xmax, held.ymax],
+              ].map(([x, y], index) => (
+                <span
+                  key={index}
+                  data-testid="box-editor-handle"
+                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 bg-hud-amber"
+                  style={{
+                    left: `${x * 100}%`,
+                    top: `${y * 100}%`,
+                    width: EDITOR_HANDLE_PX,
+                    height: EDITOR_HANDLE_PX,
+                  }}
+                />
+              ))}
+            {gesture?.kind === "draw" && (
               <BoxOutline
-                box={boxBetween(draft.from, draft.to)}
-                scale={view.scale}
+                box={boxBetween(gesture.from, gesture.to)}
                 className="border-hud-amber"
               />
             )}
@@ -381,13 +541,16 @@ export const BoxEditor = ({
           </button>
           <button
             type="button"
-            data-testid="box-editor-undo"
-            disabled={saving || boxes.length === 0}
-            onClick={() => setBoxes(boxes.slice(0, -1))}
+            data-testid="box-editor-delete"
+            disabled={saving || held === undefined}
+            onClick={() => {
+              setBoxes(boxes.filter((_, index) => index !== selected));
+              setSelected(undefined);
+            }}
             className={`${button} border-white/25 text-white/90`}
           >
-            <Undo2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-            UNDO
+            <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+            DELETE
           </button>
           <button
             type="button"
