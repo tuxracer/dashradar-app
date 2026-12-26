@@ -25,11 +25,14 @@ export const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
 };
 
 /**
- * What long-range scanning asks for instead: enough native pixels that a 512
- * tile covers a small part of the road. The cost is capture power, which only a
+ * The whole wide frame, asked for by the two things the default cannot serve.
+ * Long-range scanning needs enough native pixels that a 512 tile covers a
+ * small part of the road. A sweep needs the sides at all: the default asks for
+ * a square, which the browser cuts from the middle of the sensor, so there is
+ * nothing beside it to step across. The cost is capture power, which only a
  * phone on a dash can measure.
  */
-export const CAMERA_CONSTRAINTS_LONG_RANGE: MediaStreamConstraints = {
+export const CAMERA_CONSTRAINTS_WIDE: MediaStreamConstraints = {
   audio: false,
   video: {
     facingMode: { ideal: "environment" },

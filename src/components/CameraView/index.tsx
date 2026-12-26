@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { CameraError, CameraFeedEvent } from "@/lib/camera";
 import {
   CAMERA_CONSTRAINTS,
-  CAMERA_CONSTRAINTS_LONG_RANGE,
+  CAMERA_CONSTRAINTS_WIDE,
   cameraFeed,
   isCameraError,
   CameraError as CameraErrorClass,
@@ -22,8 +22,8 @@ type CameraViewProps = {
    * off the screen.
    */
   visible?: boolean;
-  /** Ask for the larger stream long-range scanning cuts its tiles from. */
-  longRange?: boolean;
+  /** Ask for the whole wide frame, which long range and the sweep both need. */
+  wide?: boolean;
 };
 
 /**
@@ -36,7 +36,7 @@ export const CameraView = ({
   onEvent,
   onError,
   visible = false,
-  longRange = false,
+  wide = false,
 }: CameraViewProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -57,7 +57,7 @@ export const CameraView = ({
     }
     const subscription = cameraFeed(
       video,
-      longRange ? CAMERA_CONSTRAINTS_LONG_RANGE : CAMERA_CONSTRAINTS,
+      wide ? CAMERA_CONSTRAINTS_WIDE : CAMERA_CONSTRAINTS,
     ).subscribe({
       next: (event) => {
         onEventRef.current(event);
@@ -71,7 +71,7 @@ export const CameraView = ({
     return () => {
       subscription.unsubscribe();
     };
-  }, [longRange]);
+  }, [wide]);
 
   // Shrunk to a single pixel rather than only made transparent: a transparent
   // full-screen video is still composited every frame for nobody to see. Capture
