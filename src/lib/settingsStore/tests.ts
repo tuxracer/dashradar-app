@@ -164,3 +164,39 @@ describe("validating a stored blob", () => {
     expect(store.getSnapshot().radarAudio).toBe(false);
   });
 });
+
+describe("sweep", () => {
+  it("is on for a driver who never opened developer options", () => {
+    expect(mountStore().getSnapshot().sweepScan).toBe(true);
+    expect(
+      mountStore({ developerOptions: false }).getSnapshot().sweepScan,
+    ).toBe(true);
+  });
+
+  it("turns on for an install that stored it off before it became the default", () => {
+    const store = mountStore({
+      settingsVersion: SETTINGS_VERSION - 1,
+      developerOptions: true,
+      sweepScan: false,
+    });
+    expect(store.getSnapshot().sweepScan).toBe(true);
+  });
+
+  it("stays off for someone who switched it off since", () => {
+    const store = mountStore({
+      settingsVersion: SETTINGS_VERSION,
+      developerOptions: true,
+      sweepScan: false,
+    });
+    expect(store.getSnapshot().sweepScan).toBe(false);
+  });
+
+  it("leaves the choices an earlier migration already settled", () => {
+    const store = mountStore({
+      settingsVersion: SETTINGS_VERSION - 1,
+      developerOptions: true,
+      showDebug: true,
+    });
+    expect(store.getSnapshot().showDebug).toBe(true);
+  });
+});

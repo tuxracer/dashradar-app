@@ -4,6 +4,8 @@ import {
   DEFAULT_SETTINGS,
   DEVELOPER_OPTIONS_OFF,
   SETTINGS_VERSION,
+  SETTINGS_VERSION_OPTIONS_OFF,
+  SETTINGS_VERSION_SWEEP_ON,
   STORAGE_KEY,
 } from "./consts";
 import type {
@@ -70,9 +72,17 @@ export const loadSettings = (): Settings => {
           : CONFIDENCE_THRESHOLD,
       sceneFov: snapSceneFov(merged.sceneFov),
     };
-    return (settingsVersion ?? 0) < SETTINGS_VERSION
-      ? clearLegacyDefaultOnOptions(settings)
-      : settings;
+    // Each migration runs for blobs older than the version that introduced
+    // it, so a later one never re-runs an earlier one over choices made since.
+    const version = settingsVersion ?? 0;
+    const migrated =
+      version < SETTINGS_VERSION_OPTIONS_OFF
+        ? clearLegacyDefaultOnOptions(settings)
+        : settings;
+    // Stored off only because off was the default when the blob was written.
+    return version < SETTINGS_VERSION_SWEEP_ON
+      ? { ...migrated, sweepScan: DEVELOPER_OPTIONS_OFF.sweepScan }
+      : migrated;
   } catch {
     return DEFAULT_SETTINGS;
   }

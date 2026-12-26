@@ -10,7 +10,13 @@ export const STORAGE_KEY = "settings";
  * Schema version stamped on the persisted blob, so a one-time migration can tell
  * an older build's blob from this build's.
  */
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
+
+/** The version that stopped developer options defaulting on. */
+export const SETTINGS_VERSION_OPTIONS_OFF = 1;
+
+/** The version that made the sweep the default way to scan. */
+export const SETTINGS_VERSION_SWEEP_ON = 2;
 
 /** The discrete minimum-confidence steps the developer slider offers. */
 export const CONFIDENCE_LEVELS = [
@@ -20,7 +26,7 @@ export const CONFIDENCE_LEVELS = [
 
 /**
  * What the developer options report while the master switch is off: nothing extra
- * on the glass, every safeguard in place. The confidence floor is
+ * on the glass, every safeguard in place, and the scan sweeping the whole frame. The confidence floor is
  * CONFIDENCE_THRESHOLD itself rather than a copy, so the state every driver runs
  * in cannot disagree with the one the detector filters at. Also the values every
  * developer option starts at, so the two switch states agree until someone taps.
@@ -36,7 +42,8 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   zoomIndicator: false,
   roundTripIndicator: false,
   scanIntervalIndicator: false,
-  sweepScan: false,
+  // On for every driver: without it the sides of the road are never read.
+  sweepScan: true,
   cameraPreview: false,
   detectionView: false,
   rawConfidence: false,
