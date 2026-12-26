@@ -453,7 +453,7 @@ export const DeveloperScreen = ({
       row: (
         <SliderRow
           label="Min confidence"
-          description="Lowers the bar for what counts as a detection."
+          description="Sets the bar for what counts as a detection."
           value={confidenceThreshold}
           defaultValue={DEVELOPER_OPTIONS_OFF.confidenceThreshold}
           min={0.1}
