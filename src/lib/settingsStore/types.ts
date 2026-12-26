@@ -111,6 +111,12 @@ export type Settings = {
    */
   scanIntervalIndicator: boolean;
   /**
+   * Whether each scan steps across the frame, so the sides the centered
+   * square leaves out are read too. Not a zoom: it moves the square the zoom
+   * sizes.
+   */
+  sweepScan: boolean;
+  /**
    * Whether a small live view of the scanned region renders on the glass. Gated:
    * the app deliberately never shows the feed, and a second video surface costs
    * compositing on a thermally constrained device.
@@ -196,6 +202,7 @@ export type DeveloperOptions = Pick<
   | "zoomIndicator"
   | "roundTripIndicator"
   | "scanIntervalIndicator"
+  | "sweepScan"
   | "cameraPreview"
   | "detectionView"
   | "rawConfidence"
@@ -292,6 +299,7 @@ const FIELD_VALIDATORS: {
   zoomIndicator: isBoolean,
   roundTripIndicator: isBoolean,
   scanIntervalIndicator: isBoolean,
+  sweepScan: isBoolean,
   cameraPreview: isBoolean,
   detectionView: isBoolean,
   rawConfidence: isBoolean,

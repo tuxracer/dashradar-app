@@ -68,6 +68,7 @@ export const DetectionProvider = ({
     throttleInference,
     sceneChangeGate,
     zoomMode,
+    sweepScan,
     confidenceThreshold,
     consoleDiagnostics,
     saveDetections,
@@ -132,6 +133,7 @@ export const DetectionProvider = ({
       sceneGate: sceneChangeGate,
       zoom: zoomMode === "2x" ? ZOOM_2X : ZOOM_OFF,
       longRange: zoomMode === "range",
+      sweep: sweepScan,
       confidenceThreshold,
       consoleDiagnostics,
     });
@@ -141,6 +143,7 @@ export const DetectionProvider = ({
     throttleInference,
     sceneChangeGate,
     zoomMode,
+    sweepScan,
     confidenceThreshold,
     consoleDiagnostics,
     savingDetections,

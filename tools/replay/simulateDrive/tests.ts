@@ -13,6 +13,7 @@ const KIND_MARK: Record<ScanView["kind"], number> = {
   wide: 1,
   far: 2,
   look: 3,
+  sweep: 4,
 };
 
 const frame = (view: ScanView, lit: boolean) => {

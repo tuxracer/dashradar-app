@@ -206,6 +206,11 @@ export type EngineSettings = {
    * pacing either way.
    */
   longRange: boolean;
+  /**
+   * Step each scan across the frame so its sides are read too, in place of
+   * the centered square. Same number of scans, each part read less often.
+   */
+  sweep: boolean;
   /** Minimum detection confidence for decode and enrichment. */
   confidenceThreshold: number;
   /** Mirror the session log to the console, for tethered Inspector sessions. */

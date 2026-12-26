@@ -100,7 +100,9 @@ export const DeveloperScreen = ({
     roundTripIndicator,
     toggleRoundTripIndicator,
     scanIntervalIndicator,
+    sweepScan,
     toggleScanIntervalIndicator,
+    toggleSweepScan,
     cameraPreview,
     toggleCameraPreview,
     detectionView,
@@ -416,6 +418,17 @@ export const DeveloperScreen = ({
             ))}
           </div>
         </div>
+      ),
+    },
+    {
+      key: "sweepScan",
+      row: (
+        <ToggleRow
+          label="Sweep"
+          description="Steps each scan across the frame to read its sides."
+          on={sweepScan}
+          onToggle={toggleSweepScan}
+        />
       ),
     },
     {
