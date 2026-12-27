@@ -274,6 +274,8 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   // moving either of the uploader's counts the read below otherwise follows.
   const [edits, setEdits] = useState(0);
   // Whether a request to Roboflow is out, and how the last one ended.
+  // Whether the opened picture has been tapped up to the panel's full width.
+  const [large, setLarge] = useState(false);
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<{ text: string; failed: boolean }>();
   useEffect(() => {
@@ -452,35 +454,46 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
       {/* One column beside the opened frame in landscape. In portrait it
           dissolves, so the opened frame can sit between its two halves. */}
       <div className="contents landscape:flex landscape:min-w-0 landscape:flex-1 landscape:flex-col">
-        <div className="order-1 flex animate-rise-in flex-wrap items-center gap-x-6 gap-y-3 px-6 pb-4 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none">
-          <button
-            type="button"
-            data-testid="upload-log-back"
-            onClick={onClose}
-            className="flex min-h-14 items-center gap-1 rounded-xl border border-white/25 pl-4 pr-6 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
-          >
-            <ChevronLeft className="h-5 w-5 shrink-0" strokeWidth={2} />
-            BACK
-          </button>
-          <LogTabs tab="log" onTab={setTab} />
-          {(elsewhere > 0 || copying) && (
+        {/* The same two rows the Project tab has in portrait: where to go,
+            then what there is to do. In landscape both dissolve into one
+            wrapping row and BACK gets its word back. */}
+        <div className="order-1 flex animate-rise-in flex-col gap-2 px-6 pb-3 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none landscape:flex-row landscape:flex-wrap landscape:items-center landscape:gap-x-6 landscape:gap-y-3 landscape:pb-4">
+          <div className="flex gap-2 landscape:contents">
             <button
               type="button"
-              data-testid="upload-log-copy"
-              disabled={copying !== undefined}
-              onClick={copy}
-              className="flex min-h-14 items-center gap-2 rounded-xl border border-hud-amber px-4 text-base font-bold tabular-nums tracking-[0.1em] text-hud-amber transition active:scale-[0.97] disabled:opacity-60 motion-reduce:transition-none"
+              data-testid="upload-log-back"
+              onClick={onClose}
+              className="flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-1 rounded-xl border border-white/25 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none landscape:pl-4 landscape:pr-6"
             >
-              <CloudUpload className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-              {copying
-                ? `${copying.copied + copying.skipped} / ${copying.of}`
-                : `UPLOAD ${elsewhere} HERE`}
+              <ChevronLeft className="h-5 w-5 shrink-0" strokeWidth={2} />
+              <span className="hidden landscape:inline">BACK</span>
             </button>
-          )}
-          {page && page.total > 0 && (
-            <span className="ml-auto text-sm font-semibold tabular-nums tracking-[0.18em] text-white/60">
-              {page.total} {page.total === 1 ? "FRAME" : "FRAMES"}
-            </span>
+            <LogTabs fill tab="log" onTab={setTab} />
+          </div>
+          {((page && page.total > 0) || elsewhere > 0 || copying) && (
+            <div className="flex min-h-8 items-center gap-2 landscape:contents">
+              {(elsewhere > 0 || copying) && (
+                <button
+                  type="button"
+                  data-testid="upload-log-copy"
+                  disabled={copying !== undefined}
+                  onClick={copy}
+                  className="flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border border-hud-amber px-4 text-base font-bold tabular-nums tracking-[0.1em] text-hud-amber transition active:scale-[0.97] disabled:opacity-60 motion-reduce:transition-none landscape:flex-none"
+                >
+                  <CloudUpload className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                  <span className="truncate">
+                    {copying
+                      ? `${copying.copied + copying.skipped} / ${copying.of}`
+                      : `UPLOAD ${elsewhere} HERE`}
+                  </span>
+                </button>
+              )}
+              {page && page.total > 0 && (
+                <span className="ml-auto whitespace-nowrap text-sm font-semibold tabular-nums tracking-[0.18em] text-white/60">
+                  {page.total} {page.total === 1 ? "FRAME" : "FRAMES"}
+                </span>
+              )}
+            </div>
           )}
         </div>
 
@@ -538,100 +551,118 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
           data-testid="upload-log-detail"
           className="order-2 flex flex-col gap-3 border-b border-white/15 px-6 pb-4 landscape:order-none landscape:w-72 landscape:shrink-0 landscape:overflow-y-auto landscape:border-b-0 landscape:border-l landscape:py-5 landscape:pl-5 landscape:pr-[max(1.25rem,env(safe-area-inset-right))]"
         >
+          {/* Small beside its text in portrait, so the sheet below keeps most
+              of the screen; a tap on the picture gives it the full width. */}
           <div
-            key={selected.seq}
-            style={{ aspectRatio: `1 / ${DETAIL_FRAME_ASPECT}` }}
-            className="relative w-full shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none"
+            className={`flex gap-3 landscape:flex-col ${large ? "flex-col" : ""}`}
           >
             <div
-              style={{
-                top: `${frameOffsetPercent(
-                  focus ? (focus.ymin + focus.ymax) / 2 : 0.5,
-                )}%`,
-              }}
-              className="absolute inset-x-0 aspect-square"
+              key={selected.seq}
+              data-testid="upload-log-picture-box"
+              onClick={() => setLarge((now) => !now)}
+              style={{ aspectRatio: `1 / ${DETAIL_FRAME_ASPECT}` }}
+              className={`relative shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none landscape:w-full ${
+                large ? "w-full" : "w-36"
+              }`}
             >
-              <OpenedPicture
-                key={selected.seq}
-                frame={selected}
-                readOriginal={upload?.readOriginal}
-              />
+              <div
+                style={{
+                  top: `${frameOffsetPercent(
+                    focus ? (focus.ymin + focus.ymax) / 2 : 0.5,
+                  )}%`,
+                }}
+                className="absolute inset-x-0 aspect-square"
+              >
+                <OpenedPicture
+                  key={selected.seq}
+                  frame={selected}
+                  readOriginal={upload?.readOriginal}
+                />
+              </div>
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-1 landscape:gap-2">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="whitespace-nowrap text-2xl font-bold tabular-nums leading-none text-white landscape:whitespace-normal landscape:text-3xl">
+                  {clockFormat.format(selected.at)}
+                </span>
+                <span
+                  className={`flex shrink-0 items-center gap-2 text-base font-bold tracking-[0.14em] ${toneOf(selected)}`}
+                >
+                  <Mark
+                    frame={selected}
+                    className="h-5 w-5 shrink-0"
+                    strokeWidth={2.5}
+                  />
+                  {labelOf(selected)}
+                </span>
+              </span>
+              {selected.confidence !== undefined && (
+                <span
+                  data-testid="upload-log-confidence"
+                  className="text-base font-bold tabular-nums tracking-[0.14em] text-white/90"
+                >
+                  {percentFormat.format(selected.confidence)} {CONFIDENCE_WORD}
+                </span>
+              )}
+              <span
+                className={`text-sm font-medium text-white/60 landscape:whitespace-normal landscape:break-words ${large ? "break-words" : "truncate"}`}
+              >
+                {dayFormat.format(selected.at)} · {selected.project}
+                <br />
+                {selected.name}
+              </span>
             </div>
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <span className="flex items-baseline justify-between gap-3">
-              <span className="text-3xl font-bold tabular-nums leading-none text-white">
-                {clockFormat.format(selected.at)}
-              </span>
-              <span
-                className={`flex shrink-0 items-center gap-2 text-base font-bold tracking-[0.14em] ${toneOf(selected)}`}
-              >
-                <Mark
-                  frame={selected}
-                  className="h-5 w-5 shrink-0"
-                  strokeWidth={2.5}
-                />
-                {labelOf(selected)}
-              </span>
-            </span>
-            {selected.confidence !== undefined && (
-              <span
-                data-testid="upload-log-confidence"
-                className="text-base font-bold tabular-nums tracking-[0.14em] text-white/90"
-              >
-                {percentFormat.format(selected.confidence)} {CONFIDENCE_WORD}
-              </span>
-            )}
-            <span className="break-words text-sm font-medium text-white/60">
-              {dayFormat.format(selected.at)} · {selected.project}
-              <br />
-              {selected.name}
-            </span>
-            {ratable && (
-              <div className="mt-auto flex gap-2">
-                {offered.map((rating) => {
-                  const Icon = RATING_ICON[rating];
-                  return (
-                    <button
-                      key={rating}
-                      type="button"
-                      data-testid={`upload-log-rate-${rating}`}
-                      disabled={sending}
-                      onClick={() => rate(rating)}
-                      className={`flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border text-base font-bold tracking-[0.1em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${RATE_BUTTON_TONE[rating]}`}
-                    >
-                      <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                      {RATING_TEXT[rating]}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {drawable && (
-              <button
-                type="button"
-                data-testid="upload-log-draw"
-                disabled={sending}
-                onClick={() => setDrawing(selected.seq)}
-                className={`flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-hud-amber ${ratable ? "" : "mt-auto"} text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none`}
-              >
-                <PenLine className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                DRAW BOXES
-              </button>
-            )}
-            {deletable && (
-              <button
-                type="button"
-                data-testid="upload-log-delete"
-                disabled={sending}
-                onClick={remove}
-                className={`flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${ratable || drawable ? "" : "mt-auto"}`}
-              >
-                <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                DELETE
-              </button>
-            )}
-          </div>
+          {/* One row in portrait, where every line here is one fewer of the
+              sheet below; stacked with their words in the landscape column. */}
+          {(ratable || drawable || deletable) && (
+            <div className="flex gap-2 landscape:mt-auto landscape:flex-col">
+              {offered.map((rating) => {
+                const Icon = RATING_ICON[rating];
+                return (
+                  <button
+                    key={rating}
+                    type="button"
+                    data-testid={`upload-log-rate-${rating}`}
+                    disabled={sending}
+                    onClick={() => rate(rating)}
+                    className={`flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border text-base font-bold tracking-[0.1em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${RATE_BUTTON_TONE[rating]}`}
+                  >
+                    <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                    {RATING_TEXT[rating]}
+                  </button>
+                );
+              })}
+              {drawable && (
+                <button
+                  type="button"
+                  data-testid="upload-log-draw"
+                  disabled={sending}
+                  onClick={() => setDrawing(selected.seq)}
+                  className="flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+                >
+                  <PenLine className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                  <span className="hidden landscape:inline">DRAW BOXES</span>
+                </button>
+              )}
+              {deletable && (
+                <button
+                  type="button"
+                  data-testid="upload-log-delete"
+                  disabled={sending}
+                  onClick={remove}
+                  className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${
+                    ratable ? "shrink-0" : "flex-1"
+                  }`}
+                >
+                  <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                  <span className={ratable ? "hidden landscape:inline" : ""}>
+                    DELETE
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
       {selected && drawing === selected.seq && (
