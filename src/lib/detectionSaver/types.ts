@@ -16,8 +16,6 @@ export type DetectionCapture = {
   center?: FramePoint;
   /** Edge of that square in frame pixels, when smaller than the short edge. */
   side?: number;
-  /** Size of the camera frame the scan read from, when a scan produced it. */
-  frame?: { width: number; height: number };
   /** The confidence floor the detections cleared. */
   confidenceThreshold: number;
   /** How the running model is reported, never a pasted URL. */

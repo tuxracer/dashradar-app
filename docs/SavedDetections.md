@@ -36,8 +36,7 @@ carry `dashradar:Trigger` set to `manual`, and have no boxes, since the point
 of saving them is that the model had none to offer. Taps are not rate limited.
 
 A frame saved from a second look, the closer scan a weak sighting earns, ends
-in `-look.jpg`, or `-look-4k.jpg` when the look was cut from a 4K camera frame.
-Its detections were made on that closer picture, not on the shrunk full view.
+in `-zoomed.jpg`. Its detections were made on that closer picture, not on the shrunk full view.
 
 Chrome on Android asks once for permission to download multiple files. iOS
 Safari asks before every download, which makes the option impractical there.
