@@ -274,6 +274,8 @@ export type ProjectImage = {
   rating: Rating;
   /** Where a small copy of the picture is served from, when it can be told. */
   thumbnail?: string;
+  /** Where the full picture is served from, when it can be told. */
+  original?: string;
 };
 
 /** Where Roboflow itself says one image's pictures are served from. */
@@ -408,6 +410,14 @@ export type RoboflowUploader = {
    * once Roboflow has let it go.
    */
   removeProjectImage: (id: string) => Promise<UploadFailure | undefined>;
+  /**
+   * Delete several images from the project, and each one's entry in this
+   * device's log. Resolves to the ids Roboflow let go, with why it stopped if
+   * it did not get through them all.
+   */
+  removeProjectImages: (
+    ids: readonly string[],
+  ) => Promise<{ removed: string[]; failure?: UploadFailure }>;
   /**
    * The addresses Roboflow gives for one image's pictures, which the listing
    * does not carry. Undefined if it could not be asked or did not say.

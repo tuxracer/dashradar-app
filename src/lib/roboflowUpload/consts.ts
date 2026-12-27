@@ -19,6 +19,12 @@ export const PROJECT_IMAGE_FIELDS = [
 ] as const;
 
 /**
+ * Images named in one delete request. A marked batch larger than this goes
+ * out in several, so a failure part way loses the rest and not the lot.
+ */
+export const PROJECT_DELETE_BATCH = 50;
+
+/**
  * Images asked for per page of a project listing. Roboflow serves at most 250;
  * this is what a phone draws without the sheet stalling.
  */

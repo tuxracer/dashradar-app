@@ -985,6 +985,7 @@ describe("readProject", () => {
           labels: [],
           rating: "wrong",
           thumbnail: "https://source.roboflow.com/own%20er/abc/thumb.jpg",
+          original: "https://source.roboflow.com/own%20er/abc/original.jpg",
         },
       ],
     });
@@ -1006,6 +1007,7 @@ describe("readProject", () => {
           labels: [],
           rating: "unrated",
           thumbnail: undefined,
+          original: undefined,
         },
       ],
     });
@@ -1123,6 +1125,43 @@ describe("readProject", () => {
     expect(await refused.uploader.removeProjectImage("abc")).toBe(
       "unauthorized",
     );
+  });
+
+  it("deletes many images in batches, and stops at the first that fails", async () => {
+    const ids = Array.from({ length: 120 }, (_, index) => `img${index}`);
+    let requests = 0;
+    const { uploader, calls } = harness((url) => {
+      requests += 1;
+      return requests === 3 ? json({}, 503) : ok(url);
+    });
+    uploader.setTarget(TARGET);
+    const { removed, failure } = await uploader.removeProjectImages(ids);
+    expect(failure).toBe("busy");
+    // Everything Roboflow let go before the failure, and nothing after it.
+    const sent = calls
+      .slice(0, 2)
+      .flatMap(
+        ({ init }) =>
+          (JSON.parse(String(init.body)) as { images: string[] }).images,
+      );
+    expect(removed).toEqual(sent);
+    expect(removed).toEqual(ids.slice(0, removed.length));
+    expect(removed.length).toBeLessThan(ids.length);
+  });
+
+  it("drops this device's log entry for an image deleted with the batch", async () => {
+    const { uploader, log } = harness((url) => ok(url));
+    uploader.setTarget(TARGET);
+    await log.add({
+      at: 1,
+      name: "a.jpg",
+      project: "ws/proj",
+      outcome: "uploaded",
+      rating: "wrong",
+      imageId: "abc",
+    });
+    await uploader.removeProjectImages(["abc", "other"]);
+    expect(log.entries).toHaveLength(0);
   });
 
   it("asks nothing while uploads are off", async () => {
