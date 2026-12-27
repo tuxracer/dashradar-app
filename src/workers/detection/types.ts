@@ -7,7 +7,6 @@ import type { OperationProfile } from "@/lib/operationProfile";
 import type { OnnxMetadata } from "@/lib/onnxMetadata";
 import type { RawDetection } from "@/types";
 import { isRawDetection } from "@/types";
-import type { ZOOM_2X, ZOOM_OFF } from "./consts";
 import type { FramePoint } from "./inference";
 
 /**
@@ -111,10 +110,8 @@ export type WorkerRequest =
        * the model's input rather than the picture the boxes are normalized to.
        */
       includeFrame?: boolean;
-      /** Crop factor for the square fed to the model; 1 is the full square. */
-      zoom?: number;
       /**
-       * Where that square is centered, in full-frame normalized coordinates;
+       * Where the square fed to the model is centered, in full-frame normalized coordinates;
        * the frame's middle when absent. Also keys the scene-change baseline, so
        * a view is only ever compared against its own last scan.
        */
@@ -172,7 +169,6 @@ export const isWorkerRequest = (value: unknown): value is WorkerRequest => {
     value.frame instanceof ImageBitmap &&
     (value.includeCrop === undefined || isBoolean(value.includeCrop)) &&
     (value.includeFrame === undefined || isBoolean(value.includeFrame)) &&
-    (value.zoom === undefined || isNumber(value.zoom)) &&
     (value.center === undefined || isFramePoint(value.center)) &&
     (value.source === undefined || isFrameSize(value.source)) &&
     isNumber(value.confidenceThreshold) &&
@@ -356,12 +352,6 @@ export type WorkerResponse =
        */
       reason?: GpuDeviceLostReason;
     };
-
-/**
- * Crop factor a detect request scans at: the full centered square (ZOOM_OFF)
- * or the half-side 2x crop (ZOOM_2X).
- */
-export type ZoomLevel = typeof ZOOM_OFF | typeof ZOOM_2X;
 
 export const isWorkerResponse = (value: unknown): value is WorkerResponse => {
   if (!isPlainObject(value)) {

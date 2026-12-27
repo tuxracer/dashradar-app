@@ -16,15 +16,15 @@ const usageError = (argv: string[]): string | undefined => {
 describe("parseReplayArgs", () => {
   it("scores both arms unless one is named", () => {
     const both = parseReplayArgs([...BASE, "--weights", "m.onnx"]);
-    expect(both.arms).toEqual(["baseline", "range"]);
+    expect(both.arms).toEqual(["centered", "sweep"]);
     const one = parseReplayArgs([
       ...BASE,
       "--weights",
       "m.onnx",
       "--arm",
-      "range",
+      "sweep",
     ]);
-    expect(one.arms).toEqual(["range"]);
+    expect(one.arms).toEqual(["sweep"]);
   });
 
   it("requires weights unless a fake model stands in", () => {

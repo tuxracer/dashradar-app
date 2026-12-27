@@ -2,18 +2,18 @@ import type { Size } from "@/lib/detection";
 import type { ScanView } from "@/lib/scanPlanner";
 import type { RawDetection } from "@/types";
 
-export type ArmName = "baseline" | "range";
+export type ArmName = "centered" | "sweep";
 
 export const isArmName = (value: unknown): value is ArmName =>
-  value === "baseline" || value === "range";
+  value === "centered" || value === "sweep";
 
 /** One configuration of the app to score. */
 export type ReplayArm = {
   name: ArmName;
   /** The camera stream the phone is assumed to grant. */
   stream: Size;
-  /** Whether the scan planner picks each view and weak sightings earn a look. */
-  longRange: boolean;
+  /** Whether each scan steps across the stream instead of reading its middle. */
+  sweep: boolean;
 };
 
 /** How long the emulated phone takes to answer one frame. */
@@ -49,7 +49,7 @@ export type TimelineEntry = {
   ran: boolean;
   /** The meter's live signal after this reply; a skip holds the last one. */
   signal: number;
-  /** Strongest score the model gave this scan, weak sightings included. */
+  /** Strongest score that cleared the threshold this scan. */
   topScore: number;
 };
 

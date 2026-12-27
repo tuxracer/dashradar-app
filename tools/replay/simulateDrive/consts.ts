@@ -4,25 +4,25 @@ import type { ArmName, DeviceProfile, ReplayArm } from "./types";
 export const MS_PER_SEC = 1_000;
 
 /**
- * What the app does today: a stream of twice the model's input per axis, every
+ * The sweep switched off: a stream of twice the model's input per axis, every
  * scan the whole square shrunk to the input.
  */
-export const BASELINE_ARM: ReplayArm = {
-  name: "baseline",
+export const CENTERED_ARM: ReplayArm = {
+  name: "centered",
   stream: { width: 2 * INPUT_SIZE, height: 2 * INPUT_SIZE },
-  longRange: false,
+  sweep: false,
 };
 
-/** Long range: a 1080p stream, each scan's view chosen by the scan planner. */
-export const RANGE_ARM: ReplayArm = {
-  name: "range",
+/** What the app does today: a 1080p stream, each scan one step of the sweep. */
+export const SWEEP_ARM: ReplayArm = {
+  name: "sweep",
   stream: { width: 1_920, height: 1_080 },
-  longRange: true,
+  sweep: true,
 };
 
 export const ARMS: Readonly<Record<ArmName, ReplayArm>> = {
-  baseline: BASELINE_ARM,
-  range: RANGE_ARM,
+  centered: CENTERED_ARM,
+  sweep: SWEEP_ARM,
 };
 
 /** Pixel 11 Pro Fold round trip, from docs/Performance.md. */

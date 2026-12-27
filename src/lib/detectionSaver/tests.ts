@@ -36,7 +36,6 @@ const capture = (
 ): DetectionCapture => ({
   trigger: "detection",
   image: jpeg(SOI, JFIF, REST),
-  zoom: 1,
   confidenceThreshold: 0.7,
   model: "test-model",
   detections,

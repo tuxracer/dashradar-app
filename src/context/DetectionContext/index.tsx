@@ -16,7 +16,6 @@ import type { DetectionWorkerLike } from "@/lib/detectionEngine";
 import { reportableModelName, resolveModels } from "@/lib/detectionModels";
 import { createDetectionSaver, encodeVideoFrame } from "@/lib/detectionSaver";
 import { createDetectionTelemetry } from "@/lib/detectionTelemetry";
-import { ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
 import type { DetectionContextValue } from "./types";
 
 export * from "./consts";
@@ -67,7 +66,6 @@ export const DetectionProvider = ({
     detectionImage,
     throttleInference,
     sceneChangeGate,
-    zoomMode,
     sweepScan,
     confidenceThreshold,
     consoleDiagnostics,
@@ -123,16 +121,13 @@ export const DetectionProvider = ({
 
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
 
-  // Read per capture. The zoom mode is mapped to a crop factor here so the
-  // engine never learns the settings vocabulary.
+  // Read per capture.
   useEffect(() => {
     engine.updateSettings({
       includeContact: detectionImage,
       saveDetections: savingDetections,
       throttled: throttleInference,
       sceneGate: sceneChangeGate,
-      zoom: zoomMode === "2x" ? ZOOM_2X : ZOOM_OFF,
-      longRange: zoomMode === "range",
       sweep: sweepScan,
       confidenceThreshold,
       consoleDiagnostics,
@@ -142,7 +137,6 @@ export const DetectionProvider = ({
     detectionImage,
     throttleInference,
     sceneChangeGate,
-    zoomMode,
     sweepScan,
     confidenceThreshold,
     consoleDiagnostics,
@@ -221,7 +215,6 @@ export const DetectionProvider = ({
     detectionSaver.saveNow({
       trigger: "manual",
       image,
-      zoom: zoomMode === "2x" ? ZOOM_2X : ZOOM_OFF,
       confidenceThreshold,
       model: reportableModelName(activeModel),
       // None on purpose: the frame is saved because the detector missed
@@ -229,7 +222,7 @@ export const DetectionProvider = ({
       detections: [],
     });
     return true;
-  }, [detectionSaver, zoomMode, confidenceThreshold, activeModel]);
+  }, [detectionSaver, confidenceThreshold, activeModel]);
 
   // Gated here rather than in the consumer, so turning the setting off drops the
   // card already on screen the same instant it stops new cutouts, and every

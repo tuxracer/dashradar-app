@@ -17,7 +17,6 @@ import {
   ROW_ENTER_STAGGER_MS,
   UNGROUPED_TITLE,
   VIEW_MODE_OPTIONS,
-  ZOOM_MODE_OPTIONS,
 } from "./consts";
 
 export * from "./consts";
@@ -91,16 +90,12 @@ export const DeveloperScreen = ({
     toggleThrottleInference,
     sceneChangeGate,
     toggleSceneChangeGate,
-    zoomMode,
-    setZoomMode,
     viewMode,
     setViewMode,
     confidenceThreshold,
     setConfidenceThreshold,
     sceneFov,
     setSceneFov,
-    zoomIndicator,
-    toggleZoomIndicator,
     roundTripIndicator,
     toggleRoundTripIndicator,
     scanIntervalIndicator,
@@ -195,17 +190,6 @@ export const DeveloperScreen = ({
           description="Mirrors the detection log to the browser console."
           on={consoleDiagnostics}
           onToggle={toggleConsoleDiagnostics}
-        />
-      ),
-    },
-    {
-      key: "zoomIndicator",
-      row: (
-        <ToggleRow
-          label="Zoom indicator"
-          description="Shows the active zoom in the status bar."
-          on={zoomIndicator}
-          onToggle={toggleZoomIndicator}
         />
       ),
     },
@@ -404,37 +388,6 @@ export const DeveloperScreen = ({
           on={sceneChangeGate}
           onToggle={toggleSceneChangeGate}
         />
-      ),
-    },
-    {
-      key: "zoomMode",
-      row: (
-        <div className="flex min-h-16 flex-col gap-3 py-4">
-          <span className="flex flex-col gap-1">
-            <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
-              Zoom
-            </span>
-            <span className="text-sm font-medium text-white/45">
-              Sets how far down the road the scan reaches.
-            </span>
-          </span>
-          <div className="flex gap-2">
-            {ZOOM_MODE_OPTIONS.map(({ mode, label }) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setZoomMode(mode)}
-                className={`h-14 flex-1 rounded-xl text-base font-semibold tracking-[0.12em] transition-colors ${
-                  zoomMode === mode
-                    ? "bg-hud-amber text-surface"
-                    : "bg-white/10 text-white/70"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
       ),
     },
     {

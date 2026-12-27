@@ -44,10 +44,9 @@ Files are named `dashradar-YYYYMMDD-HHMMSS-mmm.jpg` from the local time of the
 save, so they sort in the order they were taken.
 
 The image is the whole camera frame, not the 512 pixel square the model reads
-and not the cutout on the contact card. The model only scanned the centered
-square of it (half that square's side when `Zoom` is 2), so nothing outside
-that region was ever looked at and an empty area there says nothing about what
-the model would have found.
+and not the cutout on the contact card. The model only scanned one square of
+it, so nothing outside that region was looked at in this frame and an empty
+area there says nothing about what the model would have found.
 
 The detections are embedded in the JPEG as an XMP packet. The image data is not
 re-encoded to add it.
@@ -60,7 +59,6 @@ re-encoded to add it.
 | The model's own class name    | `dashradar:RawLabel`, inside the region       | App-specific |
 | Why it was saved              | `dashradar:Trigger`, `detection` or `manual`  | App-specific |
 | Model                         | `dashradar:Model`                             | App-specific |
-| Crop factor scanned at        | `dashradar:Zoom`                              | App-specific |
 | Confidence floor              | `dashradar:ConfidenceThreshold`               | App-specific |
 | App name, version, and commit | `xmp:CreatorTool`                             | XMP          |
 | App URL                       | `Iptc4xmpCore:CreatorContactInfo` / `CiUrlWork` | IPTC       |
@@ -97,7 +95,6 @@ entry of the result looks like this:
   "CreateDate": "2026:12:24 21:11:14.172Z",
   "CreatorTool": "dashradar@0.1.0+7688d70",
   "Model": "las-vegas-metro-rfdetr-nano",
-  "Zoom": 1,
   "ConfidenceThreshold": 0.7,
   "CreatorContactInfo": { "CiUrlWork": "https://dashradar.app" },
   "ImageRegion": [

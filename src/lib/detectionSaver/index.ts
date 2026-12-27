@@ -90,7 +90,6 @@ export const buildXmpPacket = (capture: DetectionCapture, at: Date): string => {
     ` xmp:CreatorTool="${escapeXml(APP_RELEASE)}"`,
     ` dashradar:Trigger="${capture.trigger}"`,
     ` dashradar:Model="${escapeXml(capture.model)}"`,
-    ` dashradar:Zoom="${capture.zoom}"`,
     ` dashradar:ConfidenceThreshold="${capture.confidenceThreshold}">`,
     `<Iptc4xmpCore:CreatorContactInfo rdf:parseType="Resource">`,
     `<Iptc4xmpCore:CiUrlWork>${escapeXml(APP_URL)}</Iptc4xmpCore:CiUrlWork>`,

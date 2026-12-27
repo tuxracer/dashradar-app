@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ScanView } from "@/lib/scanPlanner";
 import type { RawDetection } from "@/types";
 import { INPUT_SIZE } from "@/workers/detection/consts";
-import { BASELINE_ARM, RANGE_ARM, simulateDrive } from ".";
+import { CENTERED_ARM, SWEEP_ARM, simulateDrive } from ".";
 import type { InferFrame, ScanFrame } from ".";
 
 const FRAME_BYTES = INPUT_SIZE * INPUT_SIZE * 4;
@@ -11,9 +11,7 @@ const BRIGHT = 200;
 /** Marks which kind of view a fake frame was taken for, in its first byte. */
 const KIND_MARK: Record<ScanView["kind"], number> = {
   wide: 1,
-  far: 2,
-  look: 3,
-  sweep: 4,
+  sweep: 2,
 };
 
 const frame = (view: ScanView, lit: boolean) => {
@@ -50,7 +48,7 @@ describe("simulateDrive", () => {
   it("lands each result a round trip after its capture and rests the pacing delay", async () => {
     const { timeline, busyShare } = await simulateDrive({
       durationSec: 4,
-      arm: BASELINE_ARM,
+      arm: CENTERED_ARM,
       device: { roundTripMs: 600, skipRoundTripMs: 50 },
       scan: movingScan(),
       infer: nothing,
@@ -66,7 +64,7 @@ describe("simulateDrive", () => {
   it("holds a fast device to the one second floor", async () => {
     const { timeline } = await simulateDrive({
       durationSec: 3.5,
-      arm: BASELINE_ARM,
+      arm: CENTERED_ARM,
       device: { roundTripMs: 300, skipRoundTripMs: 50 },
       scan: movingScan(),
       infer: nothing,
@@ -77,7 +75,7 @@ describe("simulateDrive", () => {
   it("drops a scan whose result would land after the clip ends", async () => {
     const { timeline } = await simulateDrive({
       durationSec: 1.2,
-      arm: BASELINE_ARM,
+      arm: CENTERED_ARM,
       device: { roundTripMs: 300, skipRoundTripMs: 50 },
       scan: movingScan(),
       infer: nothing,
@@ -89,7 +87,7 @@ describe("simulateDrive", () => {
     const infer = vi.fn(nothing);
     const { timeline, modelRuns, skips, busyMs } = await simulateDrive({
       durationSec: 25,
-      arm: BASELINE_ARM,
+      arm: CENTERED_ARM,
       device: { roundTripMs: 300, skipRoundTripMs: 50 },
       scan: stillScan,
       infer,
@@ -114,7 +112,7 @@ describe("simulateDrive", () => {
   it("holds the signal across a skip instead of clearing it", async () => {
     const { timeline } = await simulateDrive({
       durationSec: 4,
-      arm: BASELINE_ARM,
+      arm: CENTERED_ARM,
       device: { roundTripMs: 300, skipRoundTripMs: 50 },
       scan: stillScan,
       infer: async () => [detection(0.9)],
@@ -128,21 +126,20 @@ describe("simulateDrive", () => {
   it("never raises the signal on a detection under the threshold", async () => {
     const { timeline } = await simulateDrive({
       durationSec: 8,
-      arm: RANGE_ARM,
+      arm: SWEEP_ARM,
       device: { roundTripMs: 300, skipRoundTripMs: 50 },
       scan: movingScan(),
       infer: async () => [detection(0.4)],
     });
     expect(timeline.length).toBeGreaterThan(4);
     expect(timeline.every((entry) => entry.signal === 0)).toBe(true);
-    expect(timeline[0].topScore).toBe(0.4);
   });
 
-  it("does not decode weak sightings for the baseline arm", async () => {
+  it("asks the model for nothing under the threshold", async () => {
     const infer = vi.fn(nothing);
     await simulateDrive({
       durationSec: 1,
-      arm: BASELINE_ARM,
+      arm: CENTERED_ARM,
       device: { roundTripMs: 300, skipRoundTripMs: 50 },
       threshold: 0.65,
       scan: movingScan(),
@@ -151,52 +148,47 @@ describe("simulateDrive", () => {
     expect(infer.mock.calls[0][1]).toBe(0.65);
   });
 
-  // The model sees the car weakly in the shrunk wide view and well in a tile.
-  const farCar: InferFrame = async (rgba512) =>
-    rgba512[0] === KIND_MARK.look
-      ? [detection(0.9, 0.5)]
-      : rgba512[0] === KIND_MARK.wide
-        ? [detection(0.4)]
-        : [];
-
-  it("spends the scan after a weak wide sighting on a look at that spot", async () => {
+  it("keeps the centered arm on the one middle square", async () => {
     const { timeline } = await simulateDrive({
-      durationSec: 3,
-      arm: RANGE_ARM,
+      durationSec: 4,
+      arm: CENTERED_ARM,
       device: { roundTripMs: 300, skipRoundTripMs: 50 },
       scan: movingScan(),
-      infer: farCar,
-    });
-    expect(timeline[0].view.kind).toBe("wide");
-    expect(timeline[0].signal).toBe(0);
-    expect(timeline[1].view.kind).toBe("look");
-    // A quarter of the way across the centered 1080 square of a 1920 frame.
-    expect(timeline[1].view.center.x).toBeCloseTo((420 + 270) / 1920);
-    expect(timeline[1].signal).toBeGreaterThan(0);
-  });
-
-  it("leaves the baseline arm blind to the same car", async () => {
-    const { timeline } = await simulateDrive({
-      durationSec: 6,
-      arm: BASELINE_ARM,
-      device: { roundTripMs: 300, skipRoundTripMs: 50 },
-      scan: movingScan(),
-      infer: farCar,
+      infer: nothing,
     });
     expect(timeline.every((entry) => entry.view.kind === "wide")).toBe(true);
-    expect(timeline.every((entry) => entry.signal === 0)).toBe(true);
   });
 
-  it("always runs the model on a look, however still the scene", async () => {
+  it("steps the sweep arm from one side of the stream to the other and back", async () => {
     const { timeline } = await simulateDrive({
-      durationSec: 6,
-      arm: RANGE_ARM,
+      durationSec: 4,
+      arm: SWEEP_ARM,
+      device: { roundTripMs: 300, skipRoundTripMs: 50 },
+      scan: movingScan(),
+      infer: nothing,
+    });
+    const xs = timeline.map((entry) => entry.view.center.x);
+    expect(xs[0]).toBeLessThan(0.5);
+    expect(xs[1]).toBeGreaterThan(0.5);
+    expect(xs[2]).toBe(xs[0]);
+    expect(xs[3]).toBe(xs[1]);
+  });
+
+  it("gates each sweep position against its own last scan", async () => {
+    const { timeline } = await simulateDrive({
+      durationSec: 5,
+      arm: SWEEP_ARM,
       device: { roundTripMs: 300, skipRoundTripMs: 50 },
       scan: stillScan,
-      infer: farCar,
+      infer: nothing,
     });
-    const looks = timeline.filter((entry) => entry.view.kind === "look");
-    expect(looks.length).toBeGreaterThan(1);
-    expect(looks.every((entry) => entry.ran)).toBe(true);
+    // Each side is new the first time it is read, and still after that.
+    expect(timeline.map((entry) => entry.ran)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 });

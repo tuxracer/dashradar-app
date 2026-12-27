@@ -21,7 +21,6 @@ import {
   SCENE_BASELINES_MAX,
   WASM_THREAD_CAP,
   WEBGPU_GRAPH_CAPTURE,
-  ZOOM_OFF,
 } from "./consts";
 import {
   centerCropRegion,
@@ -598,7 +597,6 @@ const detect = async ({
   frame,
   includeCrop,
   includeFrame,
-  zoom,
   center,
   source,
   confidenceThreshold,
@@ -607,7 +605,6 @@ const detect = async ({
   frame: ImageBitmap;
   includeCrop: boolean;
   includeFrame: boolean;
-  zoom: number;
   center?: FramePoint;
   source?: { width: number; height: number };
   confidenceThreshold: number;
@@ -645,7 +642,7 @@ const detect = async ({
         INPUT_SIZE,
       );
     } else {
-      const region = centerCropRegion(frame.width, frame.height, zoom, center);
+      const region = centerCropRegion(frame.width, frame.height, center);
       inputContext.drawImage(
         frame,
         region.sx,
@@ -666,7 +663,7 @@ const detect = async ({
     // the draw, so it runs on the same pixels the model would have read.
     const gateStart = performance.now();
     const signature = sceneSignature(imageData);
-    const view = `${zoom}:${center?.x ?? ""}:${center?.y ?? ""}`;
+    const view = `${center?.x ?? ""}:${center?.y ?? ""}`;
     const baseline = lastScanned.get(view);
     const scene = baseline ? compareScenes(baseline, signature) : undefined;
     const gateMs = performance.now() - gateStart;
@@ -737,7 +734,6 @@ const detect = async ({
         detection.box,
         frameSize.width,
         frameSize.height,
-        zoom,
         center,
       ),
     }));
@@ -842,7 +838,6 @@ self.onmessage = (event: MessageEvent<unknown>) => {
     frame: request.frame,
     includeCrop: request.includeCrop ?? true,
     includeFrame: request.includeFrame ?? false,
-    zoom: request.zoom ?? ZOOM_OFF,
     center: request.center,
     source: request.source,
     confidenceThreshold: request.confidenceThreshold,

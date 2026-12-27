@@ -22,20 +22,17 @@ type CameraPreviewProps = {
    * sized independently of a source that is itself a hidden pixel.
    */
   source: HTMLVideoElement;
-  /** Crop factor the next capture scans at; the preview narrows to match. */
-  zoom: number;
 };
 
 /**
- * Developer-only live view of the region the detector scans, for checking aim on
- * a dash mount without leaving the meter. An object-cover video in a square
- * container is the largest centered square, and scaling by the crop factor
- * narrows that to what the zoom samples.
+ * Developer-only live view of the centered square of the feed, for checking aim
+ * on a dash mount without leaving the meter. An object-cover video in a square
+ * container is exactly that square.
  *
  * A file feed plays a file rather than a stream, so it mirrors through
  * captureStream, which is Chromium only; on WebKit the preview stays empty.
  */
-export const CameraPreview = ({ source, zoom }: CameraPreviewProps) => {
+export const CameraPreview = ({ source }: CameraPreviewProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -79,8 +76,7 @@ export const CameraPreview = ({ source, zoom }: CameraPreviewProps) => {
         autoPlay
         muted
         playsInline
-        className="h-full w-full object-cover transition-transform duration-300"
-        style={{ transform: `scale(${zoom})` }}
+        className="h-full w-full object-cover"
       />
     </div>
   );

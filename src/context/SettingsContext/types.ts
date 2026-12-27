@@ -1,4 +1,4 @@
-import type { SettingsSnapshot, ViewMode, ZoomMode } from "@/lib/settingsStore";
+import type { SettingsSnapshot, ViewMode } from "@/lib/settingsStore";
 
 /**
  * The settings domain types live with the store (src/lib/settingsStore);
@@ -10,12 +10,10 @@ export type {
   Settings,
   SettingsSnapshot,
   ViewMode,
-  ZoomMode,
 } from "@/lib/settingsStore";
 export {
   isPersistedSettings,
   isViewMode,
-  isZoomMode,
   snapConfidence,
   snapSceneFov,
 } from "@/lib/settingsStore";
@@ -32,8 +30,6 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleDetectionImage: () => void;
   toggleThrottleInference: () => void;
   toggleSceneChangeGate: () => void;
-  /** Sets the zoom mode. */
-  setZoomMode: (mode: ZoomMode) => void;
   /** Sets the main view (radar brackets or 3D scene). */
   setViewMode: (mode: ViewMode) => void;
   /**
@@ -47,7 +43,6 @@ export type SettingsContextValue = SettingsSnapshot & {
   setConfidenceThreshold: (level: number) => void;
   /** Sets the scene field of view in degrees, snapped to the allowed range. */
   setSceneFov: (deg: number) => void;
-  toggleZoomIndicator: () => void;
   toggleRoundTripIndicator: () => void;
   toggleScanIntervalIndicator: () => void;
   toggleResolutionIndicator: () => void;

@@ -84,7 +84,7 @@ describe("placeTrack", () => {
     expect(placement?.bearingRad).toBeGreaterThan(0);
   });
 
-  it("is zoom independent: the same normalized box places at the same depth", () => {
+  it("places the same normalized box at the same depth whatever the frame's size", () => {
     const smallFrame: Size = { width: 1_024, height: 576 };
     const largeFrame: Size = { width: 2_048, height: 1_152 };
     const small = placeTrack(

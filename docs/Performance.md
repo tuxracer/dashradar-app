@@ -60,7 +60,7 @@ Measured 24 December 2026, in Chrome on Android, portrait, handheld indoors.
 | Model            | `tuxracer/las-vegas-metro-rfdetr-nano`, `onnx/model_fp16.onnx`, weights `v1.0` |
 | Runtime          | onnxruntime-web 1.27.0, WebGPU, graph capture on         |
 | wasm runtime     | 4 threads, cross-origin isolated                         |
-| Camera frame     | 1024x1024, zoom 1x                                       |
+| Camera frame     | 1024x1024                                                |
 | Throttle         | Off                                                      |
 | Android and Chrome versions | Not recorded                                  |
 
@@ -217,7 +217,7 @@ drive, with or without Profile operations on.
 | Model            | `tuxracer/las-vegas-metro-rfdetr-small`, `onnx/model_fp16.onnx`, weights `v5.1` |
 | Runtime          | onnxruntime-web 1.31.1, WebGPU, graph capture on         |
 | wasm runtime     | 4 threads, cross-origin isolated                         |
-| Camera frame     | 1920x1080, zoom 1x, sweep on                             |
+| Camera frame     | 1920x1080, sweep on                                      |
 | Throttle         | On                                                       |
 | Not recorded     | Air temperature, minutes scanned, Android and Chrome versions |
 
@@ -281,7 +281,7 @@ profile and on the same build.
 | Model        | `tuxracer/las-vegas-metro-rfdetr-nano`, `onnx/model_fp16.onnx`, weights `v1.0` |
 | Runtime      | onnxruntime-web 1.27.0, WebGPU, graph capture disabled (WebKit never uses it)  |
 | wasm runtime | 4 threads, cross-origin isolated                                               |
-| Camera frame | 1024x1024, zoom 1x                                                             |
+| Camera frame | 1024x1024                                                                      |
 | Throttle     | Off                                                                            |
 | iOS version  | Not recorded                                                                   |
 
@@ -371,7 +371,7 @@ limit.
 | Model         | `tuxracer/las-vegas-metro-rfdetr-nano`, `onnx/model_fp16.onnx`, weights `v1.0` |
 | Runtime       | onnxruntime-web 1.31.1, WebGPU, graph capture disabled (WebKit never uses it)  |
 | wasm runtime  | 4 threads, cross-origin isolated                                               |
-| Camera frame  | 1024x1024, zoom 1x                                                             |
+| Camera frame  | 1024x1024                                                                      |
 | Throttle      | Off                                                                            |
 | macOS version | Not recorded                                                                   |
 
@@ -415,15 +415,15 @@ measured. It matters because phones run throttled in normal use: an
 unthrottled profile may understate what a paced scan costs, the opposite of
 the heat effect.
 
-## Long range, not yet measured
+## The wide stream, not yet measured
 
-Long range (the third Zoom option) runs the same number of scans at the same pacing, so its inference cost is the profiles above. What it changes is capture, and none of that has been measured on a phone yet:
+The sweep asks the camera for 1920x1080 instead of 1024x1024. The number of scans and their pacing do not change, so the inference cost is the profiles above. What changes is capture, and none of that has been measured on a phone yet:
 
-- The camera is asked for 1920x1080 instead of 1024x1024, which is about twice the pixels through the sensor pipeline for the whole session.
-- With the detection image on, the whole frame crosses to the worker each scan, and that frame is now twice the size.
-- Each scan's `captureMs` in the debug overlay covers the crop and resize, so the first check is that row with Zoom on 1x and on LONG, on the same phone, in the same light.
+- About twice the pixels go through the sensor pipeline for the whole session.
+- With the detection image on, the whole frame crosses to the worker each scan, and that frame is twice the size.
+- Each scan's `captureMs` in the debug overlay covers the crop and resize, so the first check is that row with Sweep on and off, on the same phone, in the same light.
 
-The check that decides whether it ships as the default is the usual one: a dash-mounted phone in the sun for a full drive, comparing round trip drift and battery draw between the two settings. Add a device section here when that is done.
+The check that settles it is the usual one: a dash-mounted phone in the sun for a full drive, comparing round trip drift and battery draw between the two settings. Add a device section here when that is done.
 
 ## Adding a device
 

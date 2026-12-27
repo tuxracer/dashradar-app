@@ -35,7 +35,6 @@ const saved = (
   capture: {
     trigger,
     image: new Blob(["jpeg"]),
-    zoom: 1,
     confidenceThreshold: 0.7,
     model: "model",
     detections:

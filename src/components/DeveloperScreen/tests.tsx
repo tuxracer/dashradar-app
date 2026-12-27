@@ -72,7 +72,6 @@ const TOGGLE_ROWS: ReadonlyArray<{
   afterTap: boolean;
 }> = [
   { label: "Debug overlay", key: "showDebug", afterTap: true },
-  { label: "Zoom indicator", key: "zoomIndicator", afterTap: true },
   { label: "Round-trip", key: "roundTripIndicator", afterTap: true },
   { label: "Scan interval", key: "scanIntervalIndicator", afterTap: true },
   { label: "Resolution", key: "resolutionIndicator", afterTap: true },
@@ -89,7 +88,6 @@ const TOGGLE_ROWS: ReadonlyArray<{
 /** Rows that are not toggles, named by the text that identifies them. */
 const OTHER_ROWS = [
   "HUD mode",
-  "Zoom",
   "Min confidence",
   "Scene FoV",
   "Video file",
@@ -150,14 +148,6 @@ describe("DeveloperScreen", () => {
     onClose.mockClear();
     await user.click(screen.getByTestId("developer-back"));
     expect(onClose).toHaveBeenCalled();
-  });
-
-  it("persists the mode picked from the segmented Zoom row", async () => {
-    const user = renderEnabled();
-    await user.click(screen.getByRole("button", { name: "2X" }));
-    expect(stored("zoomMode")).toBe("2x");
-    await user.click(screen.getByRole("button", { name: "1X" }));
-    expect(stored("zoomMode")).toBe("1x");
   });
 
   it("persists a confidence picked from the Min confidence slider", () => {

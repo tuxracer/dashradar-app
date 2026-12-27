@@ -14,9 +14,7 @@ type DetectionViewProps = {
   frame: Size;
   /** Current viewport size, which the feed fits into with object-fit: contain. */
   viewport: Size;
-  /** Crop factor the frame was captured at, which sizes the region outline. */
-  zoom: number;
-  /** Where that crop was centered; the frame's middle when absent. */
+  /** Where the scanned square was centered; the frame's middle when absent. */
   center?: FramePoint;
 };
 
@@ -32,11 +30,10 @@ export const DetectionView = ({
   detections,
   frame,
   viewport,
-  zoom,
   center,
 }: DetectionViewProps) => {
   const region = mapBoxToViewport(
-    scanRegionBox(frame, zoom, center),
+    scanRegionBox(frame, center),
     frame,
     viewport,
   );

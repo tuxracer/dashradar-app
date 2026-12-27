@@ -18,7 +18,6 @@ import {
 } from "@/context/SettingsContext";
 import { FAINT_THRESHOLD } from "@/lib/detection";
 import { DEFAULT_MODEL, STORED_MODELS_KEY } from "@/lib/detectionModels";
-import { ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
 
 /** Id of the extra stored model seeded for the tests that need a second
  * selectable model to exist. */
@@ -322,83 +321,6 @@ describe("DetectionProvider", () => {
     });
     const pacingDelay = Number(screen.getByTestId("pacing-delay").textContent);
     expect(pacingDelay).toBeGreaterThan(0);
-  });
-
-  it("posts the unzoomed crop factor by default", async () => {
-    vi.stubGlobal(
-      "createImageBitmap",
-      vi.fn(() => Promise.resolve(fakeBitmap())),
-    );
-    const worker = renderWithProvider(<StartOnReady />);
-    act(() => {
-      worker.emit({ type: "ready" });
-    });
-    act(() => {
-      screen.getByTestId("start").click();
-    });
-    await waitFor(() => {
-      expect(
-        worker.posted.filter((message) => message.type === "detect"),
-      ).toHaveLength(1);
-    });
-    expect(
-      worker.posted.find((message) => message.type === "detect"),
-    ).toMatchObject({ zoom: ZOOM_OFF });
-  });
-
-  it("posts the 2x crop factor when developer options are on and the 2x mode is selected", async () => {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ developerOptions: true, zoomMode: "2x" }),
-    );
-    vi.stubGlobal(
-      "createImageBitmap",
-      vi.fn(() => Promise.resolve(fakeBitmap())),
-    );
-    const worker = renderWithProvider(<StartOnReady />);
-    act(() => {
-      worker.emit({ type: "ready" });
-    });
-    act(() => {
-      screen.getByTestId("start").click();
-    });
-    await waitFor(() => {
-      expect(
-        worker.posted.filter((message) => message.type === "detect"),
-      ).toHaveLength(1);
-    });
-    expect(
-      worker.posted.find((message) => message.type === "detect"),
-    ).toMatchObject({ zoom: ZOOM_2X });
-  });
-
-  it("ignores a stored fixed zoom when developer options are off", async () => {
-    // The zoom is a developer override gated on the master switch: with it
-    // off, a stored 2x must not pin the scan, so the first frame posts
-    // ZOOM_OFF (not the stored ZOOM_2X).
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ developerOptions: false, zoomMode: "2x" }),
-    );
-    vi.stubGlobal(
-      "createImageBitmap",
-      vi.fn(() => Promise.resolve(fakeBitmap())),
-    );
-    const worker = renderWithProvider(<StartOnReady />);
-    act(() => {
-      worker.emit({ type: "ready" });
-    });
-    act(() => {
-      screen.getByTestId("start").click();
-    });
-    await waitFor(() => {
-      expect(
-        worker.posted.filter((message) => message.type === "detect"),
-      ).toHaveLength(1);
-    });
-    expect(
-      worker.posted.find((message) => message.type === "detect"),
-    ).toMatchObject({ zoom: ZOOM_OFF });
   });
 
   it("asks the worker for faint sightings below the production floor by default", async () => {

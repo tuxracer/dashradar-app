@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { fixedView } from "@/lib/scanPlanner";
+import { centeredView } from "@/lib/scanPlanner";
 import type { DriveSimulation, TimelineEntry } from "../simulateDrive";
 import { isDriveLabels, scoreClip, summarizeArm } from ".";
 
@@ -11,7 +11,7 @@ const ALERT = 1;
 const entry = (atSec: number, signal: number): TimelineEntry => ({
   atSec,
   capturedAtSec: atSec - 0.5,
-  view: fixedView(1),
+  view: centeredView(),
   ran: true,
   signal,
   topScore: signal,

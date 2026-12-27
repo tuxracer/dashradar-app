@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DetectionView } from "@/components/DetectionView";
 import type { IdentifiedDetection } from "@/types";
-import { ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
 
 let minted = 0;
 /** Unique id per call, the way the tracker guarantees them within a frame. */
@@ -30,7 +29,6 @@ describe("DetectionView", () => {
         ]}
         frame={square}
         viewport={square}
-        zoom={ZOOM_OFF}
       />,
     );
     expect(screen.getAllByTestId("detection-box")).toHaveLength(2);
@@ -42,7 +40,6 @@ describe("DetectionView", () => {
         detections={[detection()]}
         frame={square}
         viewport={square}
-        zoom={ZOOM_OFF}
       />,
     );
     const drawn = screen.getByTestId("detection-box");
@@ -52,59 +49,30 @@ describe("DetectionView", () => {
     expect(drawn.style.height).toBe("300px");
   });
 
-  it("outlines the whole frame as the scan region at 1x on a square frame", () => {
-    render(
-      <DetectionView
-        detections={[]}
-        frame={square}
-        viewport={square}
-        zoom={ZOOM_OFF}
-      />,
-    );
+  it("outlines the whole frame as the scan region on a square frame", () => {
+    render(<DetectionView detections={[]} frame={square} viewport={square} />);
     const region = screen.getByTestId("scan-region");
     expect(region.style.left).toBe("0px");
     expect(region.style.width).toBe("1000px");
   });
 
-  it("shrinks the scan region outline at 2x", () => {
+  it("outlines an off-center square where the scan took it", () => {
     render(
       <DetectionView
         detections={[]}
-        frame={square}
-        viewport={square}
-        zoom={ZOOM_2X}
+        frame={{ width: 2000, height: 1000 }}
+        viewport={{ width: 2000, height: 1000 }}
+        center={{ x: 0.75, y: 0.5 }}
       />,
     );
     const region = screen.getByTestId("scan-region");
-    expect(region.style.left).toBe("250px");
-    expect(region.style.width).toBe("500px");
-  });
-
-  it("outlines an off-center tile where the scan took it", () => {
-    render(
-      <DetectionView
-        detections={[]}
-        frame={square}
-        viewport={square}
-        zoom={4}
-        center={{ x: 0.25, y: 0.5 }}
-      />,
-    );
-    const region = screen.getByTestId("scan-region");
-    expect(region.style.left).toBe("125px");
-    expect(region.style.top).toBe("375px");
-    expect(region.style.width).toBe("250px");
+    expect(region.style.left).toBe("1000px");
+    expect(region.style.top).toBe("0px");
+    expect(region.style.width).toBe("1000px");
   });
 
   it("renders nothing but the region outline on a scan with no detections", () => {
-    render(
-      <DetectionView
-        detections={[]}
-        frame={square}
-        viewport={square}
-        zoom={ZOOM_OFF}
-      />,
-    );
+    render(<DetectionView detections={[]} frame={square} viewport={square} />);
     expect(screen.queryByTestId("detection-box")).toBeNull();
     expect(screen.getByTestId("scan-region")).toBeInTheDocument();
   });
@@ -121,7 +89,6 @@ describe("DetectionView", () => {
         ]}
         frame={square}
         viewport={square}
-        zoom={ZOOM_OFF}
       />,
     );
     const [first, second] = screen.getAllByTestId("detection-box");
@@ -143,7 +110,6 @@ describe("DetectionView", () => {
         ]}
         frame={square}
         viewport={square}
-        zoom={ZOOM_OFF}
       />,
     );
     const [folded, direct] = screen.getAllByTestId("detection-box");
@@ -165,7 +131,6 @@ describe("DetectionView", () => {
         ]}
         frame={square}
         viewport={square}
-        zoom={ZOOM_OFF}
       />,
     );
     expect(screen.getAllByTestId("detection-box")).toHaveLength(2);

@@ -37,17 +37,6 @@ export const WEBGPU_GRAPH_CAPTURE = true;
 /** Square input edge the model expects (NCHW `[1,3,512,512]`). */
 export const INPUT_SIZE = 512;
 
-/**
- * Crop factor the 2x zoom applies: half the field of view into the same input
- * grid. A fixed step rather than a range, because native camera zoom is missing
- * on iOS Safari and device-defined on Chrome Android. CAMERA_CONSTRAINTS requests
- * twice the input edge, so this lands at 512 native with no upsampling.
- */
-export const ZOOM_2X = 2;
-
-/** Crop factor when the 2x zoom is off: the full centered square. */
-export const ZOOM_OFF = 1;
-
 /** ImageNet channel means (R, G, B) used to normalize the input. */
 export const IMAGENET_MEAN: readonly [number, number, number] = [
   0.485, 0.456, 0.406,
@@ -88,8 +77,7 @@ export const CROP_MAX_EDGE = 320;
 export const SAVED_FRAME_JPEG_QUALITY = 0.92;
 
 /**
- * Scene-change baselines kept at once, one per view scanned. The long-range
- * rotation has two standing views; the rest is slack for a one-off look, whose
- * baseline is never compared against again.
+ * Scene-change baselines kept at once, one per view scanned. A sweep of a 16:9
+ * frame has two; the rest is slack for a wider or rotated frame.
  */
 export const SCENE_BASELINES_MAX = 4;

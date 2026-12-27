@@ -8,11 +8,11 @@
 export const CAMERA_FRAME_RATE = 15;
 
 /**
- * Back camera preferred, at roughly twice the model's input edge rather than the
- * edge itself, so the 2x zoom has real pixels to work with: at 2x the crop is
- * half the frame's short edge and lands at 512 native with no upsampling.
- * Inference runs on a fixed input either way, so the extra cost is capture power,
- * which CAMERA_FRAME_RATE bounds.
+ * Back camera preferred, as a square at roughly twice the model's input edge:
+ * comfortably above the input on a camera that grants less than asked, and a
+ * saved frame keeps more detail than the model read. Inference runs on a fixed
+ * input either way, so the extra cost is capture power, which CAMERA_FRAME_RATE
+ * bounds.
  */
 export const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
   audio: false,
@@ -25,12 +25,10 @@ export const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
 };
 
 /**
- * The whole wide frame, asked for by the two things the default cannot serve.
- * Long-range scanning needs enough native pixels that a 512 tile covers a
- * small part of the road. A sweep needs the sides at all: the default asks for
- * a square, which the browser cuts from the middle of the sensor, so there is
- * nothing beside it to step across. The cost is capture power, which only a
- * phone on a dash can measure.
+ * The whole wide frame, which a sweep needs: the default asks for a square,
+ * which the browser cuts from the middle of the sensor, so there is nothing
+ * beside it to step across. The cost is capture power, which only a phone on a
+ * dash can measure.
  */
 export const CAMERA_CONSTRAINTS_WIDE: MediaStreamConstraints = {
   audio: false,
