@@ -159,6 +159,17 @@
   }
 }
 
+/* An icon's lines are always solid. Drawn in a translucent color, each line
+   is blended on its own, so the icon is brighter wherever two of them cross.
+   Most icons take their color from dimmed text around them (text-white/60),
+   so this turns whatever color one inherits into the solid color it makes
+   over the dark surface: the same brightness, with nothing to overlap. */
+.lucide {
+  stroke: rgb(
+    from currentColor calc(r * alpha) calc(g * alpha) calc(b * alpha) / 1
+  );
+}
+
 html,
 body,
 #root {
