@@ -598,6 +598,7 @@ const detect = async ({
   includeCrop,
   includeFrame,
   center,
+  side,
   source,
   confidenceThreshold,
   forceScan,
@@ -606,6 +607,7 @@ const detect = async ({
   includeCrop: boolean;
   includeFrame: boolean;
   center?: FramePoint;
+  side?: number;
   source?: { width: number; height: number };
   confidenceThreshold: number;
   forceScan: boolean;
@@ -642,7 +644,7 @@ const detect = async ({
         INPUT_SIZE,
       );
     } else {
-      const region = centerCropRegion(frame.width, frame.height, center);
+      const region = centerCropRegion(frame.width, frame.height, center, side);
       inputContext.drawImage(
         frame,
         region.sx,
@@ -663,7 +665,7 @@ const detect = async ({
     // the draw, so it runs on the same pixels the model would have read.
     const gateStart = performance.now();
     const signature = sceneSignature(imageData);
-    const view = `${center?.x ?? ""}:${center?.y ?? ""}`;
+    const view = `${center?.x ?? ""}:${center?.y ?? ""}:${side ?? ""}`;
     const baseline = lastScanned.get(view);
     const scene = baseline ? compareScenes(baseline, signature) : undefined;
     const gateMs = performance.now() - gateStart;
@@ -735,6 +737,7 @@ const detect = async ({
         frameSize.width,
         frameSize.height,
         center,
+        side,
       ),
     }));
     const decodeMs = performance.now() - decodeStart;
@@ -839,6 +842,7 @@ self.onmessage = (event: MessageEvent<unknown>) => {
     includeCrop: request.includeCrop ?? true,
     includeFrame: request.includeFrame ?? false,
     center: request.center,
+    side: request.side,
     source: request.source,
     confidenceThreshold: request.confidenceThreshold,
     forceScan: request.forceScan ?? false,

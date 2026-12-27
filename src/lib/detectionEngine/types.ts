@@ -118,6 +118,8 @@ export type ScanResult = {
   frame: Size;
   /** Where the crop was centered, in full-frame normalized coordinates. */
   center: FramePoint;
+  /** Edge of the scanned square in frame pixels; the short edge when absent. */
+  side?: number;
   /** Which kind of square the scan read. */
   view: ScanViewKind;
   /** performance.now() when the result arrived. */
@@ -198,6 +200,11 @@ export type EngineSettings = {
    * the centered square. Same number of scans, each part read less often.
    */
   sweep: boolean;
+  /**
+   * Spend the scan after a weak sighting on a closer look at it, in native
+   * camera pixels. Same number of scans; the full view gives one up.
+   */
+  secondLook: boolean;
   /** Minimum detection confidence for decode and enrichment. */
   confidenceThreshold: number;
   /** Mirror the session log to the console, for tethered Inspector sessions. */

@@ -36,6 +36,7 @@ export const DEVELOPER_GROUPS: readonly {
       "model",
       "confidenceThreshold",
       "sweepScan",
+      "secondLook",
       "fourKStream",
       "sceneChangeGate",
       "throttleInference",

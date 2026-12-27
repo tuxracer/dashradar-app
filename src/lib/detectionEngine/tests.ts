@@ -11,6 +11,7 @@ import type { DetectionModel } from "@/lib/detectionModels";
 import type { DetectionSaver } from "@/lib/detectionSaver";
 import type { DetectionTelemetry } from "@/lib/detectionTelemetry";
 import type { RawDetection } from "@/types";
+import { LOOK_CANDIDATE_FLOOR } from "@/lib/scanPlanner";
 import { INPUT_SIZE } from "@/workers/detection/consts";
 import type { WorkerRequest, WorkerResponse } from "@/workers/detection/types";
 import { createDetectionEngine, pacingDelay } from "./index";
@@ -126,6 +127,7 @@ const DEFAULT_ENGINE_SETTINGS: EngineSettings = {
   throttled: true,
   sceneGate: true,
   sweep: false,
+  secondLook: false,
   confidenceThreshold: CONFIDENCE_THRESHOLD,
   consoleDiagnostics: false,
 };
@@ -1176,6 +1178,64 @@ describe("sweep", () => {
     await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
     expect(engine.getSnapshot().hud?.top).toBeUndefined();
     expect(engine.getSnapshot().hud?.faint).toBe(true);
+  });
+
+  /** A sweeping engine with second looks on, its first capture posted. */
+  const scanningLooks = async () => {
+    const engineBuilt = testEngine();
+    engineBuilt.engine.updateSettings({
+      ...DEFAULT_ENGINE_SETTINGS,
+      sweep: true,
+      secondLook: true,
+    });
+    engineBuilt.worker.emit({ type: "ready" });
+    engineBuilt.engine.setInputs({ video: fakeVideo(1920, 1080) });
+    await vi.advanceTimersByTimeAsync(0);
+    return engineBuilt;
+  };
+  const weak = (LOOK_CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
+
+  it("keeps a weak sighting off the meter and spends the next scan looking at it", async () => {
+    const { engine, worker } = await scanningLooks();
+    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
+    expect(engine.getSnapshot().hud?.top).toBeUndefined();
+    expect(engine.getSnapshot().scan?.tracks).toEqual([]);
+    // One capture per interval, exactly as with second looks off.
+    expect(detects(worker)).toHaveLength(2);
+    const look = detects(worker)[1];
+    expect(look.center?.x).toBeCloseTo(0.6);
+    expect(look.center?.y).toBeCloseTo(0.45);
+    // Native pixels: the square is the model's input, not a shrunk frame.
+    expect(look.side).toBe(INPUT_SIZE);
+  });
+
+  it("alerts once the closer look confirms the sighting", async () => {
+    const { engine, worker } = await scanningLooks();
+    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
+    await answer(worker, [{ label: "police", score: 0.95, box: distantBox }]);
+    expect(engine.getSnapshot().hud?.top?.score).toBe(0.95);
+    // The outline the detection view draws is the look's square.
+    expect(engine.getSnapshot().scan?.side).toBe(INPUT_SIZE);
+  });
+
+  it("never lets the gate skip a look", async () => {
+    // A skipped look would leave its sighting pending, and the planner would
+    // ask for the same look forever. The second one is the test: the first is
+    // at a spot the engine has never scanned, which is forced anyway.
+    const { worker } = await scanningLooks();
+    const sighting = { label: "police", score: weak, box: distantBox };
+    await answer(worker, [sighting]);
+    await answer(worker, [{ ...sighting, score: 0.95 }]);
+    await answer(worker);
+    const again = detects(worker).at(-1);
+    expect(again?.side).toBe(INPUT_SIZE);
+    expect(again?.forceScan).toBe(true);
+  });
+
+  it("looks at nothing while second looks are off", async () => {
+    const { worker } = await scanningSweep();
+    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
+    expect(detects(worker)[1].side).toBeUndefined();
   });
 
   it("scans each position once before trusting the gate with it", async () => {

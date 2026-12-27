@@ -634,9 +634,41 @@ describe("centerCropRegion", () => {
   it("covers a square frame exactly", () => {
     expect(centerCropRegion(512, 512)).toEqual({ sx: 0, sy: 0, side: 512 });
   });
+
+  it("cuts a smaller square when asked, around the point it was aimed at", () => {
+    expect(centerCropRegion(3840, 2160, { x: 0.5, y: 0.5 }, 512)).toEqual({
+      sx: 1664,
+      sy: 824,
+      side: 512,
+    });
+  });
+
+  it("never cuts a square larger than the frame's short edge", () => {
+    expect(centerCropRegion(1024, 512, undefined, 2000).side).toBe(512);
+  });
 });
 
 describe("mapCropBoxToFrame", () => {
+  it("maps a box in a smaller square back to where it sits in the frame", () => {
+    // A box filling a 512 look comes back as that same 512 square of the frame.
+    const center = { x: 0.25, y: 0.75 };
+    const { sx, sy, side } = centerCropRegion(3840, 2160, center, 512);
+    expect(
+      mapCropBoxToFrame(
+        { xmin: 0, ymin: 0, xmax: 1, ymax: 1 },
+        3840,
+        2160,
+        center,
+        512,
+      ),
+    ).toEqual({
+      xmin: sx / 3840,
+      ymin: sy / 2160,
+      xmax: (sx + side) / 3840,
+      ymax: (sy + side) / 2160,
+    });
+  });
+
   it("maps through the same off-center square the crop was taken from", () => {
     // The whole crop, mapped back, must be exactly the region it was cut from.
     const center = { x: 0.99, y: 0.02 };

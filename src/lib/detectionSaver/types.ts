@@ -14,6 +14,8 @@ export type DetectionCapture = {
   image: Blob;
   /** Where the scanned square was centered, when not the frame's middle. */
   center?: FramePoint;
+  /** Edge of that square in frame pixels, when smaller than the short edge. */
+  side?: number;
   /** The confidence floor the detections cleared. */
   confidenceThreshold: number;
   /** How the running model is reported, never a pasted URL. */

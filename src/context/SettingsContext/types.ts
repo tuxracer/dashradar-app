@@ -47,6 +47,7 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleScanIntervalIndicator: () => void;
   toggleResolutionIndicator: () => void;
   toggleFourKStream: () => void;
+  toggleSecondLook: () => void;
   toggleSweepScan: () => void;
   toggleConsoleDiagnostics: () => void;
   toggleSaveDetections: () => void;

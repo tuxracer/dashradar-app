@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import type { Size } from "@/lib/detection";
-import { centeredView, sweepViews } from "@/lib/scanPlanner";
+import { centeredView, lookFor, sweepViews } from "@/lib/scanPlanner";
 import {
   createClipFrameSource,
   probeClip,
@@ -14,6 +14,7 @@ import { isDriveLabels, scoreClip, summarizeArm } from "../scoreDrive";
 import type { ArmSummary, ClipLabels, DriveLabels } from "../scoreDrive";
 import {
   ARMS,
+  DEFAULT_ARMS,
   DEFAULT_ROUND_TRIP_MS,
   DEFAULT_SKIP_ROUND_TRIP_MS,
   isArmName,
@@ -62,7 +63,7 @@ export const parseReplayArgs = (argv: string[]): ReplayOptions => {
         weights: { type: "string" },
         labels: { type: "string" },
         "clips-dir": { type: "string" },
-        arm: { type: "string", default: "both" },
+        arm: { type: "string", default: "all" },
         "round-trip-ms": { type: "string" },
         "skip-round-trip-ms": { type: "string" },
         threshold: { type: "string" },
@@ -80,9 +81,9 @@ export const parseReplayArgs = (argv: string[]): ReplayOptions => {
   if (fakeModel !== undefined && !(fakeModel in FAKE_MODELS)) {
     throw new ReplayUsageError(`Unknown fake model "${fakeModel}".`);
   }
-  if (values.arm !== "both" && !isArmName(values.arm)) {
+  if (values.arm !== "all" && !isArmName(values.arm)) {
     throw new ReplayUsageError(
-      `--arm must be centered, sweep, or both, got "${values.arm}".`,
+      `--arm must be centered, sweep, look, look-4k, or all, got "${values.arm}".`,
     );
   }
   return {
@@ -92,7 +93,7 @@ export const parseReplayArgs = (argv: string[]): ReplayOptions => {
         : values.weights,
     labels: required("labels", values.labels),
     clipsDir: required("clips-dir", values["clips-dir"]),
-    arms: values.arm === "both" ? ["centered", "sweep"] : [values.arm],
+    arms: values.arm === "all" ? [...DEFAULT_ARMS] : [values.arm],
     device: {
       roundTripMs: numberOption(
         "round-trip-ms",
@@ -132,6 +133,13 @@ const readLabels = async (path: string): Promise<DriveLabels> => {
 const assertClipFitsArm = (clip: Size, arm: ReplayArm): void => {
   const views = arm.sweep ? sweepViews(arm.stream) : [centeredView()];
   views.forEach((view) => streamRegionInClip(clip, arm.stream, view));
+  // The smallest look there is: one aimed at a sighting of no size at all.
+  const look = arm.secondLook
+    ? lookFor({ xmin: 0.5, ymin: 0.5, xmax: 0.5, ymax: 0.5 }, arm.stream)
+    : undefined;
+  if (look) {
+    streamRegionInClip(clip, arm.stream, { kind: "look", ...look });
+  }
 };
 
 const seconds = new Intl.NumberFormat("en-US", {

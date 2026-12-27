@@ -1,5 +1,235 @@
 import { describe, expect, it } from "vitest";
-import { centeredView, sweepView, sweepViews } from "@/lib/scanPlanner";
+import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
+import type { Size } from "@/lib/detection";
+import {
+  centeredView,
+  FOLLOW_MAX_MISSES,
+  initialPlannerState,
+  LOOK_CANDIDATE_FLOOR,
+  lookFor,
+  MIN_LOOK_GAIN,
+  observeScan,
+  observeSkip,
+  planView,
+  REJECTED_LOOK_MS,
+  sweepView,
+  sweepViews,
+} from "@/lib/scanPlanner";
+import type { PlannerState, ScanView } from "@/lib/scanPlanner";
+import type { Detection } from "@/types";
+import { INPUT_SIZE } from "@/workers/detection/consts";
+
+const UHD: Size = { width: 3840, height: 2160 };
+const ON = { sweep: true, secondLook: true };
+
+/** A detection `px` native pixels across, centered on a point of a 4K frame. */
+const sighting = (score: number, px = 60, x = 0.7, y = 0.45): Detection => {
+  const halfW = px / UHD.width / 2;
+  const halfH = px / UHD.height / 2;
+  return {
+    label: "police",
+    score,
+    box: { xmin: x - halfW, ymin: y - halfH, xmax: x + halfW, ymax: y + halfH },
+  };
+};
+
+const WEAK = (LOOK_CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
+const STRONG = 0.95;
+
+/** Plan a view, answer it with `detections`, and return both. */
+const scan = (
+  state: PlannerState,
+  detections: Detection[] = [],
+  at = 0,
+  options = ON,
+): { view: ScanView; state: PlannerState } => {
+  const view = planView(state, UHD, options);
+  return {
+    view,
+    state: observeScan(
+      state,
+      view,
+      UHD,
+      detections,
+      CONFIDENCE_THRESHOLD,
+      at,
+      options,
+    ),
+  };
+};
+
+/** Run scans in order, each answered by the matching entry, and list the views. */
+const run = (answers: Detection[][], options = ON) => {
+  let state = initialPlannerState();
+  return answers.map((detections, index) => {
+    const step = scan(state, detections, index * 1_000, options);
+    state = step.state;
+    return step.view;
+  });
+};
+
+describe("lookFor", () => {
+  it("reads native pixels, never fewer than the model's input", () => {
+    expect(lookFor(sighting(WEAK, 20).box, UHD)?.side).toBe(INPUT_SIZE);
+  });
+
+  it("widens the square for a larger sighting so the vehicle stays inside it", () => {
+    const look = lookFor(sighting(WEAK, 200).box, UHD);
+    expect(look?.side).toBeGreaterThan(200);
+    expect(look?.side).toBeLessThan(UHD.height);
+  });
+
+  it("gives no look to a sighting the full view already shows at nearly full size", () => {
+    expect(lookFor(sighting(WEAK, 800).box, UHD)).toBeUndefined();
+  });
+
+  it("gives no look on a frame barely larger than the model's input", () => {
+    const small = { width: 1024, height: 576 };
+    expect(small.height / INPUT_SIZE).toBeLessThan(MIN_LOOK_GAIN);
+    expect(lookFor(sighting(WEAK, 20).box, small)).toBeUndefined();
+  });
+});
+
+describe("second look", () => {
+  it("spends the scan after a weak sighting on a look at that spot", () => {
+    const [first, second] = run([[sighting(WEAK)], []]);
+    expect(first.kind).toBe("sweep");
+    expect(second.kind).toBe("look");
+    expect(second.center.x).toBeCloseTo(0.7);
+    expect(second.center.y).toBeCloseTo(0.45);
+    expect(second.side).toBe(INPUT_SIZE);
+  });
+
+  it("returns to the sweep where it left off after an empty look", () => {
+    const views = run([[sighting(WEAK)], [], [], []]);
+    const sweep = sweepViews(UHD);
+    expect(views.map((view) => view.kind)).toEqual([
+      "sweep",
+      "look",
+      "sweep",
+      "sweep",
+    ]);
+    // The look did not take a sweep position's turn.
+    expect(views[0]).toEqual(sweep[0]);
+    expect(views[2]).toEqual(sweep[1]);
+    expect(views[3]).toEqual(sweep[0]);
+  });
+
+  it("leaves a spot alone after a look there found nothing", () => {
+    const views = run([[sighting(WEAK)], [], [sighting(WEAK)], []]);
+    expect(views[3].kind).toBe("sweep");
+  });
+
+  it("looks at the same spot again once the rejection has expired", () => {
+    let { state } = scan(initialPlannerState(), [sighting(WEAK)], 0);
+    ({ state } = scan(state, [], 1_000));
+    ({ state } = scan(state, [sighting(WEAK)], 1_000 + REJECTED_LOOK_MS));
+    expect(planView(state, UHD, ON).kind).toBe("look");
+  });
+
+  it("still looks at a weak sighting somewhere else", () => {
+    const views = run([
+      [sighting(WEAK)],
+      [],
+      [sighting(WEAK), sighting(WEAK, 60, 0.2, 0.5)],
+      [],
+    ]);
+    expect(views[3].kind).toBe("look");
+    expect(views[3].center.x).toBeCloseTo(0.2);
+  });
+
+  it("ignores a sighting below the candidate floor", () => {
+    const views = run([[sighting(LOOK_CANDIDATE_FLOOR - 0.05)], []]);
+    expect(views[1].kind).toBe("sweep");
+  });
+
+  it("spends no look while the full view already holds a target", () => {
+    const views = run([[sighting(STRONG), sighting(WEAK, 60, 0.2, 0.5)], []]);
+    expect(views[1].kind).toBe("sweep");
+  });
+
+  it("never looks again at what a look already read at full detail", () => {
+    // The look's own weak sighting is as clear as it gets.
+    const views = run([[sighting(WEAK)], [sighting(WEAK)], []]);
+    expect(views[2].kind).toBe("sweep");
+  });
+
+  it("does nothing while switched off", () => {
+    const views = run([[sighting(WEAK)], [], []], {
+      sweep: true,
+      secondLook: false,
+    });
+    expect(views.map((view) => view.kind)).toEqual(["sweep", "sweep", "sweep"]);
+  });
+
+  it("looks from the centered square too, with the sweep off", () => {
+    const views = run([[sighting(WEAK, 60, 0.5, 0.5)], []], {
+      sweep: false,
+      secondLook: true,
+    });
+    expect(views.map((view) => view.kind)).toEqual(["wide", "look"]);
+  });
+});
+
+describe("following a confirmed target", () => {
+  it("takes turns between the target and the rest of the road", () => {
+    const views = run([
+      [sighting(WEAK)],
+      [sighting(STRONG)],
+      [],
+      [sighting(STRONG)],
+      [],
+      [sighting(STRONG)],
+    ]);
+    expect(views.map((view) => view.kind)).toEqual([
+      "sweep",
+      "look",
+      "sweep",
+      "look",
+      "sweep",
+      "look",
+    ]);
+    // The sweep keeps stepping underneath, so both sides are still read.
+    expect(views[2].center.x).not.toBe(views[4].center.x);
+  });
+
+  it("moves the look with the target", () => {
+    const views = run([
+      [sighting(WEAK)],
+      [sighting(STRONG, 60, 0.72, 0.46)],
+      [],
+      [],
+    ]);
+    expect(views[3].kind).toBe("look");
+    expect(views[3].center.x).toBeCloseTo(0.72);
+  });
+
+  it("rides out empty looks up to the limit, then gives the target up", () => {
+    const answers: Detection[][] = [[sighting(WEAK)], [sighting(STRONG)]];
+    // Each miss is a full-view scan and then an empty look.
+    for (let miss = 0; miss <= FOLLOW_MAX_MISSES; miss += 1) {
+      answers.push([], []);
+    }
+    answers.push([], []);
+    const kinds = run(answers).map((view) => view.kind);
+    expect(kinds.slice(0, -2).filter((kind) => kind === "look")).toHaveLength(
+      2 + FOLLOW_MAX_MISSES,
+    );
+    expect(kinds.slice(-2)).toEqual(["sweep", "sweep"]);
+  });
+
+  it("hands a target that has grown too large for a look to the full view", () => {
+    const views = run([[sighting(WEAK)], [sighting(STRONG, 900)], [], []]);
+    expect(views.slice(2).map((view) => view.kind)).toEqual(["sweep", "sweep"]);
+  });
+
+  it("keeps its turn when the gate skips the full view between looks", () => {
+    let { state } = scan(initialPlannerState(), [sighting(WEAK)], 0);
+    ({ state } = scan(state, [sighting(STRONG)], 1_000));
+    expect(planView(state, UHD, ON).kind).toBe("sweep");
+    expect(planView(observeSkip(state), UHD, ON).kind).toBe("look");
+  });
+});
 
 describe("sweepViews", () => {
   /** The stretch of the frame's width each view reads, as fractions of it. */

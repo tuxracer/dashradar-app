@@ -102,6 +102,8 @@ export const DeveloperScreen = ({
     resolutionIndicator,
     fourKStream,
     toggleFourKStream,
+    secondLook,
+    toggleSecondLook,
     sweepScan,
     toggleScanIntervalIndicator,
     toggleResolutionIndicator,
@@ -400,6 +402,17 @@ export const DeveloperScreen = ({
           description="Steps each scan across the frame to read its sides."
           on={sweepScan}
           onToggle={toggleSweepScan}
+        />
+      ),
+    },
+    {
+      key: "secondLook",
+      row: (
+        <ToggleRow
+          label="Second look"
+          description="Rescans a weak sighting up close at full detail."
+          on={secondLook}
+          onToggle={toggleSecondLook}
         />
       ),
     },

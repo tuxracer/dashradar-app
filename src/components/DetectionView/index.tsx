@@ -16,6 +16,8 @@ type DetectionViewProps = {
   viewport: Size;
   /** Where the scanned square was centered; the frame's middle when absent. */
   center?: FramePoint;
+  /** Edge of that square in frame pixels; the short edge when absent. */
+  side?: number;
 };
 
 /**
@@ -31,9 +33,10 @@ export const DetectionView = ({
   frame,
   viewport,
   center,
+  side,
 }: DetectionViewProps) => {
   const region = mapBoxToViewport(
-    scanRegionBox(frame, center),
+    scanRegionBox(frame, center, side),
     frame,
     viewport,
   );

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ScanView } from "@/lib/scanPlanner";
 import type { RawDetection } from "@/types";
 import { INPUT_SIZE } from "@/workers/detection/consts";
-import { CENTERED_ARM, SWEEP_ARM, simulateDrive } from ".";
+import { CENTERED_ARM, LOOK_ARM, SWEEP_ARM, simulateDrive } from ".";
 import type { InferFrame, ScanFrame } from ".";
 
 const FRAME_BYTES = INPUT_SIZE * INPUT_SIZE * 4;
@@ -12,6 +12,7 @@ const BRIGHT = 200;
 const KIND_MARK: Record<ScanView["kind"], number> = {
   wide: 1,
   sweep: 2,
+  look: 3,
 };
 
 const frame = (view: ScanView, lit: boolean) => {
@@ -190,5 +191,51 @@ describe("simulateDrive", () => {
       false,
       false,
     ]);
+  });
+
+  // The model sees the car weakly in the shrunk full view and well in a look.
+  const farCar: InferFrame = async (rgba512) =>
+    rgba512[0] === KIND_MARK.look ? [detection(0.95, 0.5)] : [detection(0.4)];
+
+  it("spends the scan after a weak sighting on a look, and alerts from it", async () => {
+    const { timeline } = await simulateDrive({
+      durationSec: 3,
+      arm: LOOK_ARM,
+      device: { roundTripMs: 300, skipRoundTripMs: 50 },
+      scan: movingScan(),
+      infer: farCar,
+    });
+    expect(timeline[0].view.kind).toBe("sweep");
+    expect(timeline[0].signal).toBe(0);
+    expect(timeline[0].topScore).toBe(0.4);
+    expect(timeline[1].view.kind).toBe("look");
+    // A quarter of the way across the left 1080 square of a 1920 frame.
+    expect(timeline[1].view.center.x).toBeCloseTo(270 / 1920);
+    expect(timeline[1].signal).toBeGreaterThan(0);
+  });
+
+  it("leaves the sweep arm blind to the same car", async () => {
+    const { timeline } = await simulateDrive({
+      durationSec: 6,
+      arm: SWEEP_ARM,
+      device: { roundTripMs: 300, skipRoundTripMs: 50 },
+      scan: movingScan(),
+      infer: farCar,
+    });
+    expect(timeline.every((entry) => entry.view.kind === "sweep")).toBe(true);
+    expect(timeline.every((entry) => entry.signal === 0)).toBe(true);
+  });
+
+  it("always runs the model on a look, however still the scene", async () => {
+    const { timeline } = await simulateDrive({
+      durationSec: 8,
+      arm: LOOK_ARM,
+      device: { roundTripMs: 300, skipRoundTripMs: 50 },
+      scan: stillScan,
+      infer: farCar,
+    });
+    const looks = timeline.filter((entry) => entry.view.kind === "look");
+    expect(looks.length).toBeGreaterThan(1);
+    expect(looks.every((entry) => entry.ran)).toBe(true);
   });
 });
