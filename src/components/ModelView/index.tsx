@@ -37,10 +37,10 @@ const reducedMotion = () =>
  * Developer-only view of the picture the model is reading: the scanned square
  * alone, at the model's input resolution and unsmoothed, so what is on the
  * glass is the detail the model has. The picture changes as each frame is
- * posted and a wave of tiles crosses it for about as long as the last answer
- * took; the boxes are drawn only once that same frame is answered, so they are
- * never the last scan's over this one's picture. The wave runs on rAF only
- * while a scan is out, and not at all under reduced motion.
+ * posted, and the boxes are drawn only once that same frame is answered, so
+ * they are never the last scan's over this one's picture. A second look gets a
+ * wave of tiles crossing it for about as long as the last answer took, on rAF
+ * only while that scan is out, and not at all under reduced motion.
  */
 export const ModelView = ({
   detections,
@@ -84,7 +84,11 @@ export const ModelView = ({
       }
       picture.current?.getContext("2d")?.drawImage(event.picture, 0, 0);
       setShown({ view: event.view, phase: "scanning" });
-      startWave(event.expectedMs);
+      // Only a second look: the wave marks the scan that zoomed in, and on
+      // every scan it would say nothing.
+      if (event.view.kind === "look") {
+        startWave(event.expectedMs);
+      }
     });
     return () => {
       unsubscribe();
