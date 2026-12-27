@@ -358,7 +358,12 @@ export const ProjectImagesScreen = ({
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<string>();
   const [order, setOrder] = useState<ProjectOrder>("newest");
-  const [shown, setShown] = useState(PROJECT_SHOWN_STEP);
+  // A browser with no way to watch the sheet's end draws the whole sheet.
+  const [shown, setShown] = useState(() =>
+    typeof IntersectionObserver === "undefined"
+      ? Number.POSITIVE_INFINITY
+      : PROJECT_SHOWN_STEP,
+  );
 
   // The whole project is read before any of it is shown: the sheet is sorted
   // by date, which Roboflow's listing is not, and a sort over part of it would
@@ -740,6 +745,24 @@ export const ProjectImagesScreen = ({
   };
   const count = images.length;
   const read = listing.images.length;
+  // Draws more of the sheet as its end comes into view. Watched again after
+  // each step, since an end still in view once the tiles land has to fire again.
+  const sheetEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const end = sheetEnd.current;
+    if (!more || !end) {
+      return;
+    }
+    const watcher = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setShown((drawn) => drawn + PROJECT_SHOWN_STEP);
+      }
+    });
+    watcher.observe(end);
+    return () => {
+      watcher.disconnect();
+    };
+  }, [more, shown]);
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-surface landscape:flex-row">
@@ -787,7 +810,6 @@ export const ProjectImagesScreen = ({
                 setOrder(order === "newest" ? "oldest" : "newest");
                 // A new order is a new sheet: back to its top.
                 setPicked(undefined);
-                setShown(PROJECT_SHOWN_STEP);
               }}
               className="flex min-h-14 items-center gap-2 rounded-xl border border-white/25 px-4 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
             >
@@ -859,15 +881,13 @@ export const ProjectImagesScreen = ({
                 </button>
               );
             })}
+            {/* Reaching this draws the next tiles, so nobody pages by hand. */}
             {more && (
-              <button
-                type="button"
-                data-testid="project-more"
-                onClick={() => setShown((count) => count + PROJECT_SHOWN_STEP)}
-                className="col-span-full min-h-14 rounded-xl border border-white/25 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
-              >
-                SHOW MORE
-              </button>
+              <div
+                ref={sheetEnd}
+                data-testid="project-sheet-end"
+                className="col-span-full h-14"
+              />
             )}
           </div>
           {failure && (

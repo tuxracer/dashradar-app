@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -426,9 +427,21 @@ describe("ProjectImagesScreen", () => {
     expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 3");
   });
 
-  it("reads the whole project, page after page, and draws it a screenful at a time", async () => {
+  it("reads the whole project, page after page, and draws more as the sheet's end comes into view", async () => {
+    // jsdom has no IntersectionObserver; this one reports when it is told to.
+    const reach: (() => void)[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(report: (entries: { isIntersecting: boolean }[]) => void) {
+          reach.push(() => report([{ isIntersecting: true }]));
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
     const readProject = projectOf(PROJECT_PAGE_SIZE + 2);
-    const user = renderProject(readProject);
+    renderProject(readProject);
     const first = await screen.findAllByTestId("project-tile");
     expect(screen.getByTestId("project-count")).toHaveTextContent(
       String(PROJECT_PAGE_SIZE + 2),
@@ -437,11 +450,14 @@ describe("ProjectImagesScreen", () => {
       PROJECT_PAGE_SIZE,
       PROJECT_PAGE_SIZE,
     );
-    expect(first.length).toBeLessThan(PROJECT_PAGE_SIZE);
-    await user.click(screen.getByTestId("project-more"));
-    expect(screen.getAllByTestId("project-tile").length).toBeGreaterThan(
-      first.length,
+    expect(first.length).toBeLessThan(PROJECT_PAGE_SIZE + 2);
+    act(() => reach.at(-1)?.());
+    expect(screen.getAllByTestId("project-tile")).toHaveLength(
+      PROJECT_PAGE_SIZE + 2,
     );
+    // Nothing left to draw, so nothing left to reach.
+    expect(screen.queryByTestId("project-sheet-end")).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("never lists an image twice when a page overlaps the last", async () => {
