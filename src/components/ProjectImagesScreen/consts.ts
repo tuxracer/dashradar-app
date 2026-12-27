@@ -47,10 +47,11 @@ export const PROJECT_DELETE_CONFIRM_MESSAGE =
 export const ALREADY_LABELED_TEXT = "ALREADY LABELED";
 
 /**
- * Tiles drawn at a time. The whole project is listed up front, but a thousand
- * tiles at once is a thousand pictures to fetch.
+ * Tiles added to the sheet each time its end scrolls into view. The whole
+ * project is listed up front, but drawing every tile at once would stall a
+ * phone on a large one.
  */
-export const PROJECT_SHOWN_STEP = 60;
+export const PROJECT_SHOWN_STEP = 250;
 
 /** The order the sheet is in, by when Roboflow took each image. */
 export type ProjectOrder = "newest" | "oldest";
