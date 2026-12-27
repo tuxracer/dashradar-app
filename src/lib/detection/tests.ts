@@ -6,6 +6,7 @@ import {
   containScale,
   isOwnHood,
   mapBoxToViewport,
+  mapBoxToRegion,
   scanRegionBox,
   enrichDetections,
 } from "@/lib/detection";
@@ -343,5 +344,33 @@ describe("scanRegionBox", () => {
     expect(result.xmin * frame.width).toBeCloseTo(region.sx);
     expect(result.ymin * frame.height).toBeCloseTo(region.sy);
     expect((result.xmax - result.xmin) * frame.width).toBeCloseTo(region.side);
+  });
+});
+
+describe("mapBoxToRegion", () => {
+  it("places a box where it falls inside the scanned square", () => {
+    // A 1920x1080 frame's left full-height square covers x 0..0.5625.
+    const region = scanRegionBox(
+      { width: 1920, height: 1080 },
+      { x: 0, y: 0.5 },
+    );
+    const box = mapBoxToRegion(
+      { xmin: 0.28125, ymin: 0.25, xmax: 0.5625, ymax: 0.75 },
+      region,
+    );
+    expect(box.xmin).toBeCloseTo(0.5);
+    expect(box.xmax).toBeCloseTo(1);
+    expect(box.ymin).toBeCloseTo(0.25);
+    expect(box.ymax).toBeCloseTo(0.75);
+  });
+
+  it("fills the picture with a box the size of a second look", () => {
+    const frame = { width: 3840, height: 2160 };
+    const region = scanRegionBox(frame, { x: 0.7, y: 0.4 }, 600);
+    const box = mapBoxToRegion(region, region);
+    expect(box.xmin).toBeCloseTo(0);
+    expect(box.ymin).toBeCloseTo(0);
+    expect(box.xmax).toBeCloseTo(1);
+    expect(box.ymax).toBeCloseTo(1);
   });
 });

@@ -83,6 +83,7 @@ const TOGGLE_ROWS: ReadonlyArray<{
   { label: "Raw confidence", key: "rawConfidence", afterTap: true },
   { label: "Camera preview", key: "cameraPreview", afterTap: true },
   { label: "Detection view", key: "detectionView", afterTap: true },
+  { label: "Model view", key: "modelView", afterTap: true },
   { label: "Throttle inference", key: "throttleInference", afterTap: false },
   { label: "Skip still frames", key: "sceneChangeGate", afterTap: false },
 ];

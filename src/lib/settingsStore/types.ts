@@ -120,6 +120,12 @@ export type Settings = {
    */
   detectionView: boolean;
   /**
+   * Whether the meter is replaced by the picture the model was handed for the
+   * last scan, at the model's own resolution, with its boxes. Outranks the
+   * detection view, and takes the beeper and contact card the same way.
+   */
+  modelView: boolean;
+  /**
    * Whether the radar view shows the model's raw score in a corner. The
    * brackets read a remapped signal band and show no number, so this is for
    * judging the model rather than the meter.
@@ -197,6 +203,7 @@ export type DeveloperOptions = Pick<
   | "sweepScan"
   | "cameraPreview"
   | "detectionView"
+  | "modelView"
   | "rawConfidence"
   | "consoleDiagnostics"
   | "saveDetections"
@@ -293,6 +300,7 @@ const FIELD_VALIDATORS: {
   sweepScan: isBoolean,
   cameraPreview: isBoolean,
   detectionView: isBoolean,
+  modelView: isBoolean,
   rawConfidence: isBoolean,
   consoleDiagnostics: isBoolean,
   saveDetections: isBoolean,

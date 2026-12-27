@@ -106,6 +106,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "modelView",
+    toggle: "toggleModelView",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "rawConfidence",
     toggle: "toggleRawConfidence",
     fresh: false,
@@ -215,6 +221,7 @@ describe("SettingsContext", () => {
       sweepScan: true,
       cameraPreview: false,
       detectionView: false,
+      modelView: false,
       rawConfidence: false,
       consoleDiagnostics: false,
       saveDetections: false,

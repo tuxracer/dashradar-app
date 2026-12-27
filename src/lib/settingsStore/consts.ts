@@ -52,6 +52,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   sweepScan: true,
   cameraPreview: false,
   detectionView: false,
+  modelView: false,
   rawConfidence: false,
   consoleDiagnostics: false,
   saveDetections: false,

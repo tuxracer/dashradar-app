@@ -9,6 +9,7 @@ import { CameraPreview } from "@/components/CameraPreview";
 import { CameraView } from "@/components/CameraView";
 import { DebugOverlay } from "@/components/DebugOverlay";
 import { DetectionView } from "@/components/DetectionView";
+import { ModelView } from "@/components/ModelView";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import {
   IntroScreen,
@@ -81,6 +82,7 @@ const RadarScreen = () => {
     activeModel,
     loadedClasses,
     allowModelLoad,
+    subscribeModelFrame,
   } = useDetection();
   const {
     radarAudio,
@@ -91,6 +93,7 @@ const RadarScreen = () => {
     cameraPreview,
     rawConfidence,
     detectionView,
+    modelView,
     viewMode,
     setViewMode,
     sceneFov,
@@ -102,7 +105,11 @@ const RadarScreen = () => {
   // The voting view announces a detection only by asking about it. Its meter
   // is shown an empty road, so it reads as a live detector and nothing more:
   // no alert, contact card, or beep under the question or between two.
-  const voting = !detectionView && viewMode === "voting";
+  // Either developer view takes the glass from whatever the HUD mode chose,
+  // and the model view takes it from the detection view.
+  const inspecting = detectionView || modelView;
+  const feedShown = detectionView && !modelView;
+  const voting = !inspecting && viewMode === "voting";
   const shownHud = voting ? undefined : hud;
   // A dropped or picked clip outranks every screen below that exists because of
   // the camera. Not checked in the initializers, since both ways to reach a file
@@ -276,7 +283,7 @@ const RadarScreen = () => {
 
   // The developer detection view overrides both user-facing views; the
   // status-bar toggle hides itself while it is on for the same reason.
-  const sceneMode = !detectionView && viewMode === "scene";
+  const sceneMode = !inspecting && viewMode === "scene";
 
   return (
     // The marker class the scene-light variant hangs off: the chrome above the
@@ -284,7 +291,7 @@ const RadarScreen = () => {
     <main
       className={`fixed inset-0 bg-surface ${sceneMode ? "scene-view" : ""}`}
     >
-      {!detectionView && !sceneMode && <RadarBackdrop />}
+      {!inspecting && !sceneMode && <RadarBackdrop />}
       {source ? (
         // Not held back the way the camera is: a local file has neither the
         // permission prompt nor the buffers. Gating it would strand the sessions
@@ -292,7 +299,7 @@ const RadarScreen = () => {
         <VideoFileView
           key={source.url}
           src={source.url}
-          fullScreen={detectionView}
+          fullScreen={feedShown}
           onEvent={handleFeedEvent}
           onError={clearVideoFile}
         />
@@ -304,7 +311,7 @@ const RadarScreen = () => {
         !modelLoading &&
         updateSettled && (
           <CameraView
-            visible={detectionView}
+            visible={feedShown}
             wide={sweepScan}
             fourK={fourKStream}
             onEvent={handleFeedEvent}
@@ -316,7 +323,16 @@ const RadarScreen = () => {
           the permission flow is an instrument reading INITIALIZING rather than a
           blank backdrop. The detection view has no such instrument and stays
           blank until the first scan lands. */}
-      {detectionView ? (
+      {modelView ? (
+        <ModelView
+          detections={scan?.detections ?? []}
+          frame={scan?.frame}
+          center={scan?.center}
+          side={scan?.side}
+          view={scan?.view}
+          subscribe={subscribeModelFrame}
+        />
+      ) : detectionView ? (
         <DetectionView
           detections={scan?.detections ?? []}
           frame={scan?.frame ?? videoSize ?? viewportSize}
@@ -355,8 +371,9 @@ const RadarScreen = () => {
       )}
 
       {/* Never in the detection view, where the full feed is already on screen
-          and the inset would be a second live video surface cropping the first. */}
-      {!modelLoading && cameraPreview && !detectionView && feedVideo && (
+          and the inset would be a second live video surface cropping the first,
+          nor over the model view, which is the same square as a still. */}
+      {!modelLoading && cameraPreview && !inspecting && feedVideo && (
         <CameraPreview
           // Remounted per stream: it borrows the source's stream once, and a
           // restarted camera leaves it holding the stopped one.
