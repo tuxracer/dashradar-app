@@ -77,6 +77,7 @@ export const DetectionProvider = ({
     detectionView,
     modelView,
     viewMode,
+    voting,
   } = useSettings();
   // Pinned at mount, not tracked: a model change applies by reloading the page,
   // so a selection changed underneath a live session must not reach it. The pin
@@ -89,15 +90,11 @@ export const DetectionProvider = ({
   // Stable for the provider's life, so the saver can hold it from creation.
   const upload = useSampleUpload();
   const acceptUpload = upload?.accept;
-  // The voting view has nothing to ask about without frames, so it takes
-  // them whether or not Save detections is on. Only with somewhere to send
+  // Voting has nothing to ask about without frames, so it takes them whether
+  // or not Save detections is on. Only with somewhere to send
   // them, or every detection would land in the downloads folder unasked.
   const savingDetections =
-    saveDetections ||
-    (viewMode === "voting" &&
-      !detectionView &&
-      !modelView &&
-      (upload?.active ?? false));
+    saveDetections || (voting && (upload?.active ?? false));
   const [detectionSaver] = useState(() =>
     createDetectionSaver({ upload: acceptUpload }),
   );

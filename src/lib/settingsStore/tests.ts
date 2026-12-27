@@ -112,6 +112,18 @@ describe("view mode", () => {
     expect(store.getSnapshot().viewMode).toBe("radar");
   });
 
+  it("carries a stored voting view mode over as the voting switch", () => {
+    const store = mountStore({
+      developerOptions: true,
+      viewMode: "voting",
+      roboflowApiKey: "kept",
+    });
+    const snapshot = store.getSnapshot();
+    expect(snapshot.voting).toBe(true);
+    expect(snapshot.viewMode).toBe("radar");
+    expect(snapshot.roboflowApiKey).toBe("kept");
+  });
+
   it("falls back to defaults when a stored viewMode is invalid", () => {
     const store = mountStore({ viewMode: "hologram", radarAudio: false });
     expect(store.getSnapshot().viewMode).toBe("radar");

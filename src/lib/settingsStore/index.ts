@@ -1,3 +1,4 @@
+import { isPlainObject } from "remeda";
 import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import {
   DEFAULT_SETTINGS,
@@ -44,7 +45,14 @@ export const loadSettings = (): Settings => {
     if (!raw) {
       return DEFAULT_SETTINGS;
     }
-    const parsed: unknown = JSON.parse(raw);
+    const read: unknown = JSON.parse(raw);
+    // Voting used to be a view mode. Carried over here, ahead of the check
+    // below, which would otherwise reject the blob and take the Roboflow key
+    // with it.
+    const parsed =
+      isPlainObject(read) && read.viewMode === "voting"
+        ? { ...read, viewMode: DEFAULT_SETTINGS.viewMode, voting: true }
+        : read;
     if (!isPersistedSettings(parsed)) {
       return DEFAULT_SETTINGS;
     }
@@ -132,6 +140,7 @@ export const createSettingsStore = (): SettingsStore => {
           saveDetections: stored.saveDetections,
           tapToSaveFrame: stored.tapToSaveFrame,
           roboflowUpload: stored.roboflowUpload,
+          voting: stored.voting,
           roboflowProject: stored.roboflowProject,
           roboflowApiKey: stored.roboflowApiKey,
           profileOperations: stored.profileOperations,

@@ -102,15 +102,10 @@ const RadarScreen = () => {
     confidenceThreshold,
     sweepScan,
   } = useSettings();
-  // The voting view announces a detection only by asking about it. Its meter
-  // is shown an empty road, so it reads as a live detector and nothing more:
-  // no alert, contact card, or beep under the question or between two.
   // Either developer view takes the glass from whatever the HUD mode chose,
   // and the model view takes it from the detection view.
   const inspecting = detectionView || modelView;
   const feedShown = detectionView && !modelView;
-  const voting = !inspecting && viewMode === "voting";
-  const shownHud = voting ? undefined : hud;
   // A dropped or picked clip outranks every screen below that exists because of
   // the camera. Not checked in the initializers, since both ways to reach a file
   // need the app running first.
@@ -356,16 +351,14 @@ const RadarScreen = () => {
         />
       ) : (
         <RadarDetectorScreen
-          confidence={hudSignal(shownHud, confidenceThreshold)}
+          confidence={hudSignal(hud, confidenceThreshold)}
           audioEnabled={radarAudio}
-          contact={voting ? undefined : contact}
+          contact={contact}
           initializing={status !== "running"}
-          faint={shownHud?.faint}
-          rawConfidence={rawConfidence ? hudScore(shownHud) : undefined}
-          detectedLabel={shownHud?.top?.label}
-          direction={
-            shownHud?.top ? contactDirection(shownHud.top.box) : undefined
-          }
+          faint={hud?.faint}
+          rawConfidence={rawConfidence ? hudScore(hud) : undefined}
+          detectedLabel={hud?.top?.label}
+          direction={hud?.top ? contactDirection(hud.top.box) : undefined}
           getDebug={getDebugSnapshot}
         />
       )}
