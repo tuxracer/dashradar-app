@@ -573,6 +573,14 @@ describe("ProjectImagesScreen", () => {
     const crop = await screen.findByTestId("review-crop");
     expect(crop).toHaveAttribute("width", "205");
     expect(screen.queryByTestId("review-picture")).toBeNull();
+    // One box is the whole view and gets no outline; several each get one.
+    expect(screen.queryByTestId("review-boxes")).toBeNull();
+    swipe(1);
+    await vi.waitFor(() =>
+      expect(
+        screen.getByTestId("review-boxes").querySelectorAll("rect"),
+      ).toHaveLength(3),
+    );
   });
 
   it("fits the crop around every box, clipped to the picture", () => {
