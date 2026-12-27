@@ -930,6 +930,115 @@ describe("createRoboflowUploader", () => {
   });
 });
 
+describe("readProject", () => {
+  const listing = (results: unknown[], total?: number) =>
+    harness((url) =>
+      url.pathname.endsWith("/search") ? json({ results, total }) : ok(url),
+    );
+
+  it("asks Roboflow for a page of the project, with the key in a header", async () => {
+    const { uploader, calls } = listing([]);
+    uploader.setTarget(TARGET);
+    await uploader.readProject(120, 60);
+    const [{ url, init }] = calls;
+    expect(url.pathname).toBe("/ws/proj/search");
+    expect(url.search).not.toContain("KEY");
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer KEY");
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      offset: 120,
+      limit: 60,
+    });
+  });
+
+  it("reads each image's details and how this app rated it", async () => {
+    const { uploader } = listing(
+      [
+        {
+          id: "abc",
+          name: "a.jpg",
+          created: 1_700_000_000_000,
+          owner: "own er",
+          split: "train",
+          tags: ["dashradar", "detection", "wrong"],
+          labels: [],
+        },
+      ],
+      41,
+    );
+    uploader.setTarget(TARGET);
+    expect(await uploader.readProject(0, 60)).toEqual({
+      total: 41,
+      images: [
+        {
+          id: "abc",
+          name: "a.jpg",
+          created: 1_700_000_000_000,
+          split: "train",
+          tags: ["dashradar", "detection", "wrong"],
+          labels: [],
+          rating: "wrong",
+          thumbnail: "https://source.roboflow.com/own%20er/abc/thumb.jpg",
+        },
+      ],
+    });
+  });
+
+  it("keeps an image Roboflow says little about, and drops one with no id", async () => {
+    const { uploader } = listing([{ id: "bare" }, { name: "no-id.jpg" }, 7]);
+    uploader.setTarget(TARGET);
+    const page = await uploader.readProject(0, 60);
+    expect(page).toEqual({
+      total: undefined,
+      images: [
+        {
+          id: "bare",
+          name: undefined,
+          created: undefined,
+          split: undefined,
+          tags: [],
+          labels: [],
+          rating: "unrated",
+          thumbnail: undefined,
+        },
+      ],
+    });
+  });
+
+  it.each([
+    [401, "unauthorized"],
+    [404, "not-found"],
+    [503, "busy"],
+  ])(
+    "reports a %i as %s instead of an empty project",
+    async (status, failure) => {
+      const { uploader } = harness(() => json({}, status));
+      uploader.setTarget(TARGET);
+      expect(await uploader.readProject(0, 60)).toEqual({ failure });
+    },
+  );
+
+  it("reports an answer it cannot read, and one that never came", async () => {
+    const odd = harness(() => json({ images: [] }));
+    odd.uploader.setTarget(TARGET);
+    expect(await odd.uploader.readProject(0, 60)).toEqual({
+      failure: "rejected",
+    });
+    const dead = harness(() => {
+      throw new Error("no network");
+    });
+    dead.uploader.setTarget(TARGET);
+    expect(await dead.uploader.readProject(0, 60)).toEqual({
+      failure: "offline",
+    });
+  });
+
+  it("asks nothing while uploads are off", async () => {
+    const { uploader, calls } = listing([]);
+    expect(await uploader.readProject(0, 60)).toEqual({ failure: "rejected" });
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("offerCutoutRegion", () => {
   const FRAME = { width: 2000, height: 1000 };
   const detection = (

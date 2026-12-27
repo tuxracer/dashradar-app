@@ -48,6 +48,7 @@ const renderLog = (
     annotate,
     remove: async () => undefined,
     readOriginal,
+    readProject: async () => ({ images: [] }),
     readLog,
   };
   const view = render(
