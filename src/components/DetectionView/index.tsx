@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { FramePoint } from "@/workers/detection/inference";
 import type { Size } from "@/lib/detection";
 import { mapBoxToViewport, scanRegionBox } from "@/lib/detection";
@@ -12,7 +13,10 @@ type DetectionViewProps = {
   detections: IdentifiedDetection[];
   /** Intrinsic size of the frame the detections were computed on. */
   frame: Size;
-  /** Current viewport size, which the feed fits into with object-fit: contain. */
+  /**
+   * The window's size, used only until this overlay has measured its own box
+   * (and where it cannot, as in tests).
+   */
   viewport: Size;
   /** Where the scanned square was centered; the frame's middle when absent. */
   center?: FramePoint;
@@ -26,7 +30,9 @@ type DetectionViewProps = {
  * only honest thing to show. The dashed outline is the region the model is shown
  * at all; without it a vehicle the crop never covered looks like a miss.
  * Geometry goes through mapBoxToViewport, so the feed has to be object-fit:
- * contain.
+ * contain. It maps into this overlay's own measured box, which fills the same
+ * parent the feed fills, never into the window's size: on a phone the two
+ * differ by the system bars, and every box lands that far off.
  */
 export const DetectionView = ({
   detections,
@@ -35,13 +41,34 @@ export const DetectionView = ({
   center,
   side,
 }: DetectionViewProps) => {
+  const overlay = useRef<HTMLDivElement>(null);
+  const [measured, setMeasured] = useState<Size>();
+  useEffect(() => {
+    const element = overlay.current;
+    if (!element || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const watcher = new ResizeObserver(() => {
+      setMeasured({
+        width: element.clientWidth,
+        height: element.clientHeight,
+      });
+    });
+    watcher.observe(element);
+    return () => {
+      watcher.disconnect();
+    };
+  }, []);
+  const fitted =
+    measured && measured.width > 0 && measured.height > 0 ? measured : viewport;
   const region = mapBoxToViewport(
     scanRegionBox(frame, center, side),
     frame,
-    viewport,
+    fitted,
   );
   return (
     <div
+      ref={overlay}
       data-testid="detection-view"
       className="pointer-events-none absolute inset-0"
     >
@@ -56,7 +83,7 @@ export const DetectionView = ({
         }}
       />
       {detections.map((detection) => {
-        const drawn = mapBoxToViewport(detection.box, frame, viewport);
+        const drawn = mapBoxToViewport(detection.box, frame, fitted);
         return (
           <div
             // The object's identity, so a box that persists across scans keeps
