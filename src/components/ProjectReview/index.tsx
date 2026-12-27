@@ -76,6 +76,8 @@ export const smallestSeen = (
 type DetectionCropProps = {
   src: string;
   crop: Crop;
+  /** Every box on the picture, outlined when there is more than one. */
+  boxes: ProjectAnnotation["boxes"];
 };
 
 /**
@@ -83,7 +85,7 @@ type DetectionCropProps = {
  * pixels the model gets of it and scaled up without smoothing: the blocks on
  * screen are the detail there is to learn from, not an artifact to fix.
  */
-const DetectionCrop = ({ src, crop }: DetectionCropProps) => {
+const DetectionCrop = ({ src, crop, boxes }: DetectionCropProps) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { sx, sy, sw, sh, width, height } = crop;
   const { width: fullWidth, height: fullHeight } = crop.of;
@@ -116,14 +118,44 @@ const DetectionCrop = ({ src, crop }: DetectionCropProps) => {
       cancelled = true;
     };
   }, [src, sx, sy, sw, sh, width, height, fullWidth, fullHeight]);
+  // The same squeeze the canvas applies: source pixels to the model's.
+  const kx = width / sw;
+  const ky = height / sh;
   return (
-    <canvas
-      ref={canvas}
-      data-testid="review-crop"
-      width={width}
-      height={height}
-      className="absolute inset-0 h-full w-full animate-swap-in object-contain [image-rendering:pixelated] motion-reduce:animate-none"
-    />
+    <>
+      <canvas
+        ref={canvas}
+        data-testid="review-crop"
+        width={width}
+        height={height}
+        className="absolute inset-0 h-full w-full animate-swap-in object-contain [image-rendering:pixelated] motion-reduce:animate-none"
+      />
+      {/* One box is the whole view, so it needs no outline. Several share a
+          view, and the outlines say which pixels belong to which. The SVG is
+          in the canvas's own pixels, so it letterboxes exactly as it does. */}
+      {boxes.length > 1 && (
+        <svg
+          data-testid="review-boxes"
+          viewBox={`0 0 ${width} ${height}`}
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        >
+          {boxes.map((box, index) => (
+            <rect
+              // Boxes have no identity beyond their place in the list.
+              key={index}
+              x={(box.xmin - sx) * kx}
+              y={(box.ymin - sy) * ky}
+              width={(box.xmax - box.xmin) * kx}
+              height={(box.ymax - box.ymin) * ky}
+              fill="none"
+              strokeWidth={2}
+              vectorEffect="non-scaling-stroke"
+              className="stroke-hud-amber"
+            />
+          ))}
+        </svg>
+      )}
+    </>
   );
 };
 
@@ -247,7 +279,12 @@ export const ProjectReview = ({
           {/* Nothing until Roboflow has said what is boxed: the whole picture
               first and the crop a moment later would jump on every swipe. */}
           {src && crop && (
-            <DetectionCrop key={image.id} src={src} crop={crop} />
+            <DetectionCrop
+              key={image.id}
+              src={src}
+              crop={crop}
+              boxes={annotation?.boxes ?? []}
+            />
           )}
           {src && annotation !== undefined && !crop && (
             <img
