@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DetectionView } from "@/components/DetectionView";
 import type { IdentifiedDetection } from "@/types";
@@ -69,6 +69,37 @@ describe("DetectionView", () => {
     expect(region.style.left).toBe("1000px");
     expect(region.style.top).toBe("0px");
     expect(region.style.width).toBe("1000px");
+  });
+
+  it("fits its boxes to its own measured box, not to the window's size", () => {
+    // A phone's system bars make the two differ: the overlay is 1000 x 2000
+    // here while the window reports 1000 x 1800.
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(2000);
+    // Reports once, as the browser does when an element is first observed.
+    const reports: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(report: () => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    render(
+      <DetectionView
+        detections={[]}
+        frame={square}
+        viewport={{ width: 1000, height: 1800 }}
+      />,
+    );
+    act(() => reports.forEach((report) => report()));
+    // A square frame sits centered in the 2000px box: 500px down, not 400.
+    expect(screen.getByTestId("scan-region").style.top).toBe("500px");
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("renders nothing but the region outline on a scan with no detections", () => {
