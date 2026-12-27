@@ -1,4 +1,4 @@
-import { clamp, firstBy, isPlainObject, isString } from "remeda";
+import { clamp, firstBy, isNumber, isPlainObject, isString } from "remeda";
 import { escapeXml } from "@/lib/detectionSaver";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import type { Detection, NormalizedBox } from "@/types";
@@ -9,8 +9,10 @@ import {
   DRAWN_BOX_CLASS,
   OFFER_CUTOUT_MIN_SIDE_PX,
   OFFER_CUTOUT_SCALE,
+  PROJECT_IMAGE_FIELDS,
   ROBOFLOW_API_ORIGIN,
   ROBOFLOW_BATCH_NAME,
+  ROBOFLOW_SOURCE_ORIGIN,
   ROBOFLOW_SOURCE_TAG,
   UPLOAD_LOG_DB_NAME,
   UPLOAD_LOG_MAX,
@@ -31,6 +33,8 @@ import type {
   CutoutRegion,
   LoggedOriginal,
   LoggedUpload,
+  ProjectImage,
+  ProjectPage,
   QueuedSample,
   RateOutcome,
   Rating,
@@ -317,6 +321,64 @@ const deleteImage = async (
   if (!response.ok) {
     throw new UploadError(failureForStatus(response.status));
   }
+};
+
+const stringsIn = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter(isString) : [];
+
+/**
+ * One entry of a project listing, or undefined for one without an id. Read
+ * field by field and leniently: the listing is Roboflow's to shape, and a
+ * field it drops or renames should cost that field, not the whole page.
+ */
+export const parseProjectImage = (value: unknown): ProjectImage | undefined => {
+  if (!isPlainObject(value) || !isString(value.id)) {
+    return undefined;
+  }
+  const tags = stringsIn(value.tags);
+  return {
+    id: value.id,
+    name: isString(value.name) ? value.name : undefined,
+    created: isNumber(value.created) ? value.created : undefined,
+    split: isString(value.split) ? value.split : undefined,
+    tags,
+    labels: stringsIn(value.labels),
+    rating: LABEL_TAGS.find((label) => tags.includes(label)) ?? "unrated",
+    thumbnail: isString(value.owner)
+      ? new URL(
+          `/${encodeURIComponent(value.owner)}/${encodeURIComponent(value.id)}/thumb.jpg`,
+          ROBOFLOW_SOURCE_ORIGIN,
+        ).href
+      : undefined,
+  };
+};
+
+/** Reads one page of the project's images. */
+const listProjectImages = async (
+  fetchFn: typeof fetch,
+  target: RoboflowTarget,
+  offset: number,
+  limit: number,
+): Promise<ProjectPage> => {
+  const url = new URL(
+    `/${target.workspace}/${target.project}/search`,
+    ROBOFLOW_API_ORIGIN,
+  );
+  const response = await request(fetchFn, target, url, {
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ offset, limit, fields: PROJECT_IMAGE_FIELDS }),
+  });
+  if (!response.ok) {
+    throw new UploadError(failureForStatus(response.status));
+  }
+  const result: unknown = await response.json().catch(() => undefined);
+  if (!isPlainObject(result) || !Array.isArray(result.results)) {
+    throw new UploadError("rejected");
+  }
+  return {
+    images: result.results.flatMap((entry) => parseProjectImage(entry) ?? []),
+    total: isNumber(result.total) ? result.total : undefined,
+  };
 };
 
 /**
@@ -987,6 +1049,16 @@ export const createRoboflowUploader = ({
       // Kept on a failure above, so the frame can still be found and retried.
       await log.remove(seq).catch(() => undefined);
       return undefined;
+    },
+    readProject: async (offset, limit) => {
+      if (!target) {
+        return { failure: "rejected" };
+      }
+      try {
+        return await listProjectImages(fetchFn, target, offset, limit);
+      } catch (error) {
+        return { failure: isUploadError(error) ? error.code : "offline" };
+      }
     },
     readOriginal: (seq) =>
       log

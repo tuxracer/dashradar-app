@@ -29,6 +29,7 @@ export type SampleUploadContextValue = UploadSnapshot & {
   accept: RoboflowUploader["accept"];
   readLog: RoboflowUploader["readLog"];
   readOriginal: RoboflowUploader["readOriginal"];
+  readProject: RoboflowUploader["readProject"];
   rateLogged: RoboflowUploader["rate"];
   annotateLogged: RoboflowUploader["annotate"];
   deleteLogged: RoboflowUploader["remove"];
@@ -118,6 +119,7 @@ export const SampleUploadProvider = ({
       accept: uploader.accept,
       readLog: uploader.readLog,
       readOriginal: uploader.readOriginal,
+      readProject: uploader.readProject,
       rateLogged: uploader.rate,
       annotateLogged: uploader.annotate,
       deleteLogged: uploader.remove,

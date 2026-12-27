@@ -1,0 +1,28 @@
+import type { UploadFailure } from "@/lib/roboflowUpload";
+
+/** The two views of what is on Roboflow: this device's log, or the project. */
+export type LogTab = "log" | "project";
+
+/** The tabs in the order they sit, with the word on each. */
+export const LOG_TABS: readonly { tab: LogTab; label: string }[] = [
+  { tab: "log", label: "THIS PHONE" },
+  { tab: "project", label: "PROJECT" },
+];
+
+/**
+ * How long a page of the project may take before the screen says it is
+ * reading, in milliseconds. Under it, a notice would only flash.
+ */
+export const PROJECT_LOADING_DELAY_MS = 1_000;
+
+/** What the screen reads for each way a listing can fail. */
+export const PROJECT_FAILURE_TEXT: Record<UploadFailure, string> = {
+  offline: "NO CONNECTION",
+  busy: "ROBOFLOW IS BUSY",
+  unauthorized: "KEY REFUSED",
+  "not-found": "NO SUCH PROJECT",
+  rejected: "COULD NOT READ THE PROJECT",
+};
+
+/** Tiles of each page that get their own entrance delay; the rest arrive with the last. */
+export const PROJECT_STAGGER_TILES = 12;

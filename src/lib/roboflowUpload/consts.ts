@@ -1,6 +1,29 @@
 /** Host of Roboflow's project API, which accepts requests from a browser. */
 export const ROBOFLOW_API_ORIGIN = "https://api.roboflow.com";
 
+/** Host Roboflow serves a project's pictures from. */
+export const ROBOFLOW_SOURCE_ORIGIN = "https://source.roboflow.com";
+
+/**
+ * What a project listing asks Roboflow for about each image. Named, because
+ * the default set leaves out the name, the tags, and when it was added.
+ */
+export const PROJECT_IMAGE_FIELDS = [
+  "id",
+  "name",
+  "created",
+  "owner",
+  "split",
+  "tags",
+  "labels",
+] as const;
+
+/**
+ * Images asked for per page of a project listing. Roboflow serves at most 250;
+ * this is what a phone draws without the sheet stalling.
+ */
+export const PROJECT_PAGE_SIZE = 60;
+
 /** The Roboflow batch every upload lands in, so a drive's frames sit together. */
 export const ROBOFLOW_BATCH_NAME = "dashradar";
 

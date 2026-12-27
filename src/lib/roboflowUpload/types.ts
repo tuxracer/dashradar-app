@@ -248,6 +248,35 @@ export const isUploadError = (value: unknown): value is UploadError =>
  */
 export type RateOutcome = "rated" | "requeued" | UploadFailure;
 
+/**
+ * One image as the project on Roboflow holds it, whoever put it there. Every
+ * field but the id is whatever Roboflow chose to send, so each may be absent.
+ */
+export type ProjectImage = {
+  id: string;
+  name?: string;
+  /** When Roboflow took it, in milliseconds since the epoch. */
+  created?: number;
+  /** Which of train, valid, or test it sits in. */
+  split?: string;
+  tags: readonly string[];
+  /** The classes annotated on it; empty for one marked as holding nothing. */
+  labels: readonly string[];
+  /** Read off its tags: how this app rated it, or unrated for any other. */
+  rating: Rating;
+  /** Where a small copy of the picture is served from, when it can be told. */
+  thumbnail?: string;
+};
+
+/** A page of a project's images, or why it could not be read. */
+export type ProjectPage =
+  | {
+      images: ProjectImage[];
+      /** How many the project holds, when Roboflow says. */
+      total?: number;
+    }
+  | { failure: UploadFailure };
+
 /** What the uploader publishes for the UI. Replaced wholesale on change. */
 export type UploadSnapshot = {
   /** Detections on the glass waiting for a thumbs up or down. */
@@ -342,6 +371,11 @@ export type RoboflowUploader = {
   remove: (
     entry: Pick<LoggedUpload, "seq" | "project" | "imageId">,
   ) => Promise<UploadFailure | undefined>;
+  /**
+   * A page of every image in the project, from Roboflow, not from this
+   * device's log: `offset` images in, `limit` at most.
+   */
+  readProject: (offset: number, limit: number) => Promise<ProjectPage>;
   /**
    * The full picture kept with a logged frame, for looking at one closely.
    * Undefined if none was kept or it cannot be read.

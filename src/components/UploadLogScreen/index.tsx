@@ -3,6 +3,8 @@ import { Check, ChevronLeft, CloudOff, PenLine, Trash2 } from "lucide-react";
 import { clamp } from "remeda";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
+import { LogTabs, ProjectImagesScreen } from "@/components/ProjectImagesScreen";
+import type { LogTab } from "@/components/ProjectImagesScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import type { LoggedUpload, Rating, UploadLogPage } from "@/lib/roboflowUpload";
@@ -242,6 +244,7 @@ type UploadLogScreenProps = {
  * uploader's counts move, since uploads keep landing while settings are open.
  */
 export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
+  const [tab, setTab] = useState<LogTab>("log");
   const upload = useSampleUpload();
   const readLog = upload?.readLog;
   const uploaded = upload?.uploaded;
@@ -379,12 +382,18 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     );
   };
 
+  if (tab === "project") {
+    return (
+      <ProjectImagesScreen onClose={onClose} onShowLog={() => setTab("log")} />
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-surface landscape:flex-row">
       {/* One column beside the opened frame in landscape. In portrait it
           dissolves, so the opened frame can sit between its two halves. */}
       <div className="contents landscape:flex landscape:min-w-0 landscape:flex-1 landscape:flex-col">
-        <div className="order-1 flex animate-rise-in items-center gap-6 px-6 pb-4 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none">
+        <div className="order-1 flex animate-rise-in flex-wrap items-center gap-x-6 gap-y-3 px-6 pb-4 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none">
           <button
             type="button"
             data-testid="upload-log-back"
@@ -394,9 +403,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
             <ChevronLeft className="h-5 w-5 shrink-0" strokeWidth={2} />
             BACK
           </button>
-          <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
-            Upload log
-          </span>
+          <LogTabs tab="log" onTab={setTab} />
           {page && page.total > 0 && (
             <span className="ml-auto text-sm font-semibold tabular-nums tracking-[0.18em] text-white/60">
               {page.total} {page.total === 1 ? "FRAME" : "FRAMES"}
