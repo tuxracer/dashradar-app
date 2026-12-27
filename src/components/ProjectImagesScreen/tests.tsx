@@ -382,6 +382,42 @@ describe("ProjectImagesScreen", () => {
     expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 2");
   });
 
+  it("asks Roboflow only about images an earlier visit did not measure", async () => {
+    const readProjectImage = vi.fn(async (id: string) => ({
+      original: `https://given/${id}.jpg`,
+      annotation: {
+        width: 100,
+        height: 100,
+        boxes: [{ label: "police", xmin: 0, ymin: 0, xmax: 10, ymax: 10 }],
+      },
+    }));
+    const user = renderProject(projectOf(3, boxed), { readProjectImage });
+    await user.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
+    cleanup();
+    // One image is new to the project on the next visit. The image opened on
+    // the sheet is always read for its picture, so that one is set aside.
+    const again = renderProject(projectOf(4, boxed), { readProjectImage });
+    await screen.findByTestId("project-review-open");
+    readProjectImage.mockClear();
+    await again.click(screen.getByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
+    expect(readProjectImage.mock.calls.map(([id]) => id)).toEqual(["img3"]);
+  });
+
+  it("measures an image again on the next visit when Roboflow did not answer for it", async () => {
+    const readProjectImage = vi.fn(async () => undefined);
+    const user = renderProject(projectOf(2, boxed), { readProjectImage });
+    await user.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
+    cleanup();
+    readProjectImage.mockClear();
+    const again = renderProject(projectOf(2, boxed), { readProjectImage });
+    await again.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
+    expect(readProjectImage).toHaveBeenCalledWith("img0");
+  });
+
   it("puts the review in order of smallest box first", async () => {
     // Later images carry smaller boxes, so the date order is the wrong one.
     const side = (id: string) => 60 - Number(id.replace("img", "")) * 20;

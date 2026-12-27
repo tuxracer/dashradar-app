@@ -36,6 +36,7 @@ import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
 import { readKept, writeKept } from "@/lib/reviewKept";
+import { readMeasures, writeMeasures } from "@/lib/reviewMeasures";
 import { PROJECT_PAGE_SIZE } from "@/lib/roboflowUpload";
 import type {
   LoggedUpload,
@@ -471,11 +472,43 @@ export const ProjectImagesScreen = ({
     [images, kept],
   );
   // What Roboflow said of each image the review has asked about, null for one
-  // it could not say anything of. Kept for the life of the screen, so the
-  // review is put in order once and the reviewer asks for nothing twice.
+  // it could not say anything of. It starts from what earlier visits stored
+  // on this device, so a review asks only about images it has not measured.
   const [details, setDetails] = useState<
     ReadonlyMap<string, ProjectImageDetails | null>
-  >(new Map());
+  >(
+    () =>
+      new Map(
+        [...readMeasures(roboflowProject)].map(([id, annotation]) => [
+          id,
+          { annotation },
+        ]),
+      ),
+  );
+  /** Holds new measures, and stores the ones still in the project. */
+  const holdMeasures = (
+    next: ReadonlyMap<string, ProjectImageDetails | null>,
+  ) => {
+    setDetails(next);
+    // Only images the project still lists, or the store would grow for good,
+    // and only ones Roboflow answered for, so a failure is asked about again.
+    writeMeasures(
+      roboflowProject,
+      new Map(
+        listing.images.flatMap(({ id }) => {
+          const annotation = next.get(id)?.annotation;
+          return annotation ? [[id, annotation] as const] : [];
+        }),
+      ),
+    );
+  };
+  /** Forgets what was measured of an image whose label has just changed. */
+  const forgetMeasure = (id: string) => {
+    const next = new Map(details);
+    if (next.delete(id)) {
+      holdMeasures(next);
+    }
+  };
   // The review smallest box first: the detections with the least detail are
   // the ones most worth a look. One not measured keeps its place at the end.
   const reviewOrder = useMemo(() => {
@@ -529,7 +562,7 @@ export const ProjectImagesScreen = ({
       if (!mounted.current) {
         return;
       }
-      setDetails(found);
+      holdMeasures(found);
       setMeasuring(undefined);
     }
     setReviewing(0);
@@ -653,6 +686,7 @@ export const ProjectImagesScreen = ({
     words: { rated: string; requeued: string; failed: string },
   ): boolean => {
     if (outcome === "rated") {
+      forgetMeasure(image.id);
       mark(image.id, rating);
       setToast({ text: words.rated, failed: false });
       return true;
