@@ -1032,6 +1032,35 @@ describe("readProject", () => {
     });
   });
 
+  it("reads where Roboflow says one image's pictures are", async () => {
+    const { uploader, calls } = harness(() =>
+      json({
+        image: {
+          id: "a b",
+          urls: { original: "https://pics/o.jpg", thumb: "https://pics/t.jpg" },
+        },
+      }),
+    );
+    uploader.setTarget(TARGET);
+    expect(await uploader.readProjectImageUrls("a b")).toEqual({
+      original: "https://pics/o.jpg",
+      thumb: "https://pics/t.jpg",
+    });
+    const [{ url, init }] = calls;
+    expect(init.method).toBe("GET");
+    expect(url.pathname).toBe("/ws/proj/images/a%20b");
+    expect(url.search).not.toContain("KEY");
+  });
+
+  it("gives no picture address when Roboflow refuses or names none", async () => {
+    const refused = harness(() => json({}, 404));
+    refused.uploader.setTarget(TARGET);
+    expect(await refused.uploader.readProjectImageUrls("x")).toBeUndefined();
+    const silent = harness(() => json({ image: { id: "x" } }));
+    silent.uploader.setTarget(TARGET);
+    expect(await silent.uploader.readProjectImageUrls("x")).toBeUndefined();
+  });
+
   it("asks nothing while uploads are off", async () => {
     const { uploader, calls } = listing([]);
     expect(await uploader.readProject(0, 60)).toEqual({ failure: "rejected" });

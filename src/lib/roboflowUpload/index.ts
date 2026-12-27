@@ -34,6 +34,7 @@ import type {
   LoggedOriginal,
   LoggedUpload,
   ProjectImage,
+  ProjectImageUrls,
   ProjectPage,
   QueuedSample,
   RateOutcome,
@@ -379,6 +380,32 @@ const listProjectImages = async (
     images: result.results.flatMap((entry) => parseProjectImage(entry) ?? []),
     total: isNumber(result.total) ? result.total : undefined,
   };
+};
+
+/** Asks Roboflow where one image's pictures are. */
+const readImageUrls = async (
+  fetchFn: typeof fetch,
+  target: RoboflowTarget,
+  id: string,
+): Promise<ProjectImageUrls | undefined> => {
+  const url = new URL(
+    `/${target.workspace}/${target.project}/images/${encodeURIComponent(id)}`,
+    ROBOFLOW_API_ORIGIN,
+  );
+  const response = await request(fetchFn, target, url, { method: "GET" });
+  const result: unknown = response.ok
+    ? await response.json().catch(() => undefined)
+    : undefined;
+  const urls =
+    isPlainObject(result) && isPlainObject(result.image)
+      ? result.image.urls
+      : undefined;
+  return isPlainObject(urls)
+    ? {
+        original: isString(urls.original) ? urls.original : undefined,
+        thumb: isString(urls.thumb) ? urls.thumb : undefined,
+      }
+    : undefined;
 };
 
 /**
@@ -1060,6 +1087,10 @@ export const createRoboflowUploader = ({
         return { failure: isUploadError(error) ? error.code : "offline" };
       }
     },
+    readProjectImageUrls: async (id) =>
+      target
+        ? readImageUrls(fetchFn, target, id).catch(() => undefined)
+        : undefined,
     readOriginal: (seq) =>
       log
         .original(seq)
