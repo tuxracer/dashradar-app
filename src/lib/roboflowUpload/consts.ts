@@ -47,13 +47,6 @@ export const DRAWN_BOX_CLASS = "police";
 export const VERDICT_OFFER_MS = 10_000;
 
 /**
- * How long after a question closes, answered or not, before another may be
- * asked. Detections in between are not sent at all, so something detected over
- * and over does not keep the question on the glass.
- */
-export const VERDICT_COOLDOWN_MS = 60_000;
-
-/**
  * Most frames one verdict can cover. One vehicle held in view saves a frame
  * every few seconds, and each waiting frame is a JPEG held in memory.
  */

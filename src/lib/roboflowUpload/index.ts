@@ -34,7 +34,6 @@ import {
   UPLOAD_QUEUE_MAX,
   UPLOAD_QUEUE_STORE_NAME,
   UPLOAD_RETRY_DELAY_MS,
-  VERDICT_COOLDOWN_MS,
   VERDICT_OFFER_MS,
   VERDICT_PENDING_MAX,
 } from "./consts";
@@ -893,9 +892,8 @@ export const createIndexedDbUploadLog = (): UploadLog => {
  * detector scanned. A frame someone asked for by hand
  * is queued unlabeled at once while nobody is being asked. A detection always
  * waits for a thumbs up or down first, as does every frame while asking: up attaches the model's boxes, down marks the image as holding
- * nothing, and no answer within VERDICT_OFFER_MS counts as a thumbs down. A
- * detection inside VERDICT_COOLDOWN_MS of the last question is not sent at
- * all, so nothing detected while asking ever uploads unrated. Every
+ * nothing, and no answer within VERDICT_OFFER_MS counts as a thumbs down. The
+ * next detection after a question closes opens a new one. Every
  * frame goes through the stored queue, so one taken with no signal uploads
  * when the connection returns, on a later launch if need be.
  */
@@ -910,7 +908,6 @@ export const createRoboflowUploader = ({
   let target: RoboflowTarget | undefined;
   let pending: SavedCapture[] = [];
   let offerTimer: number | undefined;
-  let quietUntil = 0;
   let asking = false;
   let retryTimer: number | undefined;
   let draining = false;
@@ -1084,7 +1081,6 @@ export const createRoboflowUploader = ({
     const taken = pending;
     pending = [];
     if (taken.length > 0) {
-      quietUntil = Date.now() + VERDICT_COOLDOWN_MS;
       publish({
         awaitingVerdict: 0,
         offered: undefined,
@@ -1204,13 +1200,8 @@ export const createRoboflowUploader = ({
       }
       // A detection is sent with a verdict or not at all, whatever the glass
       // is showing: this is the one place it could slip through unrated, so
-      // nothing here depends on the view. One that lands in the quiet spell
-      // is taken and dropped, and the oldest waiting frame makes room the
-      // same way. A frame saved by hand while asking is asked about whenever
-      // it comes, since someone just asked for it.
-      if (!byHand && Date.now() < quietUntil) {
-        return true;
-      }
+      // nothing here depends on the view. A full question drops its oldest
+      // waiting frame to make room.
       pending = [...pending, saved].slice(-VERDICT_PENDING_MAX);
       window.clearTimeout(offerTimer);
       // Silence is an answer too; the glass counts it down so it is never a
