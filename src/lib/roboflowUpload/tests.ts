@@ -8,7 +8,6 @@ import {
   parseRoboflowProject,
   UPLOAD_QUEUE_MAX,
   UPLOAD_RETRY_DELAY_MS,
-  VERDICT_COOLDOWN_MS,
   VERDICT_PENDING_MAX,
   VERDICT_OFFER_MS,
 } from "./index";
@@ -315,23 +314,6 @@ describe("createRoboflowUploader", () => {
     expect(uploader.getSnapshot().offered).toBeUndefined();
   });
 
-  it("does not ask again about a detection that lands just after an answer", async () => {
-    const { uploader, calls, store } = harness(ok);
-    uploader.setTarget(TARGET);
-    uploader.accept(saved("a.jpg"));
-    uploader.resolve("wrong");
-    await settle();
-    calls.length = 0;
-
-    // Taken, so it is not downloaded instead, but neither asked about nor
-    // sent: nothing detected while asking uploads without a rating.
-    expect(uploader.accept(saved("b.jpg"))).toBe(true);
-    await settle();
-    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
-    expect(calls).toHaveLength(0);
-    expect(store.samples.size).toBe(0);
-  });
-
   it("sends no more frames under one answer than the question can hold", async () => {
     const { uploader, calls } = harness(ok);
     uploader.setTarget(TARGET);
@@ -347,21 +329,21 @@ describe("createRoboflowUploader", () => {
     }
   });
 
-  it("stays quiet after an offer nobody answered", async () => {
+  it("asks again as soon as a question closes unanswered", async () => {
     const { uploader } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("a.jpg"));
     await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS);
-    uploader.accept(saved("b.jpg"));
     expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    uploader.accept(saved("b.jpg"));
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
   });
 
-  it("asks again once the quiet spell after an answer is over", async () => {
+  it("asks again as soon as a question is answered", async () => {
     const { uploader } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("a.jpg"));
     uploader.resolve("correct");
-    await vi.advanceTimersByTimeAsync(VERDICT_COOLDOWN_MS);
     uploader.accept(saved("b.jpg"));
     expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
   });
@@ -393,7 +375,7 @@ describe("createRoboflowUploader", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("asks about a hand-saved frame too, even in the quiet spell after a question", async () => {
+  it("asks about a hand-saved frame too, right after a question", async () => {
     const { uploader, calls } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("a.jpg"));
