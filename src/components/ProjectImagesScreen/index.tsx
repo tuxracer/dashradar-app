@@ -65,16 +65,16 @@ type ThumbnailProps = {
 };
 
 /**
- * A project image's picture, straight from Roboflow. Asked for with CORS,
- * which this app's cross-origin isolation requires of anything it embeds, and
- * swapped for a mark when Roboflow will not serve it that way.
+ * A project image's picture, straight from Roboflow. A plain request on
+ * purpose: Roboflow's image host sends no CORS headers, so it loads only where
+ * the page is isolated as `credentialless` (Chromium) and shows the mark
+ * elsewhere.
  */
 const Thumbnail = ({ image }: ThumbnailProps) => {
   const [failed, setFailed] = useState(false);
   return image.thumbnail && !failed ? (
     <img
       src={image.thumbnail}
-      crossOrigin="anonymous"
       loading="lazy"
       alt=""
       draggable={false}
@@ -172,7 +172,6 @@ const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
           <img
             key={current}
             src={current}
-            crossOrigin="anonymous"
             alt=""
             draggable={false}
             data-testid="project-picture"

@@ -11,8 +11,9 @@ import type { Plugin } from "vite";
 // SharedArrayBuffer is unavailable and onnxruntime-web clamps its wasm runtime
 // to one thread. Inference runs on the GPU, but that runtime is what hosts the
 // WebGPU execution provider and runs any node the provider cannot take, so the
-// thread count still matters. Applied to dev, preview, and (via vercel.json)
-// production. `require-corp` works on every browser including Safari; the only
+// thread count still matters. Applied to dev and preview; vercel.json sets production's,
+// where Chromium gets `credentialless` instead. `require-corp` works on every
+// browser including Safari; the only
 // cross-origin runtime fetch is the Hugging Face model, which is a CORS request
 // and so passes the check. The ONNX runtime wasm is served same-origin from
 // /ort/ (see ortRuntime below) rather than the jsdelivr CDN precisely so it does
