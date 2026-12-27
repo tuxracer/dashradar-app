@@ -11,11 +11,7 @@ import {
   XMP_NUMBER_DECIMALS,
   XMP_SEGMENT_HEADER,
 } from "./consts";
-import type {
-  DetectionCapture,
-  DetectionSaver,
-  SavedCapture,
-} from "./types";
+import type { DetectionCapture, DetectionSaver, SavedCapture } from "./types";
 
 export * from "./consts";
 export * from "./types";
