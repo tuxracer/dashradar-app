@@ -26,3 +26,12 @@ export const PROJECT_FAILURE_TEXT: Record<UploadFailure, string> = {
 
 /** Tiles of each page that get their own entrance delay; the rest arrive with the last. */
 export const PROJECT_STAGGER_TILES = 12;
+
+/**
+ * What the opened image says about each address it tried for its picture and
+ * could not show: the request went through, the browser refused or could not
+ * reach it, or there was no address to try.
+ */
+export const PROBE_LOADED_TEXT = "LOADS, BUT NOT AS A PICTURE";
+export const PROBE_BLOCKED_TEXT = "BLOCKED OR UNREACHABLE";
+export const NO_ADDRESS_TEXT = "ROBOFLOW GAVE NO PICTURE ADDRESS";

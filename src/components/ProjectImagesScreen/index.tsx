@@ -4,9 +4,16 @@ import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { PROJECT_PAGE_SIZE } from "@/lib/roboflowUpload";
-import type { ProjectImage, UploadFailure } from "@/lib/roboflowUpload";
+import type {
+  ProjectImage,
+  ProjectImageUrls,
+  UploadFailure,
+} from "@/lib/roboflowUpload";
 import {
   LOG_TABS,
+  NO_ADDRESS_TEXT,
+  PROBE_BLOCKED_TEXT,
+  PROBE_LOADED_TEXT,
   PROJECT_FAILURE_TEXT,
   PROJECT_LOADING_DELAY_MS,
   PROJECT_STAGGER_TILES,
@@ -78,6 +85,117 @@ const Thumbnail = ({ image }: ThumbnailProps) => {
     <span className="absolute inset-0 flex items-center justify-center text-white/30">
       <ImageOff className="h-8 w-8" strokeWidth={2} />
     </span>
+  );
+};
+
+/** What trying one address for a picture came to, for the screen to say. */
+const probe = async (url: string): Promise<string> => {
+  try {
+    const response = await fetch(url, { mode: "cors" });
+    return response.ok ? PROBE_LOADED_TEXT : `HTTP ${response.status}`;
+  } catch {
+    // A refused CORS check and an unreachable host look the same from here.
+    return PROBE_BLOCKED_TEXT;
+  }
+};
+
+/** An address cut down to what tells two of them apart on a phone's width. */
+const shortAddress = (url: string): string => {
+  try {
+    const { host, pathname } = new URL(url);
+    return `${host}${pathname.length > 28 ? `…${pathname.slice(-28)}` : pathname}`;
+  } catch {
+    return url;
+  }
+};
+
+type OpenedPictureProps = {
+  image: ProjectImage;
+  readUrls?: (id: string) => Promise<ProjectImageUrls | undefined>;
+};
+
+/**
+ * The opened image's picture. It tries the addresses Roboflow itself gives
+ * for the image before the one built from the listing, and when none of them
+ * loads it says what each came to, since a wrong address and a refused
+ * cross-origin request leave the same blank square. Keyed by image where it
+ * is used.
+ */
+const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
+  const [candidates, setCandidates] = useState<string[]>();
+  const [failed, setFailed] = useState(0);
+  const [report, setReport] = useState<string[]>();
+  const { id, thumbnail } = image;
+
+  useEffect(() => {
+    let cancelled = false;
+    void (readUrls?.(id) ?? Promise.resolve(undefined)).then((urls) => {
+      if (!cancelled) {
+        setCandidates(
+          [urls?.original, urls?.thumb, thumbnail].filter(
+            (url, index, all): url is string =>
+              url !== undefined && all.indexOf(url) === index,
+          ),
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, thumbnail, readUrls]);
+
+  const exhausted = candidates !== undefined && failed >= candidates.length;
+  useEffect(() => {
+    if (!exhausted) {
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      candidates.map(
+        async (url) => `${shortAddress(url)}: ${await probe(url)}`,
+      ),
+    ).then((lines) => {
+      if (!cancelled) {
+        setReport(lines.length > 0 ? lines : [NO_ADDRESS_TEXT]);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [exhausted, candidates]);
+
+  const current = candidates?.[failed];
+  return (
+    <>
+      {current ? (
+        <img
+          key={current}
+          src={current}
+          crossOrigin="anonymous"
+          alt=""
+          draggable={false}
+          data-testid="project-picture"
+          onError={() => setFailed((count) => count + 1)}
+          className="absolute inset-0 h-full w-full object-contain"
+        />
+      ) : (
+        <span className="absolute inset-0 flex items-center justify-center text-white/30">
+          <ImageOff className="h-8 w-8" strokeWidth={2} />
+        </span>
+      )}
+      {report && (
+        <span
+          data-testid="project-picture-report"
+          className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-surface/80 p-3 text-xs font-medium text-white/80"
+        >
+          {report.map((line) => (
+            <span key={line} className="break-all">
+              {line}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
   );
 };
 
@@ -303,7 +421,11 @@ export const ProjectImagesScreen = ({
             key={selected.id}
             className="relative aspect-square max-h-[40vh] w-full shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none landscape:max-h-none"
           >
-            <Thumbnail image={selected} />
+            <OpenedPicture
+              key={selected.id}
+              image={selected}
+              readUrls={upload?.readProjectImageUrls}
+            />
           </div>
           <span className="flex items-baseline justify-between gap-3">
             <span className="text-3xl font-bold tabular-nums leading-none text-white">

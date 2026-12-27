@@ -49,6 +49,7 @@ const renderLog = (
     remove: async () => undefined,
     readOriginal,
     readProject: async () => ({ images: [] }),
+    readProjectImageUrls: async () => undefined,
     readLog,
   };
   const view = render(

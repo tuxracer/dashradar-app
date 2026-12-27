@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectImagesScreen } from "@/components/ProjectImagesScreen";
@@ -31,7 +31,13 @@ const SNAPSHOT = {
 /** Renders the screen over a project answered by `readProject`. */
 const renderProject = (
   readProject: RoboflowUploader["readProject"],
-  { configured = true } = {},
+  {
+    configured = true,
+    readProjectImageUrls = async () => undefined,
+  }: {
+    configured?: boolean;
+    readProjectImageUrls?: RoboflowUploader["readProjectImageUrls"];
+  } = {},
 ) => {
   if (configured) {
     window.localStorage.setItem(
@@ -51,6 +57,7 @@ const renderProject = (
     setAsking: () => {},
     flush: () => {},
     readProject,
+    readProjectImageUrls,
   } as unknown as RoboflowUploader;
   render(
     <SettingsProvider>
@@ -167,6 +174,47 @@ describe("ProjectImagesScreen", () => {
     expect(screen.getAllByTestId("project-tile")).toHaveLength(
       PROJECT_PAGE_SIZE,
     );
+  });
+
+  it("shows the opened image from the address Roboflow gives, then the next when one fails", async () => {
+    renderProject(
+      vi.fn(
+        async (): Promise<ProjectPage> => ({
+          images: [{ ...image(0), thumbnail: "https://built/thumb.jpg" }],
+        }),
+      ),
+      {
+        readProjectImageUrls: async () => ({
+          original: "https://given/original.jpg",
+        }),
+      },
+    );
+    const first = await screen.findByTestId("project-picture");
+    expect(first).toHaveAttribute("src", "https://given/original.jpg");
+    fireEvent.error(first);
+    expect(screen.getByTestId("project-picture")).toHaveAttribute(
+      "src",
+      "https://built/thumb.jpg",
+    );
+  });
+
+  it("says what each address came to once none of them shows a picture", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 403 })),
+    );
+    renderProject(
+      vi.fn(
+        async (): Promise<ProjectPage> => ({
+          images: [{ ...image(0), thumbnail: "https://built/thumb.jpg" }],
+        }),
+      ),
+    );
+    fireEvent.error(await screen.findByTestId("project-picture"));
+    expect(
+      await screen.findByTestId("project-picture-report"),
+    ).toHaveTextContent("built/thumb.jpg: HTTP 403");
+    vi.unstubAllGlobals();
   });
 
   it("asks Roboflow nothing until uploads are set up", () => {

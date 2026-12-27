@@ -268,6 +268,12 @@ export type ProjectImage = {
   thumbnail?: string;
 };
 
+/** Where Roboflow itself says one image's pictures are served from. */
+export type ProjectImageUrls = {
+  original?: string;
+  thumb?: string;
+};
+
 /** A page of a project's images, or why it could not be read. */
 export type ProjectPage =
   | {
@@ -376,6 +382,11 @@ export type RoboflowUploader = {
    * device's log: `offset` images in, `limit` at most.
    */
   readProject: (offset: number, limit: number) => Promise<ProjectPage>;
+  /**
+   * The addresses Roboflow gives for one image's pictures, which the listing
+   * does not carry. Undefined if it could not be asked or did not say.
+   */
+  readProjectImageUrls: (id: string) => Promise<ProjectImageUrls | undefined>;
   /**
    * The full picture kept with a logged frame, for looking at one closely.
    * Undefined if none was kept or it cannot be read.
