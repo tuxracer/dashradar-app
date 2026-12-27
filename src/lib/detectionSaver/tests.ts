@@ -180,20 +180,10 @@ describe("savedFileName", () => {
     expect(early < late).toBe(true);
   });
 
-  it("says when the frame came from a second look, and from a 4K one", () => {
-    const look = { ...capture(), side: 512 };
-    expect(
-      savedFileName(at, { ...look, frame: { width: 1920, height: 1080 } }),
-    ).toMatch(/-004-look\.jpg$/);
-    expect(
-      savedFileName(at, { ...look, frame: { width: 3840, height: 2160 } }),
-    ).toMatch(/-004-look-4k\.jpg$/);
-    // A 4K frame alone is not a look: the full view shrinks it like any other.
-    expect(
-      savedFileName(at, {
-        ...capture(),
-        frame: { width: 3840, height: 2160 },
-      }),
-    ).toMatch(/-004\.jpg$/);
+  it("says when the frame came from a zoomed-in second look", () => {
+    expect(savedFileName(at, { ...capture(), side: 512 })).toMatch(
+      /-004-zoomed\.jpg$/,
+    );
+    expect(savedFileName(at, capture())).toMatch(/-004\.jpg$/);
   });
 });

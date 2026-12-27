@@ -8,9 +8,6 @@ export const DETECTION_SAVE_MIN_INTERVAL_MS = 10_000;
 /** Prefix of every saved file, so a downloads folder sorts them together. */
 export const SAVED_FILE_PREFIX = "dashradar";
 
-/** Shortest edge of a 4K frame, which is what marks a look as a 4K one. */
-export const UHD_SHORT_EDGE_PX = 2_160;
-
 /**
  * How long a download's object URL is kept before being revoked. Revoking on
  * the same tick as the click cancels the download in some browsers.

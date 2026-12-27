@@ -7,7 +7,6 @@ import {
   DOWNLOAD_URL_LIFETIME_MS,
   JPEG_SEGMENT_MAX_PAYLOAD_BYTES,
   SAVED_FILE_PREFIX,
-  UHD_SHORT_EDGE_PX,
   XMP_NUMBER_DECIMALS,
   XMP_SEGMENT_HEADER,
 } from "./consts";
@@ -19,29 +18,16 @@ export * from "./types";
 const pad = (value: number, length = 2) => String(value).padStart(length, "0");
 
 /**
- * How a name says the frame came from a second look, and whether the look was
- * cut from a 4K frame: those detections were made on a closer picture than the
- * full view's, which is worth telling apart when reviewing them.
- */
-const lookSuffix = ({ side, frame }: DetectionCapture): string => {
-  if (side === undefined) {
-    return "";
-  }
-  return frame && Math.min(frame.width, frame.height) >= UHD_SHORT_EDGE_PX
-    ? "-look-4k"
-    : "-look";
-};
-
-/**
  * A saved image's name, from the local time it was taken, so names sort. A
  * frame saved by hand says so, since those are the ones to label from scratch,
- * and so does one a second look produced.
+ * and so does one a second look produced, since its detections were made on a
+ * closer picture than the full view's.
  */
 export const savedFileName = (at: Date, capture: DetectionCapture): string =>
   `${SAVED_FILE_PREFIX}-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}` +
   `-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}` +
   `-${pad(at.getMilliseconds(), 3)}${capture.trigger === "manual" ? "-manual" : ""}` +
-  `${lookSuffix(capture)}.jpg`;
+  `${capture.side === undefined ? "" : "-zoomed"}.jpg`;
 
 /**
  * A number as XMP text. Rounded because a box edge computed by subtraction picks
