@@ -1,9 +1,6 @@
 /** Host of Roboflow's project API, which accepts requests from a browser. */
 export const ROBOFLOW_API_ORIGIN = "https://api.roboflow.com";
 
-/** Host of Roboflow's own web app, where an uploaded image can be looked at. */
-export const ROBOFLOW_APP_ORIGIN = "https://app.roboflow.com";
-
 /** The Roboflow batch every upload lands in, so a drive's frames sit together. */
 export const ROBOFLOW_BATCH_NAME = "dashradar";
 

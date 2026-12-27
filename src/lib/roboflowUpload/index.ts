@@ -10,7 +10,6 @@ import {
   OFFER_CUTOUT_MIN_SIDE_PX,
   OFFER_CUTOUT_SCALE,
   ROBOFLOW_API_ORIGIN,
-  ROBOFLOW_APP_ORIGIN,
   ROBOFLOW_BATCH_NAME,
   ROBOFLOW_SOURCE_TAG,
   UPLOAD_LOG_DB_NAME,
@@ -42,7 +41,6 @@ import type {
   SquareCrop,
   UploadFailure,
   UploadLog,
-  UploadLogEntry,
   UploadOutcome,
   UploadSnapshot,
   Verdict,
@@ -205,21 +203,6 @@ const buildDrawnAnnotation = (
     })),
   );
 };
-
-/**
- * Where a logged frame can be looked at on Roboflow, or undefined for one that
- * never landed there.
- */
-export const roboflowImageUrl = ({
-  project,
-  imageId,
-}: Pick<UploadLogEntry, "project" | "imageId">): string | undefined =>
-  imageId === undefined
-    ? undefined
-    : new URL(
-        `/${project}/images/${encodeURIComponent(imageId)}`,
-        ROBOFLOW_APP_ORIGIN,
-      ).href;
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;

@@ -1,18 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowUpRight,
-  Check,
-  ChevronLeft,
-  CloudOff,
-  PenLine,
-  Trash2,
-} from "lucide-react";
+import { Check, ChevronLeft, CloudOff, PenLine, Trash2 } from "lucide-react";
 import { clamp } from "remeda";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
-import { roboflowImageUrl } from "@/lib/roboflowUpload";
 import type { LoggedUpload, Rating, UploadLogPage } from "@/lib/roboflowUpload";
 import type { NormalizedBox } from "@/types";
 import {
@@ -323,7 +315,6 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
 
   const frames = page?.frames ?? [];
   const selected = frames.find(({ seq }) => seq === picked) ?? frames[0];
-  const roboflowUrl = selected && roboflowImageUrl(selected);
   const focus = selected && boxesShown(selected)[0];
   const offered = selected && upload?.active ? ratingsOfferedFor(selected) : [];
   const ratable = offered.length > 0;
@@ -548,25 +539,13 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
                 DRAW BOXES
               </button>
             )}
-            {roboflowUrl && (
-              <a
-                href={roboflowUrl}
-                target="_blank"
-                rel="noreferrer"
-                data-testid="upload-log-open"
-                className={`flex min-h-13 shrink-0 items-center justify-center gap-2 rounded-xl bg-hud-amber ${ratable || drawable ? "" : "mt-auto"} text-base font-bold tracking-[0.14em] text-surface transition active:scale-[0.97] motion-reduce:transition-none`}
-              >
-                OPEN IN ROBOFLOW
-                <ArrowUpRight className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-              </a>
-            )}
             {deletable && (
               <button
                 type="button"
                 data-testid="upload-log-delete"
                 disabled={sending}
                 onClick={remove}
-                className="flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+                className={`flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${ratable || drawable ? "" : "mt-auto"}`}
               >
                 <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
                 DELETE

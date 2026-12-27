@@ -169,19 +169,6 @@ describe("UploadLogScreen", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(fullUrl);
   });
 
-  it("links a landed frame to Roboflow and a refused one nowhere", async () => {
-    const { user } = renderLog([
-      entry(2),
-      entry(1, { outcome: "refused", imageId: undefined }),
-    ]);
-    expect(await screen.findByTestId("upload-log-open")).toHaveAttribute(
-      "href",
-      "https://app.roboflow.com/ws/proj/images/img2",
-    );
-    await user.click(screen.getAllByTestId("upload-log-tile")[1]);
-    expect(screen.queryByTestId("upload-log-open")).toBeNull();
-  });
-
   it("reads one page, and a longer one only when older frames are asked for", async () => {
     const log = Array.from({ length: LOG_PAGE_SIZE + 5 }, (_, index) =>
       entry(LOG_PAGE_SIZE + 5 - index),
