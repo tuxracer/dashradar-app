@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowDownUp,
   Check,
   ChevronLeft,
   CloudOff,
@@ -10,7 +11,7 @@ import {
 } from "lucide-react";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
-import { ProjectReview, REVIEW_READ_AHEAD } from "@/components/ProjectReview";
+import { ProjectReview } from "@/components/ProjectReview";
 import {
   DELETE_CONFIRM_MESSAGE,
   DELETE_FAILED_TEXT,
@@ -47,10 +48,12 @@ import {
   PROJECT_DELETE_CONFIRM_MESSAGE,
   PROJECT_FAILURE_TEXT,
   PROJECT_LOADING_DELAY_MS,
+  PROJECT_ORDER_TEXT,
+  PROJECT_SHOWN_STEP,
   PROJECT_STAGGER_TILES,
   SOME_DELETED_TEXT,
 } from "./consts";
-import type { LogTab } from "./consts";
+import type { LogTab, ProjectOrder } from "./consts";
 
 export * from "./consts";
 
@@ -311,21 +314,16 @@ const Drawing = ({ image, logged, upload, ...editor }: DrawingProps) => {
 
 /** What has been read of the project so far. */
 type Listing = {
+  /** Every image read, in the order Roboflow gave them. */
   images: ProjectImage[];
+  /** How many the project holds, when Roboflow says. */
   total?: number;
-  /** Pages read, so the screen can tell a page it is waiting on. */
-  pages: number;
-  /**
-   * How far into the project the next page starts. Not the length of the
-   * list: an image deleted here moves every later one up by one on Roboflow.
-   */
-  next: number;
-  /** Whether Roboflow has no more to give. */
+  /** Whether all of it has been read. */
   done: boolean;
   failure?: UploadFailure;
 };
 
-const EMPTY_LISTING: Listing = { images: [], pages: 0, next: 0, done: false };
+const EMPTY_LISTING: Listing = { images: [], done: false };
 
 type ProjectImagesScreenProps = {
   onClose: () => void;
@@ -335,9 +333,9 @@ type ProjectImagesScreenProps = {
 
 /**
  * Developer screen listing every image in the Roboflow project, whoever sent
- * it, a page at a time straight from Roboflow. Unlike the upload log it holds
- * nothing on the device, so it needs a connection and reads again each time it
- * is opened.
+ * it, read whole from Roboflow and sorted by date. Unlike the upload log it
+ * holds nothing on the device, so it needs a connection and reads again each
+ * time it is opened.
  */
 export const ProjectImagesScreen = ({
   onClose,
@@ -347,46 +345,57 @@ export const ProjectImagesScreen = ({
   const readProject = upload?.readProject;
   const active = upload?.active ?? false;
   const [listing, setListing] = useState(EMPTY_LISTING);
-  // The page asked for, with where in the project it starts.
-  const [wanted, setWanted] = useState({ page: 1, offset: 0 });
-  // Bumped to ask again for a page that failed.
+  // Bumped to read the project again after a failure.
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<string>();
+  const [order, setOrder] = useState<ProjectOrder>("newest");
+  const [shown, setShown] = useState(PROJECT_SHOWN_STEP);
 
+  // The whole project is read before any of it is shown: the sheet is sorted
+  // by date, which Roboflow's listing is not, and a sort over part of it would
+  // reshuffle under the reader as each page landed.
   useEffect(() => {
     if (!readProject || !active) {
       return;
     }
     let cancelled = false;
-    void readProject(wanted.offset, PROJECT_PAGE_SIZE).then((page) => {
-      if (cancelled) {
-        return;
-      }
-      setListing((before) => {
-        if ("failure" in page) {
-          return { ...before, failure: page.failure };
+    const read = async () => {
+      const images: ProjectImage[] = [];
+      // By id, so a page that overlaps the last cannot list an image twice.
+      const held = new Set<string>();
+      let offset = 0;
+      for (;;) {
+        const page = await readProject(offset, PROJECT_PAGE_SIZE);
+        if (cancelled) {
+          return;
         }
-        // By id, so a page read twice cannot list an image twice.
-        const held = new Set(before.images.map(({ id }) => id));
-        return {
-          images: [
-            ...before.images,
-            ...page.images.filter(({ id }) => !held.has(id)),
-          ],
-          total: page.total ?? before.total,
-          pages: wanted.page,
-          next: wanted.offset + page.images.length,
-          done: page.images.length < PROJECT_PAGE_SIZE,
-        };
-      });
-    });
+        if ("failure" in page) {
+          setListing((before) => ({ ...before, failure: page.failure }));
+          return;
+        }
+        for (const image of page.images) {
+          if (!held.has(image.id)) {
+            held.add(image.id);
+            images.push(image);
+          }
+        }
+        offset += page.images.length;
+        const done =
+          page.images.length < PROJECT_PAGE_SIZE ||
+          (page.total !== undefined && offset >= page.total);
+        setListing({ images: [...images], total: page.total, done });
+        if (done) {
+          return;
+        }
+      }
+    };
+    void read();
     return () => {
       cancelled = true;
     };
-  }, [readProject, active, wanted, attempt]);
+  }, [readProject, active, attempt]);
 
-  const waiting =
-    active && listing.pages < wanted.page && listing.failure === undefined;
+  const waiting = active && !listing.done && listing.failure === undefined;
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!waiting) {
@@ -401,7 +410,18 @@ export const ProjectImagesScreen = ({
     };
   }, [waiting]);
 
-  const { images, total, failure, done } = listing;
+  const { failure, done } = listing;
+  const images = useMemo(() => {
+    if (!listing.done) {
+      return [];
+    }
+    const towards = order === "newest" ? -1 : 1;
+    // One with no date sorts as the oldest there is.
+    return listing.images.toSorted(
+      (a, b) => towards * ((a.created ?? 0) - (b.created ?? 0)),
+    );
+  }, [listing, order]);
+  const total = images.length;
   const selected = images.find(({ id }) => id === picked) ?? images[0];
 
   // This device's log entry for the opened image, when it uploaded it. With
@@ -467,7 +487,6 @@ export const ProjectImagesScreen = ({
       return {
         ...before,
         images,
-        next: before.next - fewer,
         total: before.total === undefined ? undefined : before.total - fewer,
       };
     });
@@ -598,10 +617,7 @@ export const ProjectImagesScreen = ({
       }),
     );
   };
-  const more = !done && images.length > 0 && failure === undefined;
-  const readMore = () => {
-    setWanted({ page: listing.pages + 1, offset: listing.next });
-  };
+  const more = images.length > shown;
   const toggleMarked = (id: string) => {
     setMarked((before) => {
       const after = new Set(before);
@@ -611,13 +627,7 @@ export const ProjectImagesScreen = ({
       return after;
     });
   };
-  const review = (to: number) => {
-    setReviewing(to);
-    // Read ahead of the swiping, so the end of a page is never a stop.
-    if (more && !waiting && to >= images.length - REVIEW_READ_AHEAD) {
-      readMore();
-    }
-  };
+  const review = setReviewing;
   const removeMarked = () => {
     if (
       !upload ||
@@ -649,7 +659,8 @@ export const ProjectImagesScreen = ({
       }),
     );
   };
-  const count = total ?? images.length;
+  const count = images.length;
+  const read = listing.images.length;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-surface landscape:flex-row">
@@ -693,6 +704,22 @@ export const ProjectImagesScreen = ({
               REVIEW
             </button>
           )}
+          {images.length > 1 && (
+            <button
+              type="button"
+              data-testid="project-order"
+              onClick={() => {
+                setOrder(order === "newest" ? "oldest" : "newest");
+                // A new order is a new sheet: back to its top.
+                setPicked(undefined);
+                setShown(PROJECT_SHOWN_STEP);
+              }}
+              className="flex min-h-14 items-center gap-2 rounded-xl border border-white/25 px-4 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
+            >
+              <ArrowDownUp className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+              {PROJECT_ORDER_TEXT[order]}
+            </button>
+          )}
           {marked.size > 0 && (
             <button
               type="button"
@@ -731,11 +758,12 @@ export const ProjectImagesScreen = ({
               data-testid="project-loading"
               className="block py-4 text-sm font-semibold tracking-[0.18em] text-white/60"
             >
-              READING THE PROJECT
+              READING THE PROJECT{" "}
+              {listing.total === undefined ? "" : `${read} / ${listing.total}`}
             </span>
           )}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] content-start gap-2">
-            {images.map((image, index) => {
+            {images.slice(0, shown).map((image, index) => {
               const on = image.id === selected?.id;
               const Rated = RATING_ICON[image.rating];
               return (
@@ -746,7 +774,7 @@ export const ProjectImagesScreen = ({
                   aria-pressed={on}
                   onClick={() => setPicked(image.id)}
                   style={{
-                    animationDelay: `${Math.min(index % PROJECT_PAGE_SIZE, PROJECT_STAGGER_TILES) * ROW_ENTER_STAGGER_MS}ms`,
+                    animationDelay: `${Math.min(index % PROJECT_SHOWN_STEP, PROJECT_STAGGER_TILES) * ROW_ENTER_STAGGER_MS}ms`,
                   }}
                   className={`relative aspect-square animate-rise-in overflow-hidden rounded-xl border-2 bg-white/5 transition-colors motion-reduce:animate-none motion-reduce:transition-none ${
                     marked.has(image.id)
@@ -776,8 +804,7 @@ export const ProjectImagesScreen = ({
               <button
                 type="button"
                 data-testid="project-more"
-                disabled={waiting}
-                onClick={readMore}
+                onClick={() => setShown((count) => count + PROJECT_SHOWN_STEP)}
                 className="col-span-full min-h-14 rounded-xl border border-white/25 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
               >
                 SHOW MORE
@@ -846,7 +873,11 @@ export const ProjectImagesScreen = ({
             </dd>
             <dt className="tracking-[0.14em] text-white/45">LABELS</dt>
             <dd className="break-words text-white/90">
-              {selected.labels.length > 0 ? selected.labels.join(", ") : "--"}
+              {selected.labels.length > 0
+                ? selected.labels
+                    .map(({ name, count }) => `${name} × ${count}`)
+                    .join(", ")
+                : "--"}
             </dd>
             <dt className="tracking-[0.14em] text-white/45">TAGS</dt>
             <dd className="break-words text-white/90">
@@ -929,8 +960,16 @@ export const ProjectImagesScreen = ({
           onToggle={toggleMarked}
           onDeleteMarked={removeMarked}
           onClose={() => {
-            // Back on the sheet with the image that was being looked at.
+            // Back on the sheet with the image that was being looked at, and
+            // with enough of the sheet drawn to hold it.
             setPicked(images.at(reviewing)?.id);
+            setShown((count) =>
+              Math.max(
+                count,
+                Math.ceil((reviewing + 1) / PROJECT_SHOWN_STEP) *
+                  PROJECT_SHOWN_STEP,
+              ),
+            );
             setReviewing(undefined);
           }}
         />

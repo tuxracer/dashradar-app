@@ -268,8 +268,12 @@ export type ProjectImage = {
   /** Which of train, valid, or test it sits in. */
   split?: string;
   tags: readonly string[];
-  /** The classes annotated on it; empty for one marked as holding nothing. */
-  labels: readonly string[];
+  /**
+   * The classes boxed on it, each with how many boxes. Empty both for an image
+   * marked as holding nothing and for one nobody has labeled: the listing
+   * does not tell those apart.
+   */
+  labels: readonly { name: string; count: number }[];
   /** Read off its tags: how this app rated it, or unrated for any other. */
   rating: Rating;
   /** Where a small copy of the picture is served from, when it can be told. */
