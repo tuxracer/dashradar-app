@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImageOff, Trash2, Undo2, X } from "lucide-react";
+import { ImageOff, Trash2, X } from "lucide-react";
 import { firstBy } from "remeda";
 import { useProjectAnnotation } from "@/components/AnnotationBoxes";
 import type {
@@ -119,35 +119,30 @@ type ProjectReviewProps = {
   index: number;
   /** How many the project holds, when Roboflow says. */
   total?: number;
-  /** The ids marked to be deleted. */
-  marked: ReadonlySet<string>;
   /** Whether a delete is out, which holds the buttons until it ends. */
   sending: boolean;
   /** Asks Roboflow what is annotated on an image, to draw its boxes. */
   readImage?: RoboflowUploader["readProjectImage"];
   onIndex: (index: number) => void;
-  onToggle: (id: string) => void;
-  onDeleteMarked: () => void;
+  /** Asks to delete an image, which the caller confirms first. */
+  onRemove: (id: string) => void;
   onClose: () => void;
 };
 
 /**
  * One annotated project image at a time, cut down to what is boxed on it and
  * shown at the resolution the model trains on, for going through a dataset
- * quickly: swipe to turn, tap REMOVE to mark
- * the one in view and move on. Nothing is deleted until the marked ones are
- * sent together, so a slip costs a tap back and not an image.
+ * quickly: swipe to turn, tap REMOVE to delete the one in view, which the next
+ * one then takes the place of.
  */
 export const ProjectReview = ({
   images,
   index,
   total,
-  marked,
   sending,
   readImage,
   onIndex,
-  onToggle,
-  onDeleteMarked,
+  onRemove,
   onClose,
 }: ProjectReviewProps) => {
   const image = images.at(index);
@@ -186,7 +181,6 @@ export const ProjectReview = ({
       onIndex(to);
     }
   };
-  const on = marked.has(image.id);
   const src =
     image.original && broken !== image.original
       ? image.original
@@ -216,21 +210,9 @@ export const ProjectReview = ({
         <span className="min-w-0 flex-1 truncate text-right text-sm font-semibold uppercase tracking-[0.14em] text-white/45">
           {image.split ?? ""}
         </span>
-        {marked.size > 0 && (
-          <button
-            type="button"
-            data-testid="review-delete-marked"
-            disabled={sending}
-            onClick={onDeleteMarked}
-            className="flex min-h-14 shrink-0 items-center gap-2 rounded-xl bg-red-600 px-4 text-base font-bold tabular-nums tracking-[0.1em] text-white transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
-          >
-            <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-            DELETE {marked.size}
-          </button>
-        )}
       </div>
 
-      {/* The mark button sits under the picture in portrait and beside it in
+      {/* The remove button sits under the picture in portrait and beside it in
           landscape, where height is what the picture is short of. */}
       <div className="flex min-h-0 flex-1 flex-col landscape:flex-row">
         <div
@@ -286,41 +268,18 @@ export const ProjectReview = ({
               {annotation.boxes.length > 1 ? " (SMALLEST)" : ""}
             </span>
           )}
-          {on && (
-            <span
-              data-testid="review-marked"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center border-4 border-red-600 bg-red-600/25"
-            >
-              <Trash2 className="h-20 w-20 text-white" strokeWidth={2} />
-            </span>
-          )}
         </div>
 
         <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 landscape:w-44 landscape:shrink-0 landscape:pl-3 landscape:pr-[max(1rem,env(safe-area-inset-right))] landscape:pt-0">
           <button
             type="button"
-            data-testid="review-toggle"
-            aria-pressed={on}
-            onClick={() => {
-              onToggle(image.id);
-              // Marking moves on, since the next thing wanted is the next image;
-              // taking a mark back stays, to look at what was nearly lost.
-              if (!on) {
-                turn(1);
-              }
-            }}
-            className={`flex min-h-20 w-full items-center justify-center gap-3 rounded-xl border-2 landscape:h-full landscape:flex-col text-xl font-bold tracking-[0.14em] transition active:scale-[0.98] motion-reduce:transition-none ${
-              on
-                ? "border-white/40 text-white"
-                : "border-red-600 bg-red-600/15 text-red-500"
-            }`}
+            data-testid="review-remove"
+            disabled={sending}
+            onClick={() => onRemove(image.id)}
+            className="flex min-h-20 w-full items-center justify-center gap-3 rounded-xl border-2 border-red-600 bg-red-600/15 text-xl font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.98] disabled:opacity-40 motion-reduce:transition-none landscape:h-full landscape:flex-col"
           >
-            {on ? (
-              <Undo2 className="h-7 w-7 shrink-0" strokeWidth={2.5} />
-            ) : (
-              <Trash2 className="h-7 w-7 shrink-0" strokeWidth={2.5} />
-            )}
-            {on ? "KEEP" : "REMOVE"}
+            <Trash2 className="h-7 w-7 shrink-0" strokeWidth={2.5} />
+            REMOVE
           </button>
         </div>
       </div>
