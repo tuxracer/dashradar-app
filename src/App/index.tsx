@@ -318,7 +318,6 @@ const RadarScreen = () => {
           frame={scan?.frame}
           center={scan?.center}
           side={scan?.side}
-          view={scan?.view}
           subscribe={subscribeModelFrame}
         />
       ) : viewMode === "detection" ? (

@@ -230,9 +230,9 @@ export type DetectionEngine = {
   /** Latest per-frame diagnostics, read on demand (never published). */
   getDebugSnapshot: () => DebugSnapshot;
   /**
-   * Register for the picture behind each answered scan, called just before
-   * that scan is published; returns the unsubscribe. Costs one copy per scan
-   * while anyone is registered and nothing otherwise.
+   * Register for the picture of each frame as it is posted and for how its
+   * scan ended; returns the unsubscribe. Costs one copy per scan while anyone
+   * is registered and nothing otherwise.
    */
   subscribeModelFrame: (listener: ModelFrameListener) => () => void;
   /** One emission per completed scan: the frame's detections before identity. */

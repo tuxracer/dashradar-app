@@ -1,51 +1,104 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { isDeepEqual } from "remeda";
 import type { FramePoint } from "@/workers/detection/inference";
 import { INPUT_SIZE } from "@/workers/detection/consts";
 import type { Size } from "@/lib/detection";
 import { mapBoxToRegion, scanRegionBox } from "@/lib/detection";
-import type { ModelFrameListener } from "@/lib/modelFrame";
-import type { ScanViewKind } from "@/lib/scanPlanner";
+import type { ModelFrameListener, ModelFrameView } from "@/lib/modelFrame";
+import { drawPatchWave } from "@/lib/patchWave";
 import type { IdentifiedDetection } from "@/types";
 
 type ModelViewProps = {
-  /** The last scan's raw detections, in full-frame normalized coordinates. */
+  /** The last answered scan's raw detections, in full-frame coordinates. */
   detections: IdentifiedDetection[];
   /** Size of the frame that scan was cut from; absent before the first scan. */
   frame?: Size;
+  /** Where that scan's square was centered. */
   center?: FramePoint;
+  /** Edge of that scan's square in frame pixels. */
   side?: number;
-  /** Which kind of scan the picture is, named in its corner. */
-  view?: ScanViewKind;
-  /** Registers for the picture behind each answered scan. */
+  /** Registers for each posted frame's picture and how its scan ended. */
   subscribe: (listener: ModelFrameListener) => () => void;
+};
+
+/** The picture on the glass and what has become of its scan. */
+type Shown = {
+  view: ModelFrameView;
+  phase: "scanning" | "answered" | "skipped";
 };
 
 const percent = (fraction: number) => `${fraction * 100}%`;
 
+const reducedMotion = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /**
- * Developer-only view of the picture the model was handed for the last scan:
- * the scanned square alone, at the model's input resolution and unsmoothed, so
- * what is on the glass is the detail the model had. It is a still that changes
- * once per answered scan, and the boxes over it are that same scan's, so the
- * two never disagree the way a live feed and a late result do.
+ * Developer-only view of the picture the model is reading: the scanned square
+ * alone, at the model's input resolution and unsmoothed, so what is on the
+ * glass is the detail the model has. The picture changes as each frame is
+ * posted and a wave of tiles crosses it for about as long as the last answer
+ * took; the boxes are drawn only once that same frame is answered, so they are
+ * never the last scan's over this one's picture. The wave runs on rAF only
+ * while a scan is out, and not at all under reduced motion.
  */
 export const ModelView = ({
   detections,
   frame,
   center,
   side,
-  view,
   subscribe,
 }: ModelViewProps) => {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(
-    () =>
-      subscribe((picture) => {
-        canvas.current?.getContext("2d")?.drawImage(picture, 0, 0);
-      }),
-    [subscribe],
-  );
-  const region = frame && scanRegionBox(frame, center, side);
+  const picture = useRef<HTMLCanvasElement>(null);
+  const wave = useRef<HTMLCanvasElement>(null);
+  const [shown, setShown] = useState<Shown>();
+
+  useEffect(() => {
+    let frameId: number | undefined;
+    const stopWave = () => {
+      if (frameId !== undefined) {
+        cancelAnimationFrame(frameId);
+        frameId = undefined;
+      }
+      wave.current?.getContext("2d")?.clearRect(0, 0, INPUT_SIZE, INPUT_SIZE);
+    };
+    const startWave = (durationMs: number) => {
+      const context = wave.current?.getContext("2d");
+      if (!context || durationMs <= 0 || reducedMotion()) {
+        return;
+      }
+      const startedAt = performance.now();
+      const step = (now: number) => {
+        const progress = (now - startedAt) / durationMs;
+        drawPatchWave(context, INPUT_SIZE, progress);
+        // Parked once the wave is across: a late answer finds a clear picture.
+        frameId = progress < 1 ? requestAnimationFrame(step) : undefined;
+      };
+      frameId = requestAnimationFrame(step);
+    };
+    const unsubscribe = subscribe((event) => {
+      stopWave();
+      if (event.type !== "posted") {
+        setShown((current) => current && { ...current, phase: event.type });
+        return;
+      }
+      picture.current?.getContext("2d")?.drawImage(event.picture, 0, 0);
+      setShown({ view: event.view, phase: "scanning" });
+      startWave(event.expectedMs);
+    });
+    return () => {
+      unsubscribe();
+      stopWave();
+    };
+  }, [subscribe]);
+
+  // The scan in hand is this picture's only if it read the same square: with
+  // the sweep on, the last answered scan is often the other position's.
+  const answered =
+    shown?.phase === "answered" &&
+    isDeepEqual(shown.view.center, center) &&
+    shown.view.side === side;
+  const region = answered && frame && scanRegionBox(frame, center, side);
   return (
     <div
       data-testid="model-view"
@@ -53,14 +106,21 @@ export const ModelView = ({
     >
       <div className="relative aspect-square w-[min(100cqw,100cqh)] overflow-hidden">
         <canvas
-          ref={canvas}
+          ref={picture}
           width={INPUT_SIZE}
           height={INPUT_SIZE}
           className="h-full w-full [image-rendering:pixelated]"
         />
-        {view && (
+        <canvas
+          ref={wave}
+          width={INPUT_SIZE}
+          height={INPUT_SIZE}
+          className="absolute inset-0 h-full w-full"
+        />
+        {shown && (
           <span className="absolute bottom-2 left-2 bg-surface/80 px-2 text-sm font-semibold uppercase tracking-[0.08em] text-white">
-            {view} · {INPUT_SIZE}×{INPUT_SIZE}
+            {shown.view.kind} · {INPUT_SIZE}×{INPUT_SIZE}
+            {shown.phase === "skipped" && " · no change"}
           </span>
         )}
         {region &&
@@ -70,7 +130,7 @@ export const ModelView = ({
               <div
                 key={detection.id}
                 data-testid="model-view-box"
-                className="absolute border-2"
+                className="absolute border-2 motion-safe:animate-scope-in"
                 style={{
                   left: percent(box.xmin),
                   top: percent(box.ymin),

@@ -30,7 +30,7 @@ export type DetectionContextValue = DetectionSnapshot & {
    * toggling it on still shows current numbers.
    */
   getDebugSnapshot: () => DebugSnapshot;
-  /** The picture behind each answered scan, for the model view to draw. */
+  /** Each posted frame's picture and how its scan ended, for the model view. */
   subscribeModelFrame: (listener: ModelFrameListener) => () => void;
   /**
    * Release a download the provider was told to hold back
