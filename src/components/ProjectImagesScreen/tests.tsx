@@ -580,6 +580,30 @@ describe("ProjectImagesScreen", () => {
     ).toBeInTheDocument();
   });
 
+  it("lists only the images with something boxed while the filter is on", async () => {
+    const user = renderProject(
+      projectOf(6, (index) => (index % 2 === 0 ? image(index) : boxed(index))),
+    );
+    expect(await screen.findAllByTestId("project-tile")).toHaveLength(6);
+    await user.click(screen.getByTestId("project-annotated"));
+    expect(screen.getAllByTestId("project-tile")).toHaveLength(3);
+    expect(screen.getByTestId("project-count")).toHaveTextContent("3");
+    // The first of them is opened, not the unboxed image that was.
+    expect(
+      within(screen.getByTestId("project-detail")).getByText(/frame-1\.jpg/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByTestId("project-annotated"));
+    expect(screen.getAllByTestId("project-tile")).toHaveLength(6);
+  });
+
+  it("keeps the filter reachable when it leaves nothing to list", async () => {
+    const user = renderProject(projectOf(2));
+    await user.click(await screen.findByTestId("project-annotated"));
+    expect(screen.queryByTestId("project-tile")).toBeNull();
+    await user.click(screen.getByTestId("project-annotated"));
+    expect(screen.getAllByTestId("project-tile")).toHaveLength(2);
+  });
+
   it("offers no review when nothing in the project is boxed", async () => {
     renderProject(projectOf(3));
     await screen.findAllByTestId("project-tile");
