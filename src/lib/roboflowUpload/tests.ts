@@ -101,6 +101,10 @@ const memoryLog = (): UploadLog & {
       }
     },
     original: async (seq) => originals.get(seq),
+    find: async (imageId) => {
+      const found = [...held].find(([, entry]) => entry.imageId === imageId);
+      return found && { ...found[1], seq: found[0] };
+    },
     list: async (limit) => ({
       entries: [...held]
         .map(([seq, entry]) => ({ ...entry, seq }))
@@ -620,6 +624,9 @@ describe("createRoboflowUploader", () => {
       rate: async () => {
         throw new Error("quota");
       },
+      find: async () => {
+        throw new Error("quota");
+      },
       remove: async () => {
         throw new Error("quota");
       },
@@ -1059,6 +1066,63 @@ describe("readProject", () => {
     const silent = harness(() => json({ image: { id: "x" } }));
     silent.uploader.setTarget(TARGET);
     expect(await silent.uploader.readProjectImageUrls("x")).toBeUndefined();
+  });
+
+  it("labels a project image in place with the boxes drawn, in its pixels", async () => {
+    const { uploader, calls } = harness((url) => ok(url));
+    uploader.setTarget(TARGET);
+    expect(
+      await uploader.labelProjectImage(
+        { id: "abc", name: "a.jpg" },
+        { width: 200, height: 100 },
+        [{ xmin: 0.25, ymin: 0.5, xmax: 0.75, ymax: 1 }],
+      ),
+    ).toBe("rated");
+    const [{ url, init }] = calls;
+    expect(url.pathname).toBe("/ws/proj/annotate/abc");
+    const { annotationFile } = JSON.parse(String(init.body)) as {
+      annotationFile: string;
+    };
+    expect(annotationFile).toContain("<xmin>50</xmin><ymin>50</ymin>");
+    expect(annotationFile).toContain("<xmax>150</xmax><ymax>100</ymax>");
+  });
+
+  it("marks a project image as holding nothing when no boxes are given", async () => {
+    const { uploader, calls } = harness((url) => ok(url));
+    uploader.setTarget(TARGET);
+    await uploader.labelProjectImage(
+      { id: "abc" },
+      { width: 10, height: 10 },
+      [],
+    );
+    expect(String(calls[0].init.body)).not.toContain("<object>");
+  });
+
+  it("says so when Roboflow keeps the label a project image already had", async () => {
+    const { uploader } = harness(() => json({}, 409));
+    uploader.setTarget(TARGET);
+    expect(
+      await uploader.labelProjectImage(
+        { id: "abc" },
+        { width: 10, height: 10 },
+        [],
+      ),
+    ).toBe("conflict");
+  });
+
+  it("deletes a project image, and reports a refusal", async () => {
+    const fine = harness((url) => ok(url));
+    fine.uploader.setTarget(TARGET);
+    expect(await fine.uploader.removeProjectImage("abc")).toBeUndefined();
+    const [{ url, init }] = fine.calls;
+    expect(init.method).toBe("DELETE");
+    expect(url.pathname).toBe("/ws/proj/images");
+    expect(JSON.parse(String(init.body))).toEqual({ images: ["abc"] });
+    const refused = harness(() => json({}, 401));
+    refused.uploader.setTarget(TARGET);
+    expect(await refused.uploader.removeProjectImage("abc")).toBe(
+      "unauthorized",
+    );
   });
 
   it("asks nothing while uploads are off", async () => {

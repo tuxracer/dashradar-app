@@ -35,3 +35,13 @@ export const PROJECT_STAGGER_TILES = 12;
 export const PROBE_LOADED_TEXT = "LOADS, BUT NOT AS A PICTURE";
 export const PROBE_BLOCKED_TEXT = "BLOCKED OR UNREACHABLE";
 export const NO_ADDRESS_TEXT = "ROBOFLOW GAVE NO PICTURE ADDRESS";
+
+/** What a project image is asked before it is deleted. */
+export const PROJECT_DELETE_CONFIRM_MESSAGE =
+  "Delete this image from Roboflow?";
+
+/**
+ * Said when Roboflow keeps the label an image already had. Replacing one takes
+ * uploading the picture again, which needs a copy this device does not hold.
+ */
+export const ALREADY_LABELED_TEXT = "ALREADY LABELED";

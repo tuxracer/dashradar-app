@@ -50,6 +50,9 @@ const renderLog = (
     readOriginal,
     readProject: async () => ({ images: [] }),
     readProjectImageUrls: async () => undefined,
+    findLogged: async () => undefined,
+    labelProjectImage: async () => "rated" as const,
+    removeProjectImage: async () => undefined,
     readLog,
   };
   const view = render(
