@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDownUp,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
   Check,
   ChevronLeft,
   CloudOff,
@@ -77,12 +78,16 @@ const dayFormat = new Intl.DateTimeFormat(undefined, {
 
 type LogTabsProps = {
   tab: LogTab;
+  /** Whether the two share the row's whole width in portrait. */
+  fill?: boolean;
   onTab: (tab: LogTab) => void;
 };
 
 /** The switch between this device's log and the whole project. */
-export const LogTabs = ({ tab, onTab }: LogTabsProps) => (
-  <div className="flex gap-2">
+export const LogTabs = ({ tab, fill = false, onTab }: LogTabsProps) => (
+  <div
+    className={`flex gap-2 ${fill ? "min-w-0 flex-1 landscape:flex-none" : ""}`}
+  >
     {LOG_TABS.map(({ tab: each, label }) => (
       <button
         key={each}
@@ -90,7 +95,9 @@ export const LogTabs = ({ tab, onTab }: LogTabsProps) => (
         data-testid={`log-tab-${each}`}
         aria-pressed={each === tab}
         onClick={() => onTab(each)}
-        className={`min-h-14 rounded-xl px-4 text-base font-semibold tracking-[0.12em] transition-colors motion-reduce:transition-none ${
+        className={`min-h-14 whitespace-nowrap rounded-xl px-4 text-base font-semibold tracking-[0.12em] transition-colors motion-reduce:transition-none ${
+          fill ? "flex-1 landscape:flex-none" : ""
+        } ${
           each === tab
             ? "bg-hud-amber text-surface"
             : "bg-white/10 text-white/70"
@@ -764,6 +771,8 @@ export const ProjectImagesScreen = ({
     );
   };
   const count = images.length;
+  // Tall bars first for newest first, so the icon alone says which way.
+  const Ordered = order === "newest" ? ArrowDownWideNarrow : ArrowUpNarrowWide;
   const read = listing.images.length;
   // Draws more of the sheet as its end comes into view. Watched again after
   // each step, since an end still in view once the tiles land has to fire again.
@@ -787,87 +796,101 @@ export const ProjectImagesScreen = ({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-surface landscape:flex-row">
       <div className="contents landscape:flex landscape:min-w-0 landscape:flex-1 landscape:flex-col">
-        <div className="order-1 flex animate-rise-in flex-wrap items-center gap-x-2 gap-y-2 px-6 pb-3 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none landscape:gap-x-6 landscape:gap-y-3 landscape:pb-4">
-          {/* Words on these come back in landscape. In portrait every row of
-              header is a row of tiles lost, so two rows is the budget. */}
-          <button
-            type="button"
-            data-testid="project-back"
-            onClick={onClose}
-            className="flex min-h-14 min-w-14 items-center justify-center gap-1 rounded-xl border border-white/25 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none landscape:pl-4 landscape:pr-6"
-          >
-            <ChevronLeft className="h-5 w-5 shrink-0" strokeWidth={2} />
-            <span className="hidden landscape:inline">BACK</span>
-          </button>
-          <LogTabs
-            tab="project"
-            onTab={(tab) => {
-              if (tab === "log") {
-                onShowLog();
-              }
-            }}
-          />
-          {reviewable.length > 0 && (
+        {/* Two tidy rows in portrait, each filling the width: where to go, then
+            what to do with the sheet. In landscape both dissolve into one
+            wrapping row and the buttons get their words back. */}
+        <div className="order-1 flex animate-rise-in flex-col gap-2 px-6 pb-3 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none landscape:flex-row landscape:flex-wrap landscape:items-center landscape:gap-x-6 landscape:gap-y-3 landscape:pb-4">
+          <div className="flex gap-2 landscape:contents">
             <button
               type="button"
-              data-testid="project-review-open"
-              disabled={measuring !== undefined}
-              onClick={() => void openReview()}
-              className="flex min-h-14 items-center gap-2 rounded-xl border border-hud-amber px-4 text-base font-bold tracking-[0.12em] text-hud-amber transition active:scale-[0.97] motion-reduce:transition-none"
+              data-testid="project-back"
+              onClick={onClose}
+              className="flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-1 rounded-xl border border-white/25 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none landscape:pl-4 landscape:pr-6"
             >
-              <GalleryHorizontal
-                className="h-5 w-5 shrink-0"
-                strokeWidth={2.5}
-              />
-              {measuring
-                ? `MEASURING ${measuring.done} / ${measuring.of}`
-                : `REVIEW ${reviewable.length}`}
+              <ChevronLeft className="h-5 w-5 shrink-0" strokeWidth={2} />
+              <span className="hidden landscape:inline">BACK</span>
             </button>
-          )}
+            <LogTabs
+              fill
+              tab="project"
+              onTab={(tab) => {
+                if (tab === "log") {
+                  onShowLog();
+                }
+              }}
+            />
+          </div>
           {done && listing.images.length > 0 && (
-            <button
-              type="button"
-              data-testid="project-annotated"
-              aria-pressed={annotatedOnly}
-              onClick={() => {
-                setAnnotatedOnly(!annotatedOnly);
-                setPicked(undefined);
-              }}
-              className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border text-base font-semibold tracking-[0.12em] transition active:scale-[0.97] motion-reduce:transition-none landscape:px-4 ${
-                annotatedOnly
-                  ? "border-hud-amber bg-hud-amber text-surface"
-                  : "border-white/25 text-white/90"
-              }`}
-            >
-              <ScanSearch className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-              <span className="hidden landscape:inline">ANNOTATED</span>
-            </button>
-          )}
-          {images.length > 1 && (
-            <button
-              type="button"
-              data-testid="project-order"
-              onClick={() => {
-                setOrder(order === "newest" ? "oldest" : "newest");
-                // A new order is a new sheet: back to its top.
-                setPicked(undefined);
-              }}
-              className="flex min-h-14 items-center gap-2 rounded-xl border border-white/25 px-4 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
-            >
-              <ArrowDownUp className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-              {PROJECT_ORDER_TEXT[order]}
-            </button>
-          )}
-          {count > 0 && (
-            <span
-              data-testid="project-count"
-              className="ml-auto text-sm font-semibold tabular-nums tracking-[0.18em] text-white/60"
-            >
-              {count}{" "}
-              <span className="hidden landscape:inline">
-                {count === 1 ? "IMAGE" : "IMAGES"}
+            <div className="flex items-center gap-2 landscape:contents">
+              {reviewable.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="project-review-open"
+                  disabled={measuring !== undefined}
+                  onClick={() => void openReview()}
+                  className="flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border border-hud-amber px-4 text-base font-bold tabular-nums tracking-[0.12em] text-hud-amber transition active:scale-[0.97] motion-reduce:transition-none landscape:flex-none"
+                >
+                  <GalleryHorizontal
+                    className="h-5 w-5 shrink-0"
+                    strokeWidth={2.5}
+                  />
+                  <span className="truncate">
+                    {measuring
+                      ? `MEASURING ${measuring.done} / ${measuring.of}`
+                      : `REVIEW ${reviewable.length}`}
+                  </span>
+                </button>
+              )}
+              {/* The count takes the room a missing REVIEW leaves, so the two
+                  toggles stay at the row's right edge either way. */}
+              <span
+                data-testid="project-count"
+                className={`whitespace-nowrap text-sm font-semibold tabular-nums tracking-[0.18em] text-white/60 landscape:order-last landscape:ml-auto landscape:flex-none ${
+                  reviewable.length > 0 ? "" : "flex-1"
+                }`}
+              >
+                {count}
+                <span
+                  className={
+                    reviewable.length > 0 ? "hidden landscape:inline" : ""
+                  }
+                >
+                  {count === 1 ? " IMAGE" : " IMAGES"}
+                </span>
               </span>
-            </span>
+              <button
+                type="button"
+                data-testid="project-annotated"
+                aria-pressed={annotatedOnly}
+                onClick={() => {
+                  setAnnotatedOnly(!annotatedOnly);
+                  setPicked(undefined);
+                }}
+                className={`flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-xl border text-base font-semibold tracking-[0.12em] transition active:scale-[0.97] motion-reduce:transition-none landscape:px-4 ${
+                  annotatedOnly
+                    ? "border-hud-amber bg-hud-amber text-surface"
+                    : "border-white/25 text-white/90"
+                }`}
+              >
+                <ScanSearch className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                <span className="hidden landscape:inline">ANNOTATED</span>
+              </button>
+              <button
+                type="button"
+                data-testid="project-order"
+                onClick={() => {
+                  setOrder(order === "newest" ? "oldest" : "newest");
+                  // A new order is a new sheet: back to its top.
+                  setPicked(undefined);
+                }}
+                className="flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/25 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none landscape:px-4"
+              >
+                <Ordered className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                <span className="hidden landscape:inline">
+                  {PROJECT_ORDER_TEXT[order]}
+                </span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -979,7 +1002,7 @@ export const ProjectImagesScreen = ({
             />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <span className="flex items-baseline justify-between gap-3">
-                <span className="whitespace-nowrap text-2xl font-bold tabular-nums leading-none text-white landscape:text-3xl">
+                <span className="whitespace-nowrap text-2xl font-bold tabular-nums leading-none text-white landscape:whitespace-normal landscape:text-3xl">
                   {selected.created === undefined
                     ? "--"
                     : clockFormat.format(selected.created)}
