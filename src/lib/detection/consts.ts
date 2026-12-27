@@ -2,9 +2,8 @@ import { MATCH_THRESHOLD } from "@/lib/detectionTracker";
 
 /**
  * Detections below this score are discarded. The threshold the shipping
- * checkpoint's release notes recommend, the lowest cut with no false positive
- * on either held-out split. On the developer slider's grid so turning
- * Developer options on cannot move it.
+ * checkpoint's release notes recommend. On the developer slider's grid so
+ * turning Developer options on cannot move it.
  *
  * It does not survive a checkpoint change. Every release recalibrates its own
  * score distribution, so a swap means moving this to the new recommended
