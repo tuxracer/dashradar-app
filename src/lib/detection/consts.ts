@@ -1,16 +1,16 @@
 import { MATCH_THRESHOLD } from "@/lib/detectionTracker";
 
 /**
- * Detections below this score are discarded. Set a step under the 0.85 the
- * shipping checkpoint's release notes measured precision and recall at, by
- * choice, and on the developer slider's grid so turning Developer options on
- * cannot move it.
+ * Detections below this score are discarded. The threshold the shipping
+ * checkpoint's release notes recommend, the lowest cut with no false positive
+ * on either held-out split. On the developer slider's grid so turning
+ * Developer options on cannot move it.
  *
  * It does not survive a checkpoint change. Every release recalibrates its own
  * score distribution, so a swap means moving this to the new recommended
  * threshold.
  */
-export const CONFIDENCE_THRESHOLD = 0.8;
+export const CONFIDENCE_THRESHOLD = 0.85;
 
 /**
  * Weakest score that counts as a faint sighting: something the model half
