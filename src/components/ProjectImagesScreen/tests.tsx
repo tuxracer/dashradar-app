@@ -196,6 +196,12 @@ describe("ProjectImagesScreen", () => {
       "src",
       "https://built/thumb.jpg",
     );
+    // Both addresses stay linked, whichever one is showing.
+    expect(
+      screen
+        .getAllByTestId("project-picture-link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["https://given/original.jpg", "https://built/thumb.jpg"]);
   });
 
   it("says what each address came to once none of them shows a picture", async () => {

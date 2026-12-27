@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ImageOff } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ImageOff } from "lucide-react";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
@@ -118,8 +118,8 @@ type OpenedPictureProps = {
  * The opened image's picture. It tries the addresses Roboflow itself gives
  * for the image before the one built from the listing, and when none of them
  * loads it says what each came to, since a wrong address and a refused
- * cross-origin request leave the same blank square. Keyed by image where it
- * is used.
+ * cross-origin request leave the same blank square. Under the picture it
+ * links each address it tried. Keyed by image where it is used.
  */
 const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
   const [candidates, setCandidates] = useState<string[]>();
@@ -167,34 +167,52 @@ const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
   const current = candidates?.[failed];
   return (
     <>
-      {current ? (
-        <img
-          key={current}
-          src={current}
-          crossOrigin="anonymous"
-          alt=""
-          draggable={false}
-          data-testid="project-picture"
-          onError={() => setFailed((count) => count + 1)}
-          className="absolute inset-0 h-full w-full object-contain"
-        />
-      ) : (
-        <span className="absolute inset-0 flex items-center justify-center text-white/30">
-          <ImageOff className="h-8 w-8" strokeWidth={2} />
-        </span>
-      )}
-      {report && (
-        <span
-          data-testid="project-picture-report"
-          className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-surface/80 p-3 text-xs font-medium text-white/80"
+      <div className="relative aspect-square max-h-[40vh] w-full shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none landscape:max-h-none">
+        {current ? (
+          <img
+            key={current}
+            src={current}
+            crossOrigin="anonymous"
+            alt=""
+            draggable={false}
+            data-testid="project-picture"
+            onError={() => setFailed((count) => count + 1)}
+            className="absolute inset-0 h-full w-full object-contain"
+          />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center text-white/30">
+            <ImageOff className="h-8 w-8" strokeWidth={2} />
+          </span>
+        )}
+        {report && (
+          <span
+            data-testid="project-picture-report"
+            className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-surface/80 p-3 text-xs font-medium text-white/80"
+          >
+            {report.map((line) => (
+              <span key={line} className="break-all">
+                {line}
+              </span>
+            ))}
+          </span>
+        )}
+      </div>
+      {/* Every address tried, as links: opened in the browser itself, one
+          shows whether the picture exists apart from whether this app may
+          embed it. */}
+      {candidates?.map((url) => (
+        <a
+          key={url}
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          data-testid="project-picture-link"
+          className="flex min-h-14 shrink-0 items-center justify-between gap-3 rounded-xl border border-white/25 px-4 text-sm font-semibold text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
         >
-          {report.map((line) => (
-            <span key={line} className="break-all">
-              {line}
-            </span>
-          ))}
-        </span>
-      )}
+          <span className="min-w-0 break-all">{shortAddress(url)}</span>
+          <ArrowUpRight className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+        </a>
+      ))}
     </>
   );
 };
@@ -417,16 +435,11 @@ export const ProjectImagesScreen = ({
           data-testid="project-detail"
           className="order-2 flex flex-col gap-3 border-b border-white/15 px-6 pb-4 landscape:order-none landscape:w-72 landscape:shrink-0 landscape:overflow-y-auto landscape:border-b-0 landscape:border-l landscape:py-5 landscape:pl-5 landscape:pr-[max(1.25rem,env(safe-area-inset-right))]"
         >
-          <div
+          <OpenedPicture
             key={selected.id}
-            className="relative aspect-square max-h-[40vh] w-full shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none landscape:max-h-none"
-          >
-            <OpenedPicture
-              key={selected.id}
-              image={selected}
-              readUrls={upload?.readProjectImageUrls}
-            />
-          </div>
+            image={selected}
+            readUrls={upload?.readProjectImageUrls}
+          />
           <span className="flex items-baseline justify-between gap-3">
             <span className="text-3xl font-bold tabular-nums leading-none text-white">
               {selected.created === undefined
