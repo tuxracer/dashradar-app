@@ -47,6 +47,7 @@ export const DEVELOPER_GROUPS: readonly {
     keys: [
       "viewMode",
       "detectionView",
+      "modelView",
       "cameraPreview",
       "rawConfidence",
       "sceneFov",

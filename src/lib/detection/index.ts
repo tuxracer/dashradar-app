@@ -172,6 +172,25 @@ export const mapBoxToViewport = (
 };
 
 /**
+ * Re-express a full-frame normalized box against the scanned region, itself a
+ * full-frame normalized box, so it can be drawn over a picture of that region
+ * alone. A box reaching past the region comes back outside 0..1.
+ */
+export const mapBoxToRegion = (
+  box: NormalizedBox,
+  region: NormalizedBox,
+): NormalizedBox => {
+  const width = region.xmax - region.xmin;
+  const height = region.ymax - region.ymin;
+  return {
+    xmin: (box.xmin - region.xmin) / width,
+    ymin: (box.ymin - region.ymin) / height,
+    xmax: (box.xmax - region.xmin) / width,
+    ymax: (box.ymax - region.ymin) / height,
+  };
+};
+
+/**
  * The region of a frame the model is actually shown, as a full-frame normalized
  * box. The detection view outlines it so a vehicle outside the crop reads as
  * never scanned rather than as a miss. Built on the worker's own

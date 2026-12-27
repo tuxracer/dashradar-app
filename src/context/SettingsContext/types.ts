@@ -58,6 +58,7 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleProfileOperations: () => void;
   toggleCameraPreview: () => void;
   toggleDetectionView: () => void;
+  toggleModelView: () => void;
   toggleRawConfidence: () => void;
   openSettings: () => void;
   closeSettings: () => void;

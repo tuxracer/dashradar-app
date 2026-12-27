@@ -112,6 +112,8 @@ export const DeveloperScreen = ({
     toggleCameraPreview,
     detectionView,
     toggleDetectionView,
+    modelView,
+    toggleModelView,
     rawConfidence,
     toggleRawConfidence,
     consoleDiagnostics,
@@ -260,6 +262,17 @@ export const DeveloperScreen = ({
           description="Shows the camera feed with detection boxes."
           on={detectionView}
           onToggle={toggleDetectionView}
+        />
+      ),
+    },
+    {
+      key: "modelView",
+      row: (
+        <ToggleRow
+          label="Model view"
+          description="Shows the exact picture the model reads."
+          on={modelView}
+          onToggle={toggleModelView}
         />
       ),
     },

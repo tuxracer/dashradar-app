@@ -1,3 +1,4 @@
+import type { ModelFrameListener } from "@/lib/modelFrame";
 import type { DebugSnapshot, DetectionSnapshot } from "@/lib/detectionEngine";
 import type { DetectionModel } from "@/lib/detectionModels";
 
@@ -29,6 +30,8 @@ export type DetectionContextValue = DetectionSnapshot & {
    * toggling it on still shows current numbers.
    */
   getDebugSnapshot: () => DebugSnapshot;
+  /** The picture behind each answered scan, for the model view to draw. */
+  subscribeModelFrame: (listener: ModelFrameListener) => () => void;
   /**
    * Release a download the provider was told to hold back
    * (`deferModelLoad`), and a no-op when it was not. Called by whatever screen

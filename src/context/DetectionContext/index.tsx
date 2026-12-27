@@ -75,6 +75,7 @@ export const DetectionProvider = ({
     modelIds,
     settingsOpen,
     detectionView,
+    modelView,
     viewMode,
   } = useSettings();
   // Pinned at mount, not tracked: a model change applies by reloading the page,
@@ -93,7 +94,10 @@ export const DetectionProvider = ({
   // them, or every detection would land in the downloads folder unasked.
   const savingDetections =
     saveDetections ||
-    (viewMode === "voting" && !detectionView && (upload?.active ?? false));
+    (viewMode === "voting" &&
+      !detectionView &&
+      !modelView &&
+      (upload?.active ?? false));
   const [detectionSaver] = useState(() =>
     createDetectionSaver({ upload: acceptUpload }),
   );
@@ -157,9 +161,9 @@ export const DetectionProvider = ({
   // and is carried purely so a crash report can name it.
   useEffect(() => {
     engine.setInputs({
-      activeView: detectionView ? "detection" : viewMode,
+      activeView: detectionView || modelView ? "detection" : viewMode,
     });
-  }, [engine, detectionView, viewMode]);
+  }, [engine, detectionView, modelView, viewMode]);
 
   // Without this the pump would keep running inference in the background until
   // the OS froze the tab.
@@ -237,6 +241,7 @@ export const DetectionProvider = ({
       ...snapshot,
       contact: shownContact,
       getDebugSnapshot: engine.getDebugSnapshot,
+      subscribeModelFrame: engine.subscribeModelFrame,
       allowModelLoad: engine.allowModelLoad,
       activeModel,
       attachVideo,

@@ -80,6 +80,7 @@ export const SampleUploadProvider = ({
     roboflowApiKey,
     viewMode,
     detectionView,
+    modelView,
   } = useSettings();
   const [uploader] = useState(createUploader);
   const snapshot = useSyncExternalStore(
@@ -103,9 +104,9 @@ export const SampleUploadProvider = ({
     };
   }, [uploader, target]);
 
-  // Questions belong to the voting view alone, and the detection view
-  // outranks it on the glass.
-  const asking = viewMode === "voting" && !detectionView;
+  // Questions belong to the voting view alone, and the detection and model
+  // views outrank it on the glass.
+  const asking = viewMode === "voting" && !detectionView && !modelView;
   useEffect(() => {
     uploader.setAsking(asking);
   }, [uploader, asking]);

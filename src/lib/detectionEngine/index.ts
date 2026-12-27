@@ -54,6 +54,7 @@ import {
   observeSkip,
   planView,
 } from "@/lib/scanPlanner";
+import { createModelFrameTap } from "@/lib/modelFrame";
 import type { ScanView } from "@/lib/scanPlanner";
 import { waitForServiceWorkerControl } from "@/lib/serviceWorker";
 import { screenWakeLock } from "@/lib/wakeLock";
@@ -246,6 +247,8 @@ export const createDetectionEngine = ({
    * tracker, since a pause can sit on any amount of unobserved road.
    */
   let planner = initialPlannerState();
+  /** The copy of each scanned picture the model view draws, when one is open. */
+  const modelFrame = createModelFrameTap();
 
   /** One emission per completed scan, feeding the identity stream below. */
   const rawDetections = new Subject<RawDetections>();
@@ -826,6 +829,7 @@ export const createDetectionEngine = ({
             view: frame.view.kind,
             at,
           };
+          modelFrame.answered();
         }
         if (result.contact) {
           patch.contact = swapContact(result.contact);
@@ -994,6 +998,13 @@ export const createDetectionEngine = ({
               };
               awaitingResult = true;
               debug = { ...debug, captureFailures: 0 };
+              // Before the post, which transfers the bitmap away.
+              modelFrame.posted({
+                frame,
+                cropped: !wholeFrame,
+                center: view.center,
+                side: view.side,
+              });
               session.post(
                 {
                   type: "detect",
@@ -1226,6 +1237,7 @@ export const createDetectionEngine = ({
       settings$.next(next);
     },
     getDebugSnapshot: () => debug,
+    subscribeModelFrame: modelFrame.subscribe,
     rawDetections$: rawDetections.asObservable(),
     identifiedDetections$,
     allowModelLoad: () => {

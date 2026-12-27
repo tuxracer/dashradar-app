@@ -1,3 +1,4 @@
+import type { ModelFrameListener } from "@/lib/modelFrame";
 import type { Observable } from "rxjs";
 import type { ActiveView } from "@/lib/crashSentinel";
 import type { HudModel, Size } from "@/lib/detection";
@@ -228,6 +229,12 @@ export type DetectionEngine = {
   updateSettings: (settings: EngineSettings) => void;
   /** Latest per-frame diagnostics, read on demand (never published). */
   getDebugSnapshot: () => DebugSnapshot;
+  /**
+   * Register for the picture behind each answered scan, called just before
+   * that scan is published; returns the unsubscribe. Costs one copy per scan
+   * while anyone is registered and nothing otherwise.
+   */
+  subscribeModelFrame: (listener: ModelFrameListener) => () => void;
   /** One emission per completed scan: the frame's detections before identity. */
   rawDetections$: Observable<RawDetections>;
   /** Derived from rawDetections$: the same scans with per-object identity. */
