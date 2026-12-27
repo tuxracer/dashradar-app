@@ -344,6 +344,14 @@ const deleteImage = (
 const stringsIn = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter(isString) : [];
 
+/** The classes a listing entry's `annotations` counts boxes under. */
+const classesIn = (annotations: unknown): ProjectImage["labels"] =>
+  isPlainObject(annotations) && isPlainObject(annotations.classes)
+    ? Object.entries(annotations.classes).flatMap(([name, count]) =>
+        isNumber(count) ? [{ name, count }] : [],
+      )
+    : [];
+
 /**
  * One entry of a project listing, or undefined for one without an id. Read
  * field by field and leniently: the listing is Roboflow's to shape, and a
@@ -368,7 +376,7 @@ export const parseProjectImage = (value: unknown): ProjectImage | undefined => {
     created: isNumber(value.created) ? value.created : undefined,
     split: isString(value.split) ? value.split : undefined,
     tags,
-    labels: stringsIn(value.labels),
+    labels: classesIn(value.annotations),
     rating: LABEL_TAGS.find((label) => tags.includes(label)) ?? "unrated",
     thumbnail: pictureAt("thumb.jpg"),
     original: pictureAt("original.jpg"),

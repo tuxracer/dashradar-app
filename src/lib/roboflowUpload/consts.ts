@@ -15,7 +15,7 @@ export const PROJECT_IMAGE_FIELDS = [
   "owner",
   "split",
   "tags",
-  "labels",
+  "annotations",
 ] as const;
 
 /**
@@ -24,11 +24,8 @@ export const PROJECT_IMAGE_FIELDS = [
  */
 export const PROJECT_DELETE_BATCH = 50;
 
-/**
- * Images asked for per page of a project listing. Roboflow serves at most 250;
- * this is what a phone draws without the sheet stalling.
- */
-export const PROJECT_PAGE_SIZE = 60;
+/** Images asked for per page of a project listing, the most Roboflow serves. */
+export const PROJECT_PAGE_SIZE = 250;
 
 /** The Roboflow batch every upload lands in, so a drive's frames sit together. */
 export const ROBOFLOW_BATCH_NAME = "dashradar";

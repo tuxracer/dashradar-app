@@ -15,7 +15,8 @@ import type {
 const image = (index: number): ProjectImage => ({
   id: `img${index}`,
   name: `frame-${index}.jpg`,
-  created: Date.UTC(2026, 11, 26, 12, index % 60),
+  // Newest first is the sheet's order, so a lower index is a later image.
+  created: Date.UTC(2026, 11, 26, 12) - index * 60_000,
   split: "train",
   tags: ["dashradar"],
   labels: [],
@@ -126,42 +127,6 @@ describe("ProjectImagesScreen", () => {
     ).toBeInTheDocument();
   });
 
-  it("reads the next page from where the last one ended, and adds to the list", async () => {
-    const readProject = projectOf(PROJECT_PAGE_SIZE + 2);
-    const user = renderProject(readProject);
-    expect(await screen.findAllByTestId("project-tile")).toHaveLength(
-      PROJECT_PAGE_SIZE,
-    );
-    await user.click(screen.getByTestId("project-more"));
-    expect(await screen.findAllByTestId("project-tile")).toHaveLength(
-      PROJECT_PAGE_SIZE + 2,
-    );
-    expect(readProject).toHaveBeenLastCalledWith(
-      PROJECT_PAGE_SIZE,
-      PROJECT_PAGE_SIZE,
-    );
-    expect(screen.queryByTestId("project-more")).toBeNull();
-  });
-
-  it("never lists an image twice when a page overlaps the last", async () => {
-    // Roboflow's order can shift under a listing as uploads land.
-    const readProject = vi.fn(
-      async (offset: number): Promise<ProjectPage> => ({
-        images: Array.from({ length: PROJECT_PAGE_SIZE }, (_, index) =>
-          image(offset === 0 ? index : index + PROJECT_PAGE_SIZE - 5),
-        ),
-      }),
-    );
-    const user = renderProject(readProject);
-    await screen.findAllByTestId("project-tile");
-    await user.click(screen.getByTestId("project-more"));
-    await vi.waitFor(() =>
-      expect(screen.getAllByTestId("project-tile")).toHaveLength(
-        PROJECT_PAGE_SIZE * 2 - 5,
-      ),
-    );
-  });
-
   it("says why the project could not be read, and reads it when asked again", async () => {
     let failing = true;
     const readProject = vi.fn(
@@ -175,26 +140,6 @@ describe("ProjectImagesScreen", () => {
     await user.click(screen.getByTestId("project-retry"));
     expect(await screen.findAllByTestId("project-tile")).toHaveLength(1);
     expect(screen.queryByTestId("project-failure")).toBeNull();
-  });
-
-  it("keeps the images already listed when a later page fails", async () => {
-    const readProject = vi.fn(
-      async (offset: number): Promise<ProjectPage> =>
-        offset === 0
-          ? {
-              images: Array.from({ length: PROJECT_PAGE_SIZE }, (_, index) =>
-                image(index),
-              ),
-            }
-          : { failure: "busy" },
-    );
-    const user = renderProject(readProject);
-    await screen.findAllByTestId("project-tile");
-    await user.click(screen.getByTestId("project-more"));
-    expect(await screen.findByTestId("project-failure")).toBeInTheDocument();
-    expect(screen.getAllByTestId("project-tile")).toHaveLength(
-      PROJECT_PAGE_SIZE,
-    );
   });
 
   it("shows the opened image from the address Roboflow gives, then the next when one fails", async () => {
@@ -295,7 +240,7 @@ describe("ProjectImagesScreen", () => {
     renderProject(
       vi.fn(
         async (): Promise<ProjectPage> => ({
-          images: [{ ...image(0), labels: ["police"] }],
+          images: [{ ...image(0), labels: [{ name: "police", count: 1 }] }],
         }),
       ),
     );
@@ -404,35 +349,70 @@ describe("ProjectImagesScreen", () => {
     expect(screen.getByTestId("review-delete-marked")).toHaveTextContent("1");
   });
 
-  it("reads the next page from where Roboflow now is after a delete", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    const readProject = projectOf(PROJECT_PAGE_SIZE * 2);
+  it("reads the whole project, page after page, and draws it a screenful at a time", async () => {
+    const readProject = projectOf(PROJECT_PAGE_SIZE + 2);
     const user = renderProject(readProject);
-    await user.click(await screen.findByTestId("project-delete"));
-    await vi.waitFor(() =>
-      expect(screen.getAllByTestId("project-tile")).toHaveLength(
-        PROJECT_PAGE_SIZE - 1,
-      ),
+    const first = await screen.findAllByTestId("project-tile");
+    expect(screen.getByTestId("project-count")).toHaveTextContent(
+      String(PROJECT_PAGE_SIZE + 2),
     );
-    await user.click(screen.getByTestId("project-more"));
-    // One image is gone, so everything after it moved up by one.
     expect(readProject).toHaveBeenLastCalledWith(
-      PROJECT_PAGE_SIZE - 1,
       PROJECT_PAGE_SIZE,
+      PROJECT_PAGE_SIZE,
+    );
+    expect(first.length).toBeLessThan(PROJECT_PAGE_SIZE);
+    await user.click(screen.getByTestId("project-more"));
+    expect(screen.getAllByTestId("project-tile").length).toBeGreaterThan(
+      first.length,
     );
   });
 
-  it("reads ahead as the reviewer nears the end of what is listed", async () => {
-    const readProject = projectOf(PROJECT_PAGE_SIZE * 2);
-    const user = renderProject(readProject);
-    await user.click(
-      (await screen.findAllByTestId("project-tile"))[PROJECT_PAGE_SIZE - 1],
+  it("never lists an image twice when a page overlaps the last", async () => {
+    // Roboflow's order can shift under a listing as uploads land.
+    const readProject = vi.fn(
+      async (offset: number): Promise<ProjectPage> => ({
+        total: PROJECT_PAGE_SIZE + 10,
+        images: Array.from(
+          { length: offset === 0 ? PROJECT_PAGE_SIZE : 10 },
+          (_, index) =>
+            image(offset === 0 ? index : index + PROJECT_PAGE_SIZE - 5),
+        ),
+      }),
     );
-    await user.click(screen.getByTestId("project-review-open"));
-    expect(readProject).toHaveBeenLastCalledWith(
-      PROJECT_PAGE_SIZE,
-      PROJECT_PAGE_SIZE,
+    renderProject(readProject);
+    await screen.findAllByTestId("project-tile");
+    expect(screen.getByTestId("project-count")).toHaveTextContent(
+      String(PROJECT_PAGE_SIZE + 5),
     );
+  });
+
+  it("shows nothing half read when a later page fails", async () => {
+    const readProject = vi.fn(
+      async (offset: number): Promise<ProjectPage> =>
+        offset === 0
+          ? {
+              total: PROJECT_PAGE_SIZE * 2,
+              images: Array.from({ length: PROJECT_PAGE_SIZE }, (_, index) =>
+                image(index),
+              ),
+            }
+          : { failure: "busy" },
+    );
+    renderProject(readProject);
+    expect(await screen.findByTestId("project-failure")).toBeInTheDocument();
+    // A sheet sorted over half the project would put the wrong image first.
+    expect(screen.queryByTestId("project-tile")).toBeNull();
+  });
+
+  it("turns the sheet over from newest first to oldest first", async () => {
+    const user = renderProject(projectOf(3));
+    await screen.findAllByTestId("project-tile");
+    const detail = () => within(screen.getByTestId("project-detail"));
+    expect(detail().getByText(/frame-0\.jpg/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("project-order"));
+    expect(detail().getByText(/frame-2\.jpg/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("project-order"));
+    expect(detail().getByText(/frame-0\.jpg/)).toBeInTheDocument();
   });
 
   it("asks Roboflow nothing until uploads are set up", () => {

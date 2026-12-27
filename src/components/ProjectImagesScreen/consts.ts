@@ -52,3 +52,18 @@ export const markedConfirmMessage = (count: number): string =>
 
 /** Said when a batch stopped part way, so some marked images remain. */
 export const SOME_DELETED_TEXT = "SOME NOT DELETED";
+
+/**
+ * Tiles drawn at a time. The whole project is listed up front, but a thousand
+ * tiles at once is a thousand pictures to fetch.
+ */
+export const PROJECT_SHOWN_STEP = 60;
+
+/** The order the sheet is in, by when Roboflow took each image. */
+export type ProjectOrder = "newest" | "oldest";
+
+/** The word on the order button for each order. */
+export const PROJECT_ORDER_TEXT: Record<ProjectOrder, string> = {
+  newest: "NEWEST",
+  oldest: "OLDEST",
+};
