@@ -73,6 +73,7 @@ export const streamRegionInClip = (
     stream.width,
     stream.height,
     view.center,
+    view.side,
   );
   const clipSide = side * scale;
   if (clipSide < INPUT_SIZE - NATIVE_PIXEL_SLACK) {

@@ -322,6 +322,7 @@ const RadarScreen = () => {
           frame={scan?.frame ?? videoSize ?? viewportSize}
           viewport={viewportSize}
           center={scan?.center}
+          side={scan?.side}
         />
       ) : sceneMode ? (
         <SceneView

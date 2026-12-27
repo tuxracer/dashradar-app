@@ -180,8 +180,14 @@ export const mapBoxToViewport = (
 export const scanRegionBox = (
   frame: Size,
   center?: FramePoint,
+  requestedSide?: number,
 ): NormalizedBox => {
-  const { sx, sy, side } = centerCropRegion(frame.width, frame.height, center);
+  const { sx, sy, side } = centerCropRegion(
+    frame.width,
+    frame.height,
+    center,
+    requestedSide,
+  );
   return {
     xmin: sx / frame.width,
     ymin: sy / frame.height,

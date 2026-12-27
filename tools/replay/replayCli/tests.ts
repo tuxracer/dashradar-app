@@ -14,9 +14,9 @@ const usageError = (argv: string[]): string | undefined => {
 };
 
 describe("parseReplayArgs", () => {
-  it("scores both arms unless one is named", () => {
+  it("scores the default arms unless one is named", () => {
     const both = parseReplayArgs([...BASE, "--weights", "m.onnx"]);
-    expect(both.arms).toEqual(["centered", "sweep"]);
+    expect(both.arms).toEqual(["centered", "sweep", "look"]);
     const one = parseReplayArgs([
       ...BASE,
       "--weights",

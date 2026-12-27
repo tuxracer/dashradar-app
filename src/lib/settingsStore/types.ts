@@ -95,6 +95,11 @@ export type Settings = {
   scanIntervalIndicator: boolean;
   /** Whether a status-bar pill shows the size of the frames the camera grants. */
   resolutionIndicator: boolean;
+  /**
+   * Whether the scan after a weak sighting is spent on a closer look at it, in
+   * native camera pixels, so a distant vehicle can clear the alert threshold.
+   */
+  secondLook: boolean;
   /** Whether the camera is asked for a 4K frame instead of the usual size. */
   fourKStream: boolean;
   /**
@@ -188,6 +193,7 @@ export type DeveloperOptions = Pick<
   | "scanIntervalIndicator"
   | "resolutionIndicator"
   | "fourKStream"
+  | "secondLook"
   | "sweepScan"
   | "cameraPreview"
   | "detectionView"
@@ -283,6 +289,7 @@ const FIELD_VALIDATORS: {
   scanIntervalIndicator: isBoolean,
   resolutionIndicator: isBoolean,
   fourKStream: isBoolean,
+  secondLook: isBoolean,
   sweepScan: isBoolean,
   cameraPreview: isBoolean,
   detectionView: isBoolean,

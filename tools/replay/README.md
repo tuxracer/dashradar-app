@@ -2,13 +2,17 @@
 
 Scores how many seconds of warning the detector gives on recorded drives. It
 replays each clip through the app's own scan pipeline on a simulated clock and
-compares two configurations ("arms"):
+compares configurations ("arms"):
 
 - `centered`: the sweep switched off. The phone grants a 1024x1024 stream and
   every scan shrinks the whole square to the model's 512x512 input.
 - `sweep`: what the app does today. The phone grants a 1920x1080 stream and
   each scan reads one of two full-height squares, left then right, so the sides
   of the road are read too.
+- `look`: the sweep with second looks on. A sighting too weak to alert on earns
+  the next scan, a smaller square of the clip's own pixels around it.
+- `look-4k`: the same on a 3840x2160 stream. It needs 4K clips, so it runs only
+  when named.
 
 Everything that decides the score is imported from `src/`: the pacing rule, the
 scene-change gate, the sweep, the decode, the confidence filter, the
@@ -27,7 +31,7 @@ pnpm replay --weights model.onnx --labels labels.json --clips-dir clips
 
 | Option                 | Default              | Meaning                                                 |
 | ---------------------- | -------------------- | ------------------------------------------------------- |
-| `--arm`                | `both`               | `centered`, `sweep`, or `both`                          |
+| `--arm`                | `all`                | `centered`, `sweep`, `look`, `look-4k`, or `all`        |
 | `--round-trip-ms`      | `587.5`              | Capture to result on the phone being emulated           |
 | `--skip-round-trip-ms` | `50`                 | The same for a scan the scene-change gate skipped       |
 | `--threshold`          | the app's            | Confidence a detection needs to reach the driver        |
@@ -77,12 +81,13 @@ with no passes is a no-patrol clip; it only counts toward false alarms.
   scene-change gate answered without it.
 - **Busy** is model runs times the round trip, as a share of the footage. This
   is the number the thermal budget is stated in. The two arms should match
-  closely; the sweep changes where a scan looks, not how often one runs.
+  closely; the sweep and second looks change where a scan looks, not how often
+  one runs.
 
 The report file adds a per-clip breakdown, the warning measured from the full
 alert instead of the first contact, and the timeline of every scan (when it
 landed, which view it read, whether the model ran, the signal after it, and the
-strongest score that cleared the threshold).
+strongest score the model gave, weak sightings included on a look arm).
 
 ## What is emulated, and what is not
 
@@ -99,8 +104,8 @@ strongest score that cleared the threshold).
   ignored, so this tool says nothing about how fast a phone runs it. Pick the
   phone with `--round-trip-ms`.
 - **The scene-change gate keeps one baseline per square.** A scan is compared
-  with the last scan of the same square the model ran on. Any square that has
-  not run the model for 10 seconds is forced to.
+  with the last scan of the same square the model ran on. A look always runs
+  the model. Any square that has not run the model for 10 seconds is forced to.
 - **Scores can differ slightly from the phone.** ffmpeg's decoder and scaler are
   not the browser's, and the CPU runs the graph in different arithmetic than
   WebGPU. If the fp16 export will not load on the CPU, score with the fp32

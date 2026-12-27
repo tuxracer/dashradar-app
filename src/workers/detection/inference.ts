@@ -20,16 +20,19 @@ export type FramePoint = { x: number; y: number };
 
 /**
  * The square drawn onto the model input, matching the fill-with-center-crop
- * resize the model trains with: the frame's short edge, never less, so nothing
- * the model reads is upscaled. `center` moves it off the frame's middle, and the
- * square is slid back inside the frame rather than padded near an edge.
+ * resize the model trains with. The frame's whole short edge unless `side`
+ * asks for a smaller square, which is never larger than the frame. `center`
+ * moves it off the frame's middle, and the square is slid back inside the frame
+ * rather than padded near an edge.
  */
 export const centerCropRegion = (
   width: number,
   height: number,
   center?: FramePoint,
+  requestedSide?: number,
 ): { sx: number; sy: number; side: number } => {
-  const side = Math.min(width, height);
+  const shortEdge = Math.min(width, height);
+  const side = Math.min(shortEdge, requestedSide ?? shortEdge);
   const clampOrigin = (wanted: number, extent: number) =>
     Math.min(Math.max(0, wanted), extent - side);
   return {
@@ -41,16 +44,22 @@ export const centerCropRegion = (
 
 /**
  * Map a box normalized to the crop back into full-frame coordinates, which is
- * what every consumer downstream works in. `center` must match the value the
- * crop was taken with or the boxes land in the wrong place.
+ * what every consumer downstream works in. `center` and `side` must match the
+ * values the crop was taken with or the boxes land in the wrong place.
  */
 export const mapCropBoxToFrame = (
   box: NormalizedBox,
   frameWidth: number,
   frameHeight: number,
   center?: FramePoint,
+  requestedSide?: number,
 ): NormalizedBox => {
-  const { sx, sy, side } = centerCropRegion(frameWidth, frameHeight, center);
+  const { sx, sy, side } = centerCropRegion(
+    frameWidth,
+    frameHeight,
+    center,
+    requestedSide,
+  );
   return {
     xmin: (sx + box.xmin * side) / frameWidth,
     ymin: (sy + box.ymin * side) / frameHeight,

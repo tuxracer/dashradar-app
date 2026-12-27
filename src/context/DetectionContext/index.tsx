@@ -67,6 +67,7 @@ export const DetectionProvider = ({
     throttleInference,
     sceneChangeGate,
     sweepScan,
+    secondLook,
     confidenceThreshold,
     consoleDiagnostics,
     saveDetections,
@@ -129,6 +130,7 @@ export const DetectionProvider = ({
       throttled: throttleInference,
       sceneGate: sceneChangeGate,
       sweep: sweepScan,
+      secondLook,
       confidenceThreshold,
       consoleDiagnostics,
     });
@@ -138,6 +140,7 @@ export const DetectionProvider = ({
     throttleInference,
     sceneChangeGate,
     sweepScan,
+    secondLook,
     confidenceThreshold,
     consoleDiagnostics,
     savingDetections,

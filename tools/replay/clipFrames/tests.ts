@@ -61,6 +61,25 @@ describe("streamRegionInClip", () => {
     ).toEqual({ x: 840, y: 0, side: 1_080 });
   });
 
+  it("cuts a look from the clip's own pixels at the stream's scale", () => {
+    const look = {
+      kind: "look",
+      center: { x: 0.5, y: 0.5 },
+      side: 512,
+    } as const;
+    // A 4K clip standing in for a 1080p stream has two clip pixels per stream
+    // pixel, so the look reads 1024 of them.
+    expect(streamRegionInClip(UHD, SWEEP_ARM.stream, look)).toEqual({
+      x: 1_408,
+      y: 568,
+      side: 1_024,
+    });
+    // A 720p clip has too few to be that look without upscaling.
+    expect(
+      errorCode(() => streamRegionInClip(HD, SWEEP_ARM.stream, look)),
+    ).toBe("WOULD_UPSCALE");
+  });
+
   it("refuses a view that covers fewer clip pixels than the model's input", () => {
     expect(
       errorCode(() => streamRegionInClip(SMALL, SWEEP_ARM.stream, LEFT)),

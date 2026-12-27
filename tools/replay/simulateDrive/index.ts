@@ -7,7 +7,13 @@ import {
 import { pacingDelay, SCENE_GATE_MAX_SKIP_MS } from "@/lib/detectionEngine";
 import { createDetectionTracker } from "@/lib/detectionTracker";
 import { hudSignal } from "@/lib/radarSignal";
-import { centeredView, sweepView } from "@/lib/scanPlanner";
+import {
+  initialPlannerState,
+  LOOK_CANDIDATE_FLOOR,
+  observeScan,
+  observeSkip,
+  planView,
+} from "@/lib/scanPlanner";
 import { compareScenes, sceneSignature } from "@/lib/sceneChange";
 import type { SceneSignature } from "@/lib/sceneChange";
 import { INPUT_SIZE } from "@/workers/detection/consts";
@@ -60,24 +66,29 @@ export const simulateDrive = async ({
   infer: InferFrame;
 }): Promise<DriveSimulation> => {
   const durationMs = durationSec * MS_PER_SEC;
+  // Weak sightings are decoded only where something reads them.
+  const floor = arm.secondLook
+    ? Math.min(threshold, LOOK_CANDIDATE_FLOOR)
+    : threshold;
   const tracker = createDetectionTracker();
   // Keyed per position, as the app's gate is: two squares never look alike.
   const gate = new Map<string, GateBaseline>();
   const timeline: TimelineEntry[] = [];
-  let turn = 0;
+  let planner = initialPlannerState();
   let signal = 0;
   let modelRuns = 0;
   let skips = 0;
   let capturedAtMs = 0;
 
   while (capturedAtMs < durationMs) {
-    const view = arm.sweep ? sweepView(turn, arm.stream) : centeredView();
+    const view = planView(planner, arm.stream, arm);
     const viewKey = `${view.center.x}:${view.center.y}`;
-    turn += 1;
     const { rgba512 } = await scan(view, capturedAtMs / MS_PER_SEC);
     const signature = sceneSignature(inputImageData(rgba512));
     const baseline = gate.get(viewKey);
+    // A look is aimed at a spot, so two of them are not the same picture.
     const ran =
+      view.kind === "look" ||
       baseline === undefined ||
       capturedAtMs - baseline.ranAtMs >= SCENE_GATE_MAX_SKIP_MS ||
       compareScenes(baseline.signature, signature).changed;
@@ -90,24 +101,44 @@ export const simulateDrive = async ({
 
     let topScore = 0;
     if (ran) {
-      const raw = await infer(rgba512, threshold);
+      const raw = await infer(rgba512, floor);
       const { width, height } = arm.stream;
       const inFrame = raw.map((detection) => ({
         ...detection,
-        box: mapCropBoxToFrame(detection.box, width, height, view.center),
+        box: mapCropBoxToFrame(
+          detection.box,
+          width,
+          height,
+          view.center,
+          view.side,
+        ),
       }));
       const sightings = enrichDetections(
         inFrame,
-        threshold,
-        scanRegionBox(arm.stream, view.center),
+        floor,
+        scanRegionBox(arm.stream, view.center, view.side),
       );
-      const { tracks } = tracker.update(sightings, landedAtMs);
+      // Only what clears the real threshold reaches the tracker and the meter.
+      const confirmed = sightings.filter((d) => d.score >= threshold);
+      const { tracks } = tracker.update(confirmed, landedAtMs);
       signal = hudSignal(buildHudModel(tracks), threshold);
       topScore = sightings.reduce((top, d) => Math.max(top, d.score), 0);
-      gate.set(viewKey, { signature, ranAtMs: landedAtMs });
+      planner = observeScan(
+        planner,
+        view,
+        arm.stream,
+        sightings,
+        threshold,
+        landedAtMs,
+        arm,
+      );
+      if (view.kind !== "look") {
+        gate.set(viewKey, { signature, ranAtMs: landedAtMs });
+      }
       modelRuns += 1;
     } else {
       // A skip publishes nothing, so the meter holds what it showed.
+      planner = observeSkip(planner);
       skips += 1;
     }
 

@@ -113,6 +113,7 @@ export const createSettingsStore = (): SettingsStore => {
           scanIntervalIndicator: stored.scanIntervalIndicator,
           resolutionIndicator: stored.resolutionIndicator,
           fourKStream: stored.fourKStream,
+          secondLook: stored.secondLook,
           sweepScan: stored.sweepScan,
           cameraPreview: stored.cameraPreview,
           detectionView: stored.detectionView,

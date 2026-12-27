@@ -82,6 +82,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "secondLook",
+    toggle: "toggleSecondLook",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "sweepScan",
     toggle: "toggleSweepScan",
     fresh: true,
@@ -205,6 +211,7 @@ describe("SettingsContext", () => {
       scanIntervalIndicator: false,
       resolutionIndicator: false,
       fourKStream: false,
+      secondLook: false,
       sweepScan: true,
       cameraPreview: false,
       detectionView: false,

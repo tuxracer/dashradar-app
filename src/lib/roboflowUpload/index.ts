@@ -338,10 +338,16 @@ const ratingOf = ({ tags }: QueuedSample): Rating =>
 const cropToScannedSquare = async (
   image: Blob,
   center?: FramePoint,
+  requestedSide?: number,
 ): Promise<SquareCrop> => {
   const bitmap = await createImageBitmap(image);
   const frame = { width: bitmap.width, height: bitmap.height };
-  const region = centerCropRegion(frame.width, frame.height, center);
+  const region = centerCropRegion(
+    frame.width,
+    frame.height,
+    center,
+    requestedSide,
+  );
   const side = Math.round(region.side);
   const canvas = document.createElement("canvas");
   canvas.width = side;
@@ -757,7 +763,9 @@ export const createRoboflowUploader = ({
     ];
     // A frame that cannot be cropped still uploads, whole and unlabeled: its
     // boxes have no square to be placed in, and the tag carries the verdict.
-    const square = await crop(image, capture.center).catch(() => undefined);
+    const square = await crop(image, capture.center, capture.side).catch(
+      () => undefined,
+    );
     const annotation =
       verdict && square
         ? buildVocAnnotation(

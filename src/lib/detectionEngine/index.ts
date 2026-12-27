@@ -35,6 +35,7 @@ import {
 import type { SessionEvent, SessionEventKind } from "@/lib/crashSentinel";
 import {
   CONFIDENCE_THRESHOLD,
+  enrichDetections,
   FAINT_THRESHOLD,
   scanRegionBox,
 } from "@/lib/detection";
@@ -46,7 +47,13 @@ import type { DetectionTelemetry } from "@/lib/detectionTelemetry";
 import { createDetectionTracker } from "@/lib/detectionTracker";
 import type { Contact } from "@/lib/processDetectionResult";
 import { processDetectionResult } from "@/lib/processDetectionResult";
-import { centeredView, sweepView } from "@/lib/scanPlanner";
+import {
+  LOOK_CANDIDATE_FLOOR,
+  initialPlannerState,
+  observeScan,
+  observeSkip,
+  planView,
+} from "@/lib/scanPlanner";
 import type { ScanView } from "@/lib/scanPlanner";
 import { waitForServiceWorkerControl } from "@/lib/serviceWorker";
 import { screenWakeLock } from "@/lib/wakeLock";
@@ -126,6 +133,7 @@ const captureModelInput = (
     source.width,
     source.height,
     view.center,
+    view.side,
   );
   return createImageBitmap(video, sx, sy, side, side, {
     resizeWidth: INPUT_SIZE,
@@ -186,6 +194,7 @@ export const createDetectionEngine = ({
     throttled: true,
     sceneGate: true,
     sweep: false,
+    secondLook: false,
     // Only until the settings push the value in force, before any scan.
     confidenceThreshold: CONFIDENCE_THRESHOLD,
     consoleDiagnostics: false,
@@ -232,8 +241,11 @@ export const createDetectionEngine = ({
     | undefined;
   // Recreated on every pump stop, so a resumed session re-earns confirmation.
   let tracker = createDetectionTracker();
-  /** Which sweep position the next scan reads; stepped once per reply. */
-  let sweepTurn = 0;
+  /**
+   * Where the next scan looks; stepped once per reply and reset with the
+   * tracker, since a pause can sit on any amount of unobserved road.
+   */
+  let planner = initialPlannerState();
 
   /** One emission per completed scan, feeding the identity stream below. */
   const rawDetections = new Subject<RawDetections>();
@@ -560,6 +572,7 @@ export const createDetectionEngine = ({
     const scannedAt = lastScanAt.get(viewKey(view));
     return (
       !sceneGate ||
+      view.kind === "look" ||
       scannedAt === undefined ||
       performance.now() - scannedAt >= SCENE_GATE_MAX_SKIP_MS
     );
@@ -733,7 +746,7 @@ export const createDetectionEngine = ({
         recordWasmHeap(message.wasmHeapBytes);
         recordEvent("skip");
         if (postedFrame) {
-          sweepTurn += 1;
+          planner = observeSkip(planner);
         }
         // A skip publishes nothing: a frame that did not change cannot have lost
         // what the last one found, and coasting the tracker would drop it.
@@ -762,12 +775,32 @@ export const createDetectionEngine = ({
           ? scanRegionBox(
               { width: frame.width, height: frame.height },
               frame.view.center,
+              frame.view.side,
             )
           : undefined;
-        const { confidenceThreshold } = settings$.value;
+        const { confidenceThreshold, sweep, secondLook } = settings$.value;
         if (frame) {
-          lastScanAt.set(viewKey(frame.view), at);
-          sweepTurn += 1;
+          // A look is always scanned, so there is no clock to keep for it, and
+          // one entry per place ever looked at would grow all drive.
+          if (frame.view.kind !== "look") {
+            lastScanAt.set(viewKey(frame.view), at);
+          }
+          // The planner alone sees the weak sightings. processDetectionResult
+          // below filters at the real threshold, so none of them reaches the
+          // tracker, the meter, or the beeper.
+          planner = observeScan(
+            planner,
+            frame.view,
+            { width: frame.width, height: frame.height },
+            enrichDetections(
+              message.detections,
+              Math.min(confidenceThreshold, LOOK_CANDIDATE_FLOOR),
+              scanRegion,
+            ),
+            confidenceThreshold,
+            at,
+            { sweep, secondLook },
+          );
         }
         const result = processDetectionResult({
           detections: message.detections,
@@ -789,6 +822,7 @@ export const createDetectionEngine = ({
             tracks: result.tracked,
             frame: { width: frame.width, height: frame.height },
             center: frame.view.center,
+            side: frame.view.side,
             view: frame.view.kind,
             at,
           };
@@ -810,6 +844,7 @@ export const createDetectionEngine = ({
             trigger: "detection",
             image: message.frame,
             center: frame.view.center,
+            side: frame.view.side,
             confidenceThreshold: settings$.value.confidenceThreshold,
             model: reportedModel,
             detections: result.detections,
@@ -930,6 +965,7 @@ export const createDetectionEngine = ({
       // across the capture's await.
       const {
         sweep,
+        secondLook,
         includeContact,
         saveDetections,
         confidenceThreshold,
@@ -941,7 +977,7 @@ export const createDetectionEngine = ({
       // A cutout and a saved frame both need the picture the boxes map onto.
       const wholeFrame = includeContact || includeFrame;
       const viewFor = (source: Size) =>
-        sweep ? sweepView(sweepTurn, source) : centeredView();
+        planView(planner, source, { sweep, secondLook });
       return captureFrame(video, viewFor, !wholeFrame).pipe(
         switchMap(({ frame, captureMs, source, view }) =>
           merge(
@@ -965,13 +1001,16 @@ export const createDetectionEngine = ({
                   includeCrop: includeContact,
                   includeFrame,
                   center: view.center,
+                  side: view.side,
                   source: wholeFrame ? undefined : source,
                   // Decoded lower than the real threshold, which is applied
                   // on this side: the meter's idle word reads the faint
-                  // sightings in between.
+                  // sightings in between, and the planner reads them for what
+                  // is worth a second look.
                   confidenceThreshold: Math.min(
                     confidenceThreshold,
                     FAINT_THRESHOLD,
+                    LOOK_CANDIDATE_FLOOR,
                   ),
                   forceScan: forceScan(sceneGate, view),
                 },
@@ -1110,7 +1149,7 @@ export const createDetectionEngine = ({
     // A pause of any length can sit between these two frames, so a resumed
     // session re-earns confirmation and scans rather than measuring.
     tracker = createDetectionTracker();
-    sweepTurn = 0;
+    planner = initialPlannerState();
     lastScanAt.clear();
     lastReplyAt = undefined;
     if (snapshot$.value.status === "running") {
@@ -1127,7 +1166,7 @@ export const createDetectionEngine = ({
     fileProgress.clear();
     debug = INITIAL_DEBUG;
     tracker = createDetectionTracker();
-    sweepTurn = 0;
+    planner = initialPlannerState();
     lastScanAt.clear();
     lastReplyAt = undefined;
     active$.next(true);

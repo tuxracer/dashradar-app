@@ -116,6 +116,8 @@ export type WorkerRequest =
        * a view is only ever compared against its own last scan.
        */
       center?: FramePoint;
+      /** Edge of that square in frame pixels; the whole short edge when absent. */
+      side?: number;
       /**
        * Size of the video frame `frame` was cut from, present only when the sender
        * already cropped and scaled. The worker then scales the bitmap straight on
@@ -170,6 +172,7 @@ export const isWorkerRequest = (value: unknown): value is WorkerRequest => {
     (value.includeCrop === undefined || isBoolean(value.includeCrop)) &&
     (value.includeFrame === undefined || isBoolean(value.includeFrame)) &&
     (value.center === undefined || isFramePoint(value.center)) &&
+    (value.side === undefined || isNumber(value.side)) &&
     (value.source === undefined || isFrameSize(value.source)) &&
     isNumber(value.confidenceThreshold) &&
     (value.forceScan === undefined || isBoolean(value.forceScan))
