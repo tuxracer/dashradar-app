@@ -6,14 +6,18 @@ type ReadAnnotation = (
 ) => Promise<{ annotation?: ProjectAnnotation } | undefined>;
 
 /**
- * The boxes annotated on one project image, once Roboflow has been asked. One
- * request per image looked at, since the listing carries only counts.
+ * The boxes annotated on one project image: undefined until Roboflow has
+ * answered, null if it had none to give. One request per image looked at,
+ * since the listing carries only counts.
  */
 export const useProjectAnnotation = (
   id: string | undefined,
   read: ReadAnnotation | undefined,
-): ProjectAnnotation | undefined => {
-  const [held, setHeld] = useState<{ id: string; of?: ProjectAnnotation }>();
+): ProjectAnnotation | null | undefined => {
+  const [held, setHeld] = useState<{
+    id: string;
+    of: ProjectAnnotation | null;
+  }>();
   useEffect(() => {
     if (id === undefined || !read) {
       return;
@@ -21,7 +25,7 @@ export const useProjectAnnotation = (
     let cancelled = false;
     void read(id).then((details) => {
       if (!cancelled) {
-        setHeld({ id, of: details?.annotation });
+        setHeld({ id, of: details?.annotation ?? null });
       }
     });
     return () => {
@@ -29,7 +33,7 @@ export const useProjectAnnotation = (
     };
   }, [id, read]);
   // Never the last image's boxes over the next image's picture.
-  return held?.id === id ? held?.of : undefined;
+  return held !== undefined && held.id === id ? held.of : undefined;
 };
 
 type AnnotationBoxesProps = {

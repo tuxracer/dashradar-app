@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectImagesScreen } from "@/components/ProjectImagesScreen";
+import { detectionCrop } from "@/components/ProjectReview";
 import { SampleUploadProvider } from "@/context/SampleUploadContext";
 import { SettingsProvider, STORAGE_KEY } from "@/context/SettingsContext";
 import { PROJECT_PAGE_SIZE } from "@/lib/roboflowUpload";
@@ -429,7 +430,7 @@ describe("ProjectImagesScreen", () => {
     expect(detail().getByText(/frame-0\.jpg/)).toBeInTheDocument();
   });
 
-  it("draws the boxes annotated on the opened image, and on the one under review", async () => {
+  it("draws the boxes annotated on the opened image, and crops to them under review", async () => {
     const user = renderProject(projectOf(2, boxed), {
       readProjectImage: async (id) => ({
         original: `https://given/${id}.jpg`,
@@ -451,10 +452,37 @@ describe("ProjectImagesScreen", () => {
         .queryByTestId("annotation-boxes")
         ?.querySelectorAll("rect");
     await vi.waitFor(() => expect(boxesIn("project-detail")).toHaveLength(1));
+    // The reviewer shows what is boxed instead, at the model's resolution:
+    // a 40px box of a 100px picture is 205 of the model's 512.
     await user.click(screen.getByTestId("project-review-open"));
-    swipe(1);
-    // The second image's boxes, never the first's carried over.
-    await vi.waitFor(() => expect(boxesIn("review-stage")).toHaveLength(3));
+    const crop = await screen.findByTestId("review-crop");
+    expect(crop).toHaveAttribute("width", "205");
+    expect(screen.queryByTestId("review-picture")).toBeNull();
+  });
+
+  it("fits the crop around every box, clipped to the picture", () => {
+    expect(
+      detectionCrop({
+        width: 1000,
+        height: 500,
+        boxes: [
+          { label: "police", xmin: 100, ymin: 100, xmax: 300, ymax: 200 },
+          // Runs off the right edge.
+          { label: "police", xmin: 800, ymin: 50, xmax: 1100, ymax: 150 },
+        ],
+      }),
+    ).toMatchObject({ sx: 100, sy: 50, sw: 900, sh: 150 });
+  });
+
+  it("has no crop for a picture with nothing boxed, or a box with no area", () => {
+    expect(detectionCrop({ width: 10, height: 10, boxes: [] })).toBeUndefined();
+    expect(
+      detectionCrop({
+        width: 10,
+        height: 10,
+        boxes: [{ label: "x", xmin: 5, ymin: 5, xmax: 5, ymax: 9 }],
+      }),
+    ).toBeUndefined();
   });
 
   it("reviews only the images with something boxed on them", async () => {
