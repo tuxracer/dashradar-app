@@ -171,10 +171,29 @@ describe("createDetectionSaver", () => {
 });
 
 describe("savedFileName", () => {
+  const at = new Date(2026, 0, 5, 9, 3, 7, 4);
+
   it("zero-pads local time so names sort in the order they were taken", () => {
-    const early = savedFileName(new Date(2026, 0, 5, 9, 3, 7, 4), "detection");
-    const late = savedFileName(new Date(2026, 10, 5, 9, 3, 7, 4), "detection");
+    const early = savedFileName(at, capture());
+    const late = savedFileName(new Date(2026, 10, 5, 9, 3, 7, 4), capture());
     expect(early).toMatch(/-20260105-090307-004\.jpg$/);
     expect(early < late).toBe(true);
+  });
+
+  it("says when the frame came from a second look, and from a 4K one", () => {
+    const look = { ...capture(), side: 512 };
+    expect(
+      savedFileName(at, { ...look, frame: { width: 1920, height: 1080 } }),
+    ).toMatch(/-004-look\.jpg$/);
+    expect(
+      savedFileName(at, { ...look, frame: { width: 3840, height: 2160 } }),
+    ).toMatch(/-004-look-4k\.jpg$/);
+    // A 4K frame alone is not a look: the full view shrinks it like any other.
+    expect(
+      savedFileName(at, {
+        ...capture(),
+        frame: { width: 3840, height: 2160 },
+      }),
+    ).toMatch(/-004\.jpg$/);
   });
 });
