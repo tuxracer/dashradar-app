@@ -60,7 +60,7 @@ const renderLog = (
     labelProjectImage: async () => "rated" as const,
     removeProjectImage: async () => undefined,
     removeProjectImages: async () => ({ removed: [] }),
-    countElsewhere: async () => elsewhere,
+    countMissing: async () => elsewhere,
     copyLog,
     readLog,
   };

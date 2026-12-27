@@ -18,6 +18,7 @@ import {
   OFFER_CUTOUT_SCALE,
   PROJECT_DELETE_BATCH,
   PROJECT_IMAGE_FIELDS,
+  PROJECT_PAGE_SIZE,
   ROBOFLOW_API_ORIGIN,
   ROBOFLOW_BATCH_NAME,
   ROBOFLOW_SOURCE_ORIGIN,
@@ -465,6 +466,35 @@ export const parseAnnotation = (
   };
 };
 
+/** The id of every image a project holds, read a page at a time. */
+const projectImageIds = async (
+  fetchFn: typeof fetch,
+  target: RoboflowTarget,
+): Promise<Set<string>> => {
+  const held = new Set<string>();
+  for (let offset = 0; ; ) {
+    const page = await listProjectImages(
+      fetchFn,
+      target,
+      offset,
+      PROJECT_PAGE_SIZE,
+    );
+    if ("failure" in page) {
+      throw new UploadError(page.failure);
+    }
+    for (const { id } of page.images) {
+      held.add(id);
+    }
+    offset += page.images.length;
+    if (
+      page.images.length < PROJECT_PAGE_SIZE ||
+      (page.total !== undefined && offset >= page.total)
+    ) {
+      return held;
+    }
+  }
+};
+
 /** Asks Roboflow where one image's pictures are and what is annotated on it. */
 const readImageUrls = async (
   fetchFn: typeof fetch,
@@ -697,14 +727,16 @@ export const createIndexedDbSampleStore = (): SampleStore => {
 };
 
 /**
- * Whether a logged frame landed in a project other than the one named and
- * still has the picture it would be sent again from.
+ * Whether a logged frame landed, still has the picture it would be sent again
+ * from, and is not among the images a project holds.
  */
-export const isElsewhere = (
-  { outcome, original, project }: UploadLogEntry,
-  current: string,
+export const isMissing = (
+  { outcome, original, imageId }: UploadLogEntry,
+  held: ReadonlySet<string>,
 ): boolean =>
-  outcome === "uploaded" && original === true && project !== current;
+  outcome === "uploaded" &&
+  original === true &&
+  (imageId === undefined || !held.has(imageId));
 
 const isLoggedOriginal = (value: unknown): value is LoggedOriginal =>
   isPlainObject(value) &&
@@ -763,7 +795,7 @@ export const createIndexedDbUploadLog = (): UploadLog => {
       );
       return isLoggedOriginal(held) ? held : undefined;
     },
-    elsewhere: async (project) => {
+    missing: async (held) => {
       const entries = await store("readonly");
       return new Promise<number[]>((resolve, reject) => {
         const seqs: number[] = [];
@@ -781,7 +813,7 @@ export const createIndexedDbUploadLog = (): UploadLog => {
           if (
             isUploadLogEntry(value) &&
             typeof cursor.key === "number" &&
-            isElsewhere(value, project)
+            isMissing(value, held)
           ) {
             seqs.push(cursor.key);
           }
@@ -1252,13 +1284,17 @@ export const createRoboflowUploader = ({
         return { failure: isUploadError(error) ? error.code : "offline" };
       }
     },
-    countElsewhere: async () =>
-      target
-        ? log
-            .elsewhere(`${target.workspace}/${target.project}`)
-            .then((seqs) => seqs.length)
-            .catch(() => 0)
-        : 0,
+    countMissing: async () => {
+      if (!target) {
+        return 0;
+      }
+      try {
+        const held = await projectImageIds(fetchFn, target);
+        return (await log.missing(held)).length;
+      } catch {
+        return 0;
+      }
+    },
     copyLog: async (onProgress) => {
       const progress = { copied: 0, skipped: 0, of: 0 };
       const destination = target;
@@ -1268,14 +1304,15 @@ export const createRoboflowUploader = ({
       copying = true;
       try {
         const place = `${destination.workspace}/${destination.project}`;
-        const seqs = await log.elsewhere(place);
+        const held = await projectImageIds(fetchFn, destination);
+        const seqs = await log.missing(held);
         progress.of = seqs.length;
         onProgress?.({ ...progress });
         for (const seq of seqs) {
           const entry = await log.get(seq);
           const original = entry && (await log.original(seq));
           // Read again: one deleted or moved since the list was made is left.
-          if (!entry || !original || !isElsewhere(entry, place)) {
+          if (!entry || !original || !isMissing(entry, held)) {
             progress.skipped += 1;
             onProgress?.({ ...progress });
             continue;
@@ -1318,8 +1355,11 @@ export const createRoboflowUploader = ({
           onProgress?.({ ...progress });
         }
         return progress;
-      } catch {
-        return { ...progress, failure: "rejected" };
+      } catch (error) {
+        return {
+          ...progress,
+          failure: isUploadError(error) ? error.code : "rejected",
+        };
       } finally {
         copying = false;
       }

@@ -151,10 +151,10 @@ export type UploadLog = {
   /** The entry for an image Roboflow holds, if this device uploaded it. */
   find: (imageId: string) => Promise<LoggedUpload | undefined>;
   /**
-   * The keys of every landed frame with a kept picture that sits in some
-   * project other than the one named, oldest first.
+   * The keys of every landed frame with a kept picture whose image is not
+   * among the ids given, oldest first.
    */
-  elsewhere: (project: string) => Promise<number[]>;
+  missing: (held: ReadonlySet<string>) => Promise<number[]>;
   get: (seq: number) => Promise<LoggedUpload | undefined>;
   /** Record that an entry's frame now sits in another project, under a new id. */
   relocate: (seq: number, project: string, imageId: string) => Promise<void>;
@@ -431,13 +431,18 @@ export type RoboflowUploader = {
    * device's log: `offset` images in, `limit` at most.
    */
   readProject: (offset: number, limit: number) => Promise<ProjectPage>;
-  /** How many logged frames could be sent to the current project by `copyLog`. */
-  countElsewhere: () => Promise<number>;
   /**
-   * Send every logged frame that sits in another project to the current one,
-   * from the picture kept with it and under the rating it carries, moving
-   * each log entry over as its frame lands. One at a time, and safe to run
-   * again: a frame already moved is no longer elsewhere. Resolves once it has
+   * How many logged frames the current project does not hold, which `copyLog`
+   * would send. Asks Roboflow for the project's images, and judges by image
+   * id, not by the project's name: a project deleted and made again under the
+   * same name holds none of them. Zero if Roboflow could not be asked.
+   */
+  countMissing: () => Promise<number>;
+  /**
+   * Send every logged frame the current project does not hold, from the
+   * picture kept with it and under the rating it carries, moving each log
+   * entry over as its frame lands. One at a time, and safe to run again: a
+   * frame that landed is no longer missing. Resolves once it has
    * been through them all, or with the failure that stopped it.
    */
   copyLog: (
