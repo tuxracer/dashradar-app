@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownUp,
   Check,
@@ -12,7 +12,11 @@ import {
 import { AnnotationBoxes } from "@/components/AnnotationBoxes";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
-import { ProjectReview } from "@/components/ProjectReview";
+import {
+  ProjectReview,
+  REVIEW_MEASURE_CONCURRENCY,
+  smallestSeen,
+} from "@/components/ProjectReview";
 import {
   DELETE_CONFIRM_MESSAGE,
   DELETE_FAILED_TEXT,
@@ -436,6 +440,70 @@ export const ProjectImagesScreen = ({
     () => images.filter(({ id, labels }) => labels.length > 0 && !kept.has(id)),
     [images, kept],
   );
+  // What Roboflow said of each image the review has asked about, null for one
+  // it could not say anything of. Kept for the life of the screen, so the
+  // review is put in order once and the reviewer asks for nothing twice.
+  const [details, setDetails] = useState<
+    ReadonlyMap<string, ProjectImageDetails | null>
+  >(new Map());
+  // The review smallest box first: the detections with the least detail are
+  // the ones most worth a look. One not measured keeps its place at the end.
+  const reviewOrder = useMemo(() => {
+    const area = ({ id }: ProjectImage) => {
+      const annotation = details.get(id)?.annotation;
+      const seen = annotation && smallestSeen(annotation);
+      return seen ? seen.width * seen.height : Number.POSITIVE_INFINITY;
+    };
+    return reviewable.toSorted((a, b) => area(a) - area(b));
+  }, [reviewable, details]);
+  const readProjectImage = upload?.readProjectImage;
+  const readMeasured = useCallback(
+    async (id: string) => details.get(id) ?? (await readProjectImage?.(id)),
+    [details, readProjectImage],
+  );
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  // How far the measuring before a review has got, while it runs.
+  const [measuring, setMeasuring] = useState<{ done: number; of: number }>();
+  /** Asks Roboflow about every image not yet measured, then opens the review. */
+  const openReview = async () => {
+    if (!readProjectImage || measuring) {
+      return;
+    }
+    const waiting = reviewable.filter(({ id }) => !details.has(id));
+    if (waiting.length > 0) {
+      const found = new Map(details);
+      let done = 0;
+      setMeasuring({ done, of: waiting.length });
+      const next = waiting[Symbol.iterator]();
+      const work = async () => {
+        for (const { id } of next) {
+          const answer = await readProjectImage(id).catch(() => undefined);
+          // Closed while this was out: nothing left to report to.
+          if (!mounted.current) {
+            return;
+          }
+          found.set(id, answer ?? null);
+          done += 1;
+          setMeasuring({ done, of: waiting.length });
+        }
+      };
+      await Promise.all(
+        Array.from({ length: REVIEW_MEASURE_CONCURRENCY }, work),
+      );
+      if (!mounted.current) {
+        return;
+      }
+      setDetails(found);
+      setMeasuring(undefined);
+    }
+    setReviewing(0);
+  };
   const keep = (id: string, on: boolean) => {
     const after = new Set(kept);
     if (on) {
@@ -698,21 +766,17 @@ export const ProjectImagesScreen = ({
             <button
               type="button"
               data-testid="project-review-open"
-              onClick={() =>
-                setReviewing(
-                  Math.max(
-                    0,
-                    reviewable.findIndex(({ id }) => id === selected?.id),
-                  ),
-                )
-              }
+              disabled={measuring !== undefined}
+              onClick={() => void openReview()}
               className="flex min-h-14 items-center gap-2 rounded-xl border border-hud-amber px-4 text-base font-bold tracking-[0.12em] text-hud-amber transition active:scale-[0.97] motion-reduce:transition-none"
             >
               <GalleryHorizontal
                 className="h-5 w-5 shrink-0"
                 strokeWidth={2.5}
               />
-              REVIEW {reviewable.length}
+              {measuring
+                ? `MEASURING ${measuring.done} / ${measuring.of}`
+                : `REVIEW ${reviewable.length}`}
             </button>
           )}
           {images.length > 1 && (
@@ -964,18 +1028,18 @@ export const ProjectImagesScreen = ({
       )}
       {reviewing !== undefined && (
         <ProjectReview
-          images={reviewable}
+          images={reviewOrder}
           index={reviewing}
           total={reviewable.length}
           sending={sending}
-          readImage={upload?.readProjectImage}
+          readImage={readMeasured}
           onIndex={setReviewing}
           onRemove={removeReviewed}
           onKeep={keepReviewed}
           onClose={() => {
             // Back on the sheet with the image that was being looked at, and
             // with enough of the sheet drawn to hold it.
-            const last = reviewable.at(reviewing)?.id;
+            const last = reviewOrder.at(reviewing)?.id;
             const place = images.findIndex(({ id }) => id === last);
             setPicked(last);
             setShown((count) =>

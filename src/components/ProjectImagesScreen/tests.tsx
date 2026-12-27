@@ -308,6 +308,7 @@ describe("ProjectImagesScreen", () => {
     }));
     const user = renderProject(projectOf(3, boxed), { removeProjectImages });
     await user.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     await user.click(screen.getByTestId("review-remove"));
     // Declined: nothing is sent.
     expect(removeProjectImages).not.toHaveBeenCalled();
@@ -326,6 +327,7 @@ describe("ProjectImagesScreen", () => {
       removeProjectImages: async () => ({ removed: [], failure: "busy" }),
     });
     await user.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     await user.click(screen.getByTestId("review-remove"));
     expect(await screen.findByTestId("project-toast")).toHaveAttribute(
       "data-failed",
@@ -338,6 +340,7 @@ describe("ProjectImagesScreen", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = renderProject(projectOf(1, boxed));
     await user.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     await user.click(screen.getByTestId("review-remove"));
     await vi.waitFor(() =>
       expect(screen.queryByTestId("project-review")).toBeNull(),
@@ -347,6 +350,7 @@ describe("ProjectImagesScreen", () => {
   it("takes a kept image out of the review, and still has it out after reopening", async () => {
     const user = renderProject(projectOf(3, boxed));
     await user.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     await user.click(screen.getByTestId("review-keep"));
     expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 2");
     await user.click(screen.getByTestId("review-close"));
@@ -355,6 +359,7 @@ describe("ProjectImagesScreen", () => {
     cleanup();
     const again = renderProject(projectOf(3, boxed));
     await again.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 2");
   });
 
@@ -366,17 +371,49 @@ describe("ProjectImagesScreen", () => {
       "true",
     );
     await user.click(screen.getByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 1");
     await user.click(screen.getByTestId("review-close"));
     await user.click(screen.getAllByTestId("project-tile")[0]);
     await user.click(screen.getByTestId("project-keep"));
     await user.click(screen.getByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 2");
+  });
+
+  it("puts the review in order of smallest box first", async () => {
+    // Later images carry smaller boxes, so the date order is the wrong one.
+    const side = (id: string) => 60 - Number(id.replace("img", "")) * 20;
+    const user = renderProject(projectOf(3, boxed), {
+      readProjectImage: async (id) => ({
+        annotation: {
+          width: 100,
+          height: 100,
+          boxes: [
+            {
+              label: "police",
+              xmin: 0,
+              ymin: 0,
+              xmax: side(id),
+              ymax: side(id),
+            },
+          ],
+        },
+      }),
+    });
+    await user.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
+    await user.click(screen.getByTestId("review-close"));
+    // Back on the sheet at the image the review opened on: the smallest box.
+    expect(
+      within(screen.getByTestId("project-detail")).getByText(/frame-2\.jpg/),
+    ).toBeInTheDocument();
   });
 
   it("turns on a sideways swipe and not on a tap", async () => {
     renderProject(projectOf(3, boxed));
     fireEvent.click(await screen.findByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     const stage = screen.getByTestId("review-stage");
     fireEvent.pointerDown(stage, { pointerId: 1, clientX: 200 });
     fireEvent.pointerUp(stage, { pointerId: 1, clientX: 205 });
@@ -480,6 +517,7 @@ describe("ProjectImagesScreen", () => {
     // The reviewer shows what is boxed instead, at the model's resolution:
     // a 40px box of a 100px picture is 205 of the model's 512.
     await user.click(screen.getByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     const crop = await screen.findByTestId("review-crop");
     expect(crop).toHaveAttribute("width", "205");
     expect(screen.queryByTestId("review-picture")).toBeNull();
@@ -516,6 +554,7 @@ describe("ProjectImagesScreen", () => {
     );
     expect(await screen.findAllByTestId("project-tile")).toHaveLength(6);
     await user.click(screen.getByTestId("project-review-open"));
+    await screen.findByTestId("review-position");
     expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 3");
     swipe(1);
     await user.click(screen.getByTestId("review-close"));
