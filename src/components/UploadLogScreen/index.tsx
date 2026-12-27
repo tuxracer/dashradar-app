@@ -335,12 +335,15 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   // Frames this phone sent to some other project, which can be sent to the
   // one set now, and how far a run of sending them has got.
   const { roboflowProject } = useSettings();
-  const countElsewhere = upload?.countElsewhere;
+  const countMissing = upload?.countMissing;
   const [elsewhere, setElsewhere] = useState(0);
   const [copying, setCopying] = useState<CopyProgress>();
+  // Counts the runs finished here. Each count asks Roboflow for the whole
+  // project, so it is taken on opening and after a run, not on every edit.
+  const [copies, setCopies] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    void (countElsewhere?.() ?? Promise.resolve(0)).then((count) => {
+    void (countMissing?.() ?? Promise.resolve(0)).then((count) => {
       if (!cancelled) {
         setElsewhere(count);
       }
@@ -348,7 +351,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     return () => {
       cancelled = true;
     };
-  }, [countElsewhere, roboflowProject, uploaded, edits]);
+  }, [countMissing, roboflowProject, copies]);
 
   const frames = page?.frames ?? [];
   const selected = frames.find(({ seq }) => seq === picked) ?? frames[0];
@@ -427,6 +430,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     setCopying({ copied: 0, skipped: 0, of: elsewhere });
     void upload.copyLog(setCopying).then(({ copied, skipped, failure }) => {
       setCopying(undefined);
+      setCopies((count) => count + 1);
       setEdits((count) => count + 1);
       setToast({
         text: failure

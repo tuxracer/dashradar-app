@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import {
-  isElsewhere,
+  isMissing,
   buildVocAnnotation,
   createRoboflowUploader,
   offerCutoutRegion,
@@ -106,9 +106,9 @@ const memoryLog = (): UploadLog & {
       const found = [...held].find(([, entry]) => entry.imageId === imageId);
       return found && { ...found[1], seq: found[0] };
     },
-    elsewhere: async (project) =>
+    missing: async (heldIds) =>
       [...held]
-        .filter(([, entry]) => isElsewhere(entry, project))
+        .filter(([, entry]) => isMissing(entry, heldIds))
         .map(([seq]) => seq),
     get: async (seq) => {
       const entry = held.get(seq);
@@ -642,7 +642,7 @@ describe("createRoboflowUploader", () => {
       find: async () => {
         throw new Error("quota");
       },
-      elsewhere: async () => {
+      missing: async () => {
         throw new Error("quota");
       },
       get: async () => {
@@ -1238,56 +1238,76 @@ describe("copyLog", () => {
     at: 1,
     outcome: "uploaded" as const,
     rating: "unrated" as const,
-    project: "ws/old",
+    // The same name as the target: a project made again under its old name.
+    project: "ws/proj",
     imageId: `old-${name}`,
     ...more,
   });
+  /** A project holding the given image ids, which takes uploads as `new-N`. */
+  const project = (
+    held: string[],
+    refuse: (upload: number) => Response | undefined = () => undefined,
+  ) => {
+    let uploads = 0;
+    return harness((url) => {
+      if (url.pathname.endsWith("/search")) {
+        return json({
+          results: held.map((id) => ({ id })),
+          total: held.length,
+        });
+      }
+      if (url.pathname.endsWith("/upload")) {
+        uploads += 1;
+        const refused = refuse(uploads);
+        if (refused) {
+          return refused;
+        }
+        held.push(`new-${uploads}`);
+        return json({ success: true, id: `new-${uploads}` });
+      }
+      return json({ success: true });
+    });
+  };
+  const sent = (calls: { url: URL }[], end: string) =>
+    calls.filter(({ url }) => url.pathname.includes(end));
 
-  it("sends frames from another project to this one, each under its rating", async () => {
-    const { uploader, log, calls } = harness((url) => ok(url));
+  it("sends the frames the project does not hold, each under its rating, whatever the project is called", async () => {
+    const { uploader, log, calls } = project(["old-here.jpg"]);
     uploader.setTarget(TARGET);
+    await log.add(logged("here.jpg"), picture);
     await log.add(logged("a.jpg"), picture);
     await log.add(
       logged("b.jpg", { rating: "wrong", ratings: { wrong: "<w/>" } }),
       picture,
     );
-    expect(await uploader.countElsewhere()).toBe(2);
+    expect(await uploader.countMissing()).toBe(2);
     expect(await uploader.copyLog()).toEqual({ copied: 2, skipped: 0, of: 2 });
-    const paths = calls.map(({ url }) => url.pathname);
     // One upload each, and an annotation only for the rated one.
-    expect(paths.filter((path) => path.endsWith("/upload"))).toHaveLength(2);
-    expect(paths.filter((path) => path.includes("/annotate/"))).toHaveLength(1);
-    expect(paths.every((path) => path.startsWith("/ws/proj/"))).toBe(true);
-    const rated = calls.find(
-      ({ url }) =>
-        url.pathname.endsWith("/upload") &&
+    expect(sent(calls, "/upload")).toHaveLength(2);
+    expect(sent(calls, "/annotate/")).toHaveLength(1);
+    expect(
+      sent(calls, "/upload").filter(({ url }) =>
         url.searchParams.getAll("tag").includes("wrong"),
-    );
-    expect(rated).toBeDefined();
-    // The log now says where they are, so a second run finds nothing to send.
-    expect(log.entries.every(({ project }) => project === "ws/proj")).toBe(
-      true,
-    );
-    expect(await uploader.countElsewhere()).toBe(0);
+      ),
+    ).toHaveLength(1);
+    // The log now carries the new ids, so a second run finds nothing to send.
+    expect(await uploader.countMissing()).toBe(0);
   });
 
-  it("leaves alone what is already here, was refused, or has no picture kept", async () => {
-    const { uploader, log, calls } = harness((url) => ok(url));
+  it("leaves alone what was refused or has no picture kept", async () => {
+    const { uploader, log, calls } = project([]);
     uploader.setTarget(TARGET);
-    await log.add(logged("here.jpg", { project: "ws/proj" }), picture);
     await log.add(logged("refused.jpg", { outcome: "refused" }), picture);
     await log.add(logged("bare.jpg"));
-    expect(await uploader.countElsewhere()).toBe(0);
+    expect(await uploader.countMissing()).toBe(0);
     await uploader.copyLog();
-    expect(calls).toHaveLength(0);
+    expect(sent(calls, "/upload")).toHaveLength(0);
   });
 
   it("skips a frame Roboflow refuses and carries on, but stops when the key is refused", async () => {
-    let uploads = 0;
-    const refusing = harness((url) => {
-      uploads += 1;
-      return uploads === 1 ? json({}, 400) : ok(url);
-    });
+    const refusing = project([], (upload) =>
+      upload === 1 ? json({}, 400) : undefined,
+    );
     refusing.uploader.setTarget(TARGET);
     await refusing.log.add(logged("a.jpg"), picture);
     await refusing.log.add(logged("b.jpg"), picture);
@@ -1296,7 +1316,7 @@ describe("copyLog", () => {
       skipped: 1,
       of: 2,
     });
-    const locked = harness(() => json({}, 401));
+    const locked = project([], () => json({}, 401));
     locked.uploader.setTarget(TARGET);
     await locked.log.add(logged("a.jpg"), picture);
     await locked.log.add(logged("b.jpg"), picture);
@@ -1307,7 +1327,19 @@ describe("copyLog", () => {
       failure: "unauthorized",
     });
     // Stopped at the first, so the second was never tried.
-    expect(locked.calls).toHaveLength(1);
+    expect(sent(locked.calls, "/upload")).toHaveLength(1);
+  });
+
+  it("sends nothing when the project cannot be listed", async () => {
+    const { uploader, log, calls } = harness((url) =>
+      url.pathname.endsWith("/search") ? json({}, 503) : ok(url),
+    );
+    uploader.setTarget(TARGET);
+    await log.add(logged("a.jpg"), picture);
+    // Not knowing what the project holds is no reason to send everything.
+    expect(await uploader.countMissing()).toBe(0);
+    expect((await uploader.copyLog()).failure).toBe("busy");
+    expect(sent(calls, "/upload")).toHaveLength(0);
   });
 });
 
