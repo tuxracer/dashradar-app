@@ -87,6 +87,7 @@ const RadarScreen = () => {
     roundTripIndicator,
     scanIntervalIndicator,
     resolutionIndicator,
+    fourKStream,
     cameraPreview,
     rawConfidence,
     detectionView,
@@ -305,6 +306,7 @@ const RadarScreen = () => {
           <CameraView
             visible={detectionView}
             wide={sweepScan}
+            fourK={fourKStream}
             onEvent={handleFeedEvent}
             onError={handleCameraError}
           />

@@ -76,6 +76,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "fourKStream",
+    toggle: "toggleFourKStream",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "sweepScan",
     toggle: "toggleSweepScan",
     fresh: true,
@@ -198,6 +204,7 @@ describe("SettingsContext", () => {
       roundTripIndicator: false,
       scanIntervalIndicator: false,
       resolutionIndicator: false,
+      fourKStream: false,
       sweepScan: true,
       cameraPreview: false,
       detectionView: false,

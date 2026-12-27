@@ -1,7 +1,11 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CameraView } from "@/components/CameraView";
-import { CAMERA_CONSTRAINTS_WIDE, isCameraError } from "@/lib/camera";
+import {
+  CAMERA_CONSTRAINTS_4K,
+  CAMERA_CONSTRAINTS_WIDE,
+  isCameraError,
+} from "@/lib/camera";
 import type { CameraFeedEvent } from "@/lib/camera";
 
 afterEach(() => {
@@ -120,6 +124,24 @@ describe("CameraView", () => {
     expect(stop).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(onEvent).toHaveBeenCalledTimes(2));
     expect(getUserMedia).toHaveBeenLastCalledWith(CAMERA_CONSTRAINTS_WIDE);
+  });
+
+  it("reopens the camera at 4K when asked, over the wide size", async () => {
+    const fakeStream = {
+      getTracks: () => [{ stop: vi.fn() }],
+    } as unknown as MediaStream;
+    const getUserMedia = vi.fn(() => Promise.resolve(fakeStream));
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+
+    const onEvent = vi.fn();
+    const { rerender } = render(
+      <CameraView wide onEvent={onEvent} onError={() => {}} />,
+    );
+    await waitFor(() => expect(onEvent).toHaveBeenCalledTimes(1));
+    rerender(<CameraView wide fourK onEvent={onEvent} onError={() => {}} />);
+    await waitFor(() => expect(onEvent).toHaveBeenCalledTimes(2));
+    expect(getUserMedia).toHaveBeenLastCalledWith(CAMERA_CONSTRAINTS_4K);
   });
 
   it("does not restart the camera when handlers change identity", async () => {

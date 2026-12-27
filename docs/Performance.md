@@ -417,10 +417,10 @@ the heat effect.
 
 ## The wide stream, not yet measured
 
-The sweep asks the camera for 3840x2160 instead of 1024x1024, and a phone that cannot deliver that grants the nearest size it has, which the Resolution pill shows. The number of scans and their pacing do not change, so the inference cost is the profiles above. What changes is capture, and none of that has been measured on a phone yet:
+The sweep asks the camera for 1920x1080 instead of 1024x1024, and the 4K stream developer option asks for 3840x2160. A phone that cannot deliver the size asked for grants the nearest it has, which the Resolution pill shows. The number of scans and their pacing do not change, so the inference cost is the profiles above. What changes is capture, and none of that has been measured on a phone yet:
 
-- At the full 4K, about eight times the pixels go through the sensor pipeline for the whole session.
-- With the detection image on, the whole frame crosses to the worker each scan, and that frame is eight times the size.
+- About twice the pixels go through the sensor pipeline for the whole session at 1920x1080, and eight times at 4K.
+- With the detection image on, the whole frame crosses to the worker each scan, and that frame grows by the same factor.
 - A frame saved or uploaded is cut from the larger frame, so each file and each picture the upload log keeps grows with it.
 - Each scan's `captureMs` in the debug overlay covers the crop and resize, so the first check is that row with Sweep on and off, on the same phone, in the same light.
 

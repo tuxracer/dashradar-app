@@ -95,6 +95,8 @@ export type Settings = {
   scanIntervalIndicator: boolean;
   /** Whether a status-bar pill shows the size of the frames the camera grants. */
   resolutionIndicator: boolean;
+  /** Whether the camera is asked for a 4K frame instead of the usual size. */
+  fourKStream: boolean;
   /**
    * Whether each scan steps across the frame, so the sides the centered
    * square leaves out are read too.
@@ -185,6 +187,7 @@ export type DeveloperOptions = Pick<
   | "roundTripIndicator"
   | "scanIntervalIndicator"
   | "resolutionIndicator"
+  | "fourKStream"
   | "sweepScan"
   | "cameraPreview"
   | "detectionView"
@@ -279,6 +282,7 @@ const FIELD_VALIDATORS: {
   roundTripIndicator: isBoolean,
   scanIntervalIndicator: isBoolean,
   resolutionIndicator: isBoolean,
+  fourKStream: isBoolean,
   sweepScan: isBoolean,
   cameraPreview: isBoolean,
   detectionView: isBoolean,
