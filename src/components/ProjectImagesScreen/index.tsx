@@ -7,6 +7,7 @@ import {
   GalleryHorizontal,
   ImageOff,
   PenLine,
+  ScanSearch,
   Trash2,
 } from "lucide-react";
 import { AnnotationBoxes } from "@/components/AnnotationBoxes";
@@ -152,6 +153,10 @@ const shortAddress = (url: string): string => {
 
 type OpenedPictureProps = {
   image: ProjectImage;
+  /** Whether the picture has the panel's full width, or sits small beside the text. */
+  large: boolean;
+  /** A tap on the picture, which swaps between the two. */
+  onTap: () => void;
   readUrls?: (id: string) => Promise<ProjectImageDetails | undefined>;
 };
 
@@ -161,7 +166,12 @@ type OpenedPictureProps = {
  * loads it says what each came to, since a wrong address and a refused
  * cross-origin request leave the same blank square. Keyed by image where it is used.
  */
-const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
+const OpenedPicture = ({
+  image,
+  large,
+  onTap,
+  readUrls,
+}: OpenedPictureProps) => {
   const [candidates, setCandidates] = useState<string[]>();
   const [annotation, setAnnotation] = useState<ProjectAnnotation>();
   const [failed, setFailed] = useState(0);
@@ -209,7 +219,13 @@ const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
   const current = candidates?.[failed];
   return (
     <>
-      <div className="relative aspect-square max-h-[32vh] w-full shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none landscape:max-h-none">
+      <div
+        data-testid="project-picture-box"
+        onClick={onTap}
+        className={`relative aspect-square shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none landscape:max-h-none landscape:w-full ${
+          large ? "max-h-[32vh] w-full" : "w-28"
+        }`}
+      >
         {current ? (
           <img
             key={current}
@@ -424,6 +440,8 @@ export const ProjectImagesScreen = ({
     };
   }, [waiting]);
 
+  // Whether the sheet leaves out images with nothing boxed on them.
+  const [annotatedOnly, setAnnotatedOnly] = useState(false);
   const { failure, done } = listing;
   const images = useMemo(() => {
     if (!listing.done) {
@@ -431,10 +449,10 @@ export const ProjectImagesScreen = ({
     }
     const towards = order === "newest" ? -1 : 1;
     // One with no date sorts as the oldest there is.
-    return listing.images.toSorted(
-      (a, b) => towards * ((a.created ?? 0) - (b.created ?? 0)),
-    );
-  }, [listing, order]);
+    return listing.images
+      .filter(({ labels }) => !annotatedOnly || labels.length > 0)
+      .toSorted((a, b) => towards * ((a.created ?? 0) - (b.created ?? 0)));
+  }, [listing, order, annotatedOnly]);
   // What the reviewer steps through: only images with something boxed, since
   // it exists to judge whether what was boxed is worth training on.
   // Nor one already reviewed and kept, so a review picked up later starts
@@ -547,6 +565,8 @@ export const ProjectImagesScreen = ({
 
   // Which image the reviewer is on, while it is open.
   const [reviewing, setReviewing] = useState<number>();
+  // Whether the opened picture has been tapped up to the panel's full width.
+  const [large, setLarge] = useState(false);
   const [drawing, setDrawing] = useState<string>();
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<{ text: string; failed: boolean }>();
@@ -767,15 +787,17 @@ export const ProjectImagesScreen = ({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-surface landscape:flex-row">
       <div className="contents landscape:flex landscape:min-w-0 landscape:flex-1 landscape:flex-col">
-        <div className="order-1 flex animate-rise-in flex-wrap items-center gap-x-6 gap-y-3 px-6 pb-4 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none">
+        <div className="order-1 flex animate-rise-in flex-wrap items-center gap-x-2 gap-y-2 px-6 pb-3 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none landscape:gap-x-6 landscape:gap-y-3 landscape:pb-4">
+          {/* Words on these come back in landscape. In portrait every row of
+              header is a row of tiles lost, so two rows is the budget. */}
           <button
             type="button"
             data-testid="project-back"
             onClick={onClose}
-            className="flex min-h-14 items-center gap-1 rounded-xl border border-white/25 pl-4 pr-6 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
+            className="flex min-h-14 min-w-14 items-center justify-center gap-1 rounded-xl border border-white/25 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none landscape:pl-4 landscape:pr-6"
           >
             <ChevronLeft className="h-5 w-5 shrink-0" strokeWidth={2} />
-            BACK
+            <span className="hidden landscape:inline">BACK</span>
           </button>
           <LogTabs
             tab="project"
@@ -802,6 +824,25 @@ export const ProjectImagesScreen = ({
                 : `REVIEW ${reviewable.length}`}
             </button>
           )}
+          {done && listing.images.length > 0 && (
+            <button
+              type="button"
+              data-testid="project-annotated"
+              aria-pressed={annotatedOnly}
+              onClick={() => {
+                setAnnotatedOnly(!annotatedOnly);
+                setPicked(undefined);
+              }}
+              className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border text-base font-semibold tracking-[0.12em] transition active:scale-[0.97] motion-reduce:transition-none landscape:px-4 ${
+                annotatedOnly
+                  ? "border-hud-amber bg-hud-amber text-surface"
+                  : "border-white/25 text-white/90"
+              }`}
+            >
+              <ScanSearch className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+              <span className="hidden landscape:inline">ANNOTATED</span>
+            </button>
+          )}
           {images.length > 1 && (
             <button
               type="button"
@@ -822,7 +863,10 @@ export const ProjectImagesScreen = ({
               data-testid="project-count"
               className="ml-auto text-sm font-semibold tabular-nums tracking-[0.18em] text-white/60"
             >
-              {count} {count === 1 ? "IMAGE" : "IMAGES"}
+              {count}{" "}
+              <span className="hidden landscape:inline">
+                {count === 1 ? "IMAGE" : "IMAGES"}
+              </span>
             </span>
           )}
         </div>
@@ -835,7 +879,9 @@ export const ProjectImagesScreen = ({
           )}
           {active && done && images.length === 0 && (
             <span className="block animate-rise-in py-4 text-sm font-medium text-white/45 motion-reduce:animate-none">
-              The project holds no images yet.
+              {listing.images.length === 0
+                ? "The project holds no images yet."
+                : "No image in the project has anything boxed on it."}
             </span>
           )}
           {slow && (
@@ -919,50 +965,78 @@ export const ProjectImagesScreen = ({
           data-testid="project-detail"
           className="order-2 flex flex-col gap-3 border-b border-white/15 px-6 pb-4 landscape:order-none landscape:w-72 landscape:shrink-0 landscape:overflow-y-auto landscape:border-b-0 landscape:border-l landscape:py-5 landscape:pl-5 landscape:pr-[max(1.25rem,env(safe-area-inset-right))]"
         >
-          <OpenedPicture
-            key={selected.id}
-            image={selected}
-            readUrls={upload?.readProjectImage}
-          />
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="text-3xl font-bold tabular-nums leading-none text-white">
-              {selected.created === undefined
-                ? "--"
-                : clockFormat.format(selected.created)}
-            </span>
-            <span
-              className={`flex shrink-0 items-center gap-2 text-base font-bold tracking-[0.14em] ${toneOf(selected)}`}
-            >
-              {RATING_TEXT[selected.rating]}
-            </span>
-          </span>
-          <span className="break-words text-sm font-medium text-white/60">
-            {selected.created !== undefined && (
-              <>
-                {dayFormat.format(selected.created)}
-                <br />
-              </>
-            )}
-            {selected.name ?? selected.id}
-          </span>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm font-medium">
-            <dt className="tracking-[0.14em] text-white/45">SPLIT</dt>
-            <dd className="uppercase text-white/90">
-              {selected.split ?? "--"}
-            </dd>
-            <dt className="tracking-[0.14em] text-white/45">LABELS</dt>
-            <dd className="break-words text-white/90">
-              {selected.labels.length > 0
-                ? selected.labels
-                    .map(({ name, count }) => `${name} × ${count}`)
-                    .join(", ")
-                : "--"}
-            </dd>
-            <dt className="tracking-[0.14em] text-white/45">TAGS</dt>
-            <dd className="break-words text-white/90">
-              {selected.tags.length > 0 ? selected.tags.join(", ") : "--"}
-            </dd>
-          </dl>
+          {/* Small beside its text in portrait, so the sheet below keeps most
+              of the screen; a tap on the picture gives it the full width. */}
+          <div
+            className={`flex gap-3 landscape:flex-col ${large ? "flex-col" : ""}`}
+          >
+            <OpenedPicture
+              key={selected.id}
+              image={selected}
+              large={large}
+              onTap={() => setLarge((now) => !now)}
+              readUrls={upload?.readProjectImage}
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="whitespace-nowrap text-2xl font-bold tabular-nums leading-none text-white landscape:text-3xl">
+                  {selected.created === undefined
+                    ? "--"
+                    : clockFormat.format(selected.created)}
+                </span>
+                <span
+                  className={`flex shrink-0 items-center gap-2 text-base font-bold tracking-[0.14em] ${toneOf(selected)}`}
+                >
+                  {RATING_TEXT[selected.rating]}
+                </span>
+              </span>
+              <span
+                className={`text-sm font-medium text-white/60 landscape:break-words ${large ? "break-words" : "truncate landscape:whitespace-normal"}`}
+              >
+                {selected.created !== undefined && (
+                  <>
+                    {dayFormat.format(selected.created)}
+                    <br />
+                  </>
+                )}
+                {selected.name ?? selected.id}
+              </span>
+              <span
+                data-testid="project-summary"
+                className={`truncate text-sm font-medium uppercase text-white/90 landscape:hidden ${large ? "hidden" : ""}`}
+              >
+                {[
+                  selected.split,
+                  ...selected.labels.map(
+                    ({ name, count }) => `${name} × ${count}`,
+                  ),
+                  ...selected.tags,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <dl
+                className={`grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm font-medium landscape:grid ${large ? "grid" : "hidden"}`}
+              >
+                <dt className="tracking-[0.14em] text-white/45">SPLIT</dt>
+                <dd className="uppercase text-white/90">
+                  {selected.split ?? "--"}
+                </dd>
+                <dt className="tracking-[0.14em] text-white/45">LABELS</dt>
+                <dd className="break-words text-white/90">
+                  {selected.labels.length > 0
+                    ? selected.labels
+                        .map(({ name, count }) => `${name} × ${count}`)
+                        .join(", ")
+                    : "--"}
+                </dd>
+                <dt className="tracking-[0.14em] text-white/45">TAGS</dt>
+                <dd className="break-words text-white/90">
+                  {selected.tags.length > 0 ? selected.tags.join(", ") : "--"}
+                </dd>
+              </dl>
+            </div>
+          </div>
           {/* One row in portrait, where every line here is one fewer of the
               sheet below; stacked with their words in the landscape column. */}
           {usable && (
