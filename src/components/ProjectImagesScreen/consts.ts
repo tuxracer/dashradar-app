@@ -45,3 +45,10 @@ export const PROJECT_DELETE_CONFIRM_MESSAGE =
  * uploading the picture again, which needs a copy this device does not hold.
  */
 export const ALREADY_LABELED_TEXT = "ALREADY LABELED";
+
+/** What is asked before every marked image is deleted, given how many. */
+export const markedConfirmMessage = (count: number): string =>
+  `Delete ${count} ${count === 1 ? "image" : "images"} from Roboflow?`;
+
+/** Said when a batch stopped part way, so some marked images remain. */
+export const SOME_DELETED_TEXT = "SOME NOT DELETED";

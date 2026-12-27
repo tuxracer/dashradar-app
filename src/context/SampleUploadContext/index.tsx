@@ -34,6 +34,7 @@ export type SampleUploadContextValue = UploadSnapshot & {
   findLogged: RoboflowUploader["findLogged"];
   labelProjectImage: RoboflowUploader["labelProjectImage"];
   removeProjectImage: RoboflowUploader["removeProjectImage"];
+  removeProjectImages: RoboflowUploader["removeProjectImages"];
   rateLogged: RoboflowUploader["rate"];
   annotateLogged: RoboflowUploader["annotate"];
   deleteLogged: RoboflowUploader["remove"];
@@ -128,6 +129,7 @@ export const SampleUploadProvider = ({
       findLogged: uploader.findLogged,
       labelProjectImage: uploader.labelProjectImage,
       removeProjectImage: uploader.removeProjectImage,
+      removeProjectImages: uploader.removeProjectImages,
       rateLogged: uploader.rate,
       annotateLogged: uploader.annotate,
       deleteLogged: uploader.remove,

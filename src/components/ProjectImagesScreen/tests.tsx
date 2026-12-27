@@ -40,7 +40,9 @@ const renderProject = (
     labelProjectImage = async () => "rejected",
     removeProjectImage = async () => undefined,
     removeLogged = async () => undefined,
+    removeProjectImages = async (ids) => ({ removed: [...ids] }),
   }: {
+    removeProjectImages?: RoboflowUploader["removeProjectImages"];
     configured?: boolean;
     readProjectImageUrls?: RoboflowUploader["readProjectImageUrls"];
     /** This device's log entry for whichever image is opened. */
@@ -74,6 +76,7 @@ const renderProject = (
     rate,
     labelProjectImage,
     removeProjectImage,
+    removeProjectImages,
     remove: removeLogged,
   } as unknown as RoboflowUploader;
   render(
@@ -330,6 +333,106 @@ describe("ProjectImagesScreen", () => {
       [],
     );
     vi.unstubAllGlobals();
+  });
+
+  it("marks the image in view and moves on, then deletes the marked ones together", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const removeProjectImages = vi.fn(async (ids: readonly string[]) => ({
+      removed: [...ids],
+    }));
+    const user = renderProject(projectOf(5), { removeProjectImages });
+    await user.click(await screen.findByTestId("project-review-open"));
+    expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 5");
+    await user.click(screen.getByTestId("review-toggle"));
+    // Marking turned to the next image, which is not marked.
+    expect(screen.getByTestId("review-position")).toHaveTextContent("2 / 5");
+    expect(screen.queryByTestId("review-marked")).toBeNull();
+    await user.click(screen.getByTestId("review-next"));
+    await user.click(screen.getByTestId("review-toggle"));
+    expect(removeProjectImages).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("review-delete-marked"));
+    expect(removeProjectImages).toHaveBeenCalledWith(["img0", "img2"]);
+    await vi.waitFor(() =>
+      expect(screen.getAllByTestId("project-tile")).toHaveLength(3),
+    );
+    expect(screen.queryByTestId("review-delete-marked")).toBeNull();
+  });
+
+  it("takes a mark back without moving off the image", async () => {
+    const user = renderProject(projectOf(3));
+    await user.click(await screen.findByTestId("project-review-open"));
+    await user.click(screen.getByTestId("review-toggle"));
+    await user.click(screen.getByTestId("review-prev"));
+    expect(screen.getByTestId("review-marked")).toBeInTheDocument();
+    await user.click(screen.getByTestId("review-toggle"));
+    expect(screen.queryByTestId("review-marked")).toBeNull();
+    expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 3");
+  });
+
+  it("turns on a sideways swipe and not on a tap", async () => {
+    renderProject(projectOf(3));
+    fireEvent.click(await screen.findByTestId("project-review-open"));
+    const stage = screen.getByTestId("review-stage");
+    fireEvent.pointerDown(stage, { pointerId: 1, clientX: 200 });
+    fireEvent.pointerUp(stage, { pointerId: 1, clientX: 205 });
+    expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 3");
+    fireEvent.pointerDown(stage, { pointerId: 1, clientX: 300 });
+    fireEvent.pointerUp(stage, { pointerId: 1, clientX: 100 });
+    expect(screen.getByTestId("review-position")).toHaveTextContent("2 / 3");
+    fireEvent.pointerDown(stage, { pointerId: 1, clientX: 100 });
+    fireEvent.pointerUp(stage, { pointerId: 1, clientX: 300 });
+    expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 3");
+  });
+
+  it("keeps the images a batch could not delete marked", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = renderProject(projectOf(4), {
+      removeProjectImages: async (ids) => ({
+        removed: [ids[0]],
+        failure: "busy",
+      }),
+    });
+    await user.click(await screen.findByTestId("project-review-open"));
+    await user.click(screen.getByTestId("review-toggle"));
+    await user.click(screen.getByTestId("review-toggle"));
+    await user.click(screen.getByTestId("review-delete-marked"));
+    expect(await screen.findByTestId("project-toast")).toHaveAttribute(
+      "data-failed",
+      "true",
+    );
+    expect(screen.getAllByTestId("project-tile")).toHaveLength(3);
+    expect(screen.getByTestId("review-delete-marked")).toHaveTextContent("1");
+  });
+
+  it("reads the next page from where Roboflow now is after a delete", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const readProject = projectOf(PROJECT_PAGE_SIZE * 2);
+    const user = renderProject(readProject);
+    await user.click(await screen.findByTestId("project-delete"));
+    await vi.waitFor(() =>
+      expect(screen.getAllByTestId("project-tile")).toHaveLength(
+        PROJECT_PAGE_SIZE - 1,
+      ),
+    );
+    await user.click(screen.getByTestId("project-more"));
+    // One image is gone, so everything after it moved up by one.
+    expect(readProject).toHaveBeenLastCalledWith(
+      PROJECT_PAGE_SIZE - 1,
+      PROJECT_PAGE_SIZE,
+    );
+  });
+
+  it("reads ahead as the reviewer nears the end of what is listed", async () => {
+    const readProject = projectOf(PROJECT_PAGE_SIZE * 2);
+    const user = renderProject(readProject);
+    await user.click(
+      (await screen.findAllByTestId("project-tile"))[PROJECT_PAGE_SIZE - 1],
+    );
+    await user.click(screen.getByTestId("project-review-open"));
+    expect(readProject).toHaveBeenLastCalledWith(
+      PROJECT_PAGE_SIZE,
+      PROJECT_PAGE_SIZE,
+    );
   });
 
   it("asks Roboflow nothing until uploads are set up", () => {

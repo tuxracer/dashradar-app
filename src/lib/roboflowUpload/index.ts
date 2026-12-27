@@ -1,4 +1,11 @@
-import { clamp, firstBy, isNumber, isPlainObject, isString } from "remeda";
+import {
+  chunk,
+  clamp,
+  firstBy,
+  isNumber,
+  isPlainObject,
+  isString,
+} from "remeda";
 import { escapeXml } from "@/lib/detectionSaver";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import type { Detection, NormalizedBox } from "@/types";
@@ -9,6 +16,7 @@ import {
   DRAWN_BOX_CLASS,
   OFFER_CUTOUT_MIN_SIDE_PX,
   OFFER_CUTOUT_SCALE,
+  PROJECT_DELETE_BATCH,
   PROJECT_IMAGE_FIELDS,
   ROBOFLOW_API_ORIGIN,
   ROBOFLOW_BATCH_NAME,
@@ -307,11 +315,11 @@ const uploadAnnotation = async (
   return { conflict: !response.ok };
 };
 
-/** Removes an image, and whatever is annotated on it, from the project. */
-const deleteImage = async (
+/** Removes images, and whatever is annotated on them, from the project. */
+const deleteImages = async (
   fetchFn: typeof fetch,
   target: RoboflowTarget,
-  imageId: string,
+  imageIds: readonly string[],
 ): Promise<void> => {
   const url = new URL(
     `/${target.workspace}/${target.project}/images`,
@@ -320,12 +328,18 @@ const deleteImage = async (
   const response = await request(fetchFn, target, url, {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ images: [imageId] }),
+    body: JSON.stringify({ images: imageIds }),
   });
   if (!response.ok) {
     throw new UploadError(failureForStatus(response.status));
   }
 };
+
+const deleteImage = (
+  fetchFn: typeof fetch,
+  target: RoboflowTarget,
+  imageId: string,
+): Promise<void> => deleteImages(fetchFn, target, [imageId]);
 
 const stringsIn = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter(isString) : [];
@@ -340,6 +354,14 @@ export const parseProjectImage = (value: unknown): ProjectImage | undefined => {
     return undefined;
   }
   const tags = stringsIn(value.tags);
+  const { id, owner } = value;
+  const pictureAt = (file: string) =>
+    isString(owner)
+      ? new URL(
+          `/${encodeURIComponent(owner)}/${encodeURIComponent(id)}/${file}`,
+          ROBOFLOW_SOURCE_ORIGIN,
+        ).href
+      : undefined;
   return {
     id: value.id,
     name: isString(value.name) ? value.name : undefined,
@@ -348,12 +370,8 @@ export const parseProjectImage = (value: unknown): ProjectImage | undefined => {
     tags,
     labels: stringsIn(value.labels),
     rating: LABEL_TAGS.find((label) => tags.includes(label)) ?? "unrated",
-    thumbnail: isString(value.owner)
-      ? new URL(
-          `/${encodeURIComponent(value.owner)}/${encodeURIComponent(value.id)}/thumb.jpg`,
-          ROBOFLOW_SOURCE_ORIGIN,
-        ).href
-      : undefined,
+    thumbnail: pictureAt("thumb.jpg"),
+    original: pictureAt("original.jpg"),
   };
 };
 
@@ -1142,6 +1160,31 @@ export const createRoboflowUploader = ({
       } catch (error) {
         return isUploadError(error) ? error.code : "offline";
       }
+    },
+    removeProjectImages: async (ids) => {
+      const removed: string[] = [];
+      if (!target) {
+        return { removed, failure: "rejected" };
+      }
+      for (const batch of chunk([...ids], PROJECT_DELETE_BATCH)) {
+        try {
+          await deleteImages(fetchFn, target, batch);
+        } catch (error) {
+          return {
+            removed,
+            failure: isUploadError(error) ? error.code : "offline",
+          };
+        }
+        removed.push(...batch);
+        // A log that cannot be read or written only leaves stale entries.
+        for (const id of batch) {
+          const entry = await log.find(id).catch(() => undefined);
+          if (entry) {
+            await log.remove(entry.seq).catch(() => undefined);
+          }
+        }
+      }
+      return { removed };
     },
     readProjectImageUrls: async (id) =>
       target

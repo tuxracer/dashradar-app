@@ -3,12 +3,14 @@ import {
   Check,
   ChevronLeft,
   CloudOff,
+  GalleryHorizontal,
   ImageOff,
   PenLine,
   Trash2,
 } from "lucide-react";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
+import { ProjectReview, REVIEW_READ_AHEAD } from "@/components/ProjectReview";
 import {
   DELETE_CONFIRM_MESSAGE,
   DELETE_FAILED_TEXT,
@@ -38,6 +40,7 @@ import type { NormalizedBox } from "@/types";
 import {
   ALREADY_LABELED_TEXT,
   LOG_TABS,
+  markedConfirmMessage,
   NO_ADDRESS_TEXT,
   PROBE_BLOCKED_TEXT,
   PROBE_LOADED_TEXT,
@@ -45,6 +48,7 @@ import {
   PROJECT_FAILURE_TEXT,
   PROJECT_LOADING_DELAY_MS,
   PROJECT_STAGGER_TILES,
+  SOME_DELETED_TEXT,
 } from "./consts";
 import type { LogTab } from "./consts";
 
@@ -311,12 +315,17 @@ type Listing = {
   total?: number;
   /** Pages read, so the screen can tell a page it is waiting on. */
   pages: number;
+  /**
+   * How far into the project the next page starts. Not the length of the
+   * list: an image deleted here moves every later one up by one on Roboflow.
+   */
+  next: number;
   /** Whether Roboflow has no more to give. */
   done: boolean;
   failure?: UploadFailure;
 };
 
-const EMPTY_LISTING: Listing = { images: [], pages: 0, done: false };
+const EMPTY_LISTING: Listing = { images: [], pages: 0, next: 0, done: false };
 
 type ProjectImagesScreenProps = {
   onClose: () => void;
@@ -338,7 +347,8 @@ export const ProjectImagesScreen = ({
   const readProject = upload?.readProject;
   const active = upload?.active ?? false;
   const [listing, setListing] = useState(EMPTY_LISTING);
-  const [wanted, setWanted] = useState(1);
+  // The page asked for, with where in the project it starts.
+  const [wanted, setWanted] = useState({ page: 1, offset: 0 });
   // Bumped to ask again for a page that failed.
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<string>();
@@ -348,8 +358,7 @@ export const ProjectImagesScreen = ({
       return;
     }
     let cancelled = false;
-    const offset = (wanted - 1) * PROJECT_PAGE_SIZE;
-    void readProject(offset, PROJECT_PAGE_SIZE).then((page) => {
+    void readProject(wanted.offset, PROJECT_PAGE_SIZE).then((page) => {
       if (cancelled) {
         return;
       }
@@ -365,7 +374,8 @@ export const ProjectImagesScreen = ({
             ...page.images.filter(({ id }) => !held.has(id)),
           ],
           total: page.total ?? before.total,
-          pages: wanted,
+          pages: wanted.page,
+          next: wanted.offset + page.images.length,
           done: page.images.length < PROJECT_PAGE_SIZE,
         };
       });
@@ -376,7 +386,7 @@ export const ProjectImagesScreen = ({
   }, [readProject, active, wanted, attempt]);
 
   const waiting =
-    active && listing.pages < wanted && listing.failure === undefined;
+    active && listing.pages < wanted.page && listing.failure === undefined;
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!waiting) {
@@ -418,6 +428,10 @@ export const ProjectImagesScreen = ({
   const known = found !== undefined && found.id === selectedId;
   const logged = known ? found.entry : undefined;
 
+  // The ids marked in the reviewer to be deleted together, and which image
+  // the reviewer is on while it is open.
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const [reviewing, setReviewing] = useState<number>();
   const [drawing, setDrawing] = useState<string>();
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<{ text: string; failed: boolean }>();
@@ -444,13 +458,23 @@ export const ProjectImagesScreen = ({
     usable &&
     (logged ? logged.outcome === "uploaded" && logged.original === true : bare);
 
-  /** Takes an image this device deleted, or is uploading afresh, off the list. */
+  /** Takes images this device deleted, or is uploading afresh, off the list. */
+  const dropAll = (ids: readonly string[]) => {
+    const gone = new Set(ids);
+    setListing((before) => {
+      const images = before.images.filter((image) => !gone.has(image.id));
+      const fewer = before.images.length - images.length;
+      return {
+        ...before,
+        images,
+        next: before.next - fewer,
+        total: before.total === undefined ? undefined : before.total - fewer,
+      };
+    });
+    setMarked((before) => new Set([...before].filter((id) => !gone.has(id))));
+  };
   const drop = (id: string) => {
-    setListing((before) => ({
-      ...before,
-      images: before.images.filter((image) => image.id !== id),
-      total: before.total === undefined ? undefined : before.total - 1,
-    }));
+    dropAll([id]);
   };
   const mark = (id: string, rating: Rating) => {
     setListing((before) => ({
@@ -575,6 +599,56 @@ export const ProjectImagesScreen = ({
     );
   };
   const more = !done && images.length > 0 && failure === undefined;
+  const readMore = () => {
+    setWanted({ page: listing.pages + 1, offset: listing.next });
+  };
+  const toggleMarked = (id: string) => {
+    setMarked((before) => {
+      const after = new Set(before);
+      if (!after.delete(id)) {
+        after.add(id);
+      }
+      return after;
+    });
+  };
+  const review = (to: number) => {
+    setReviewing(to);
+    // Read ahead of the swiping, so the end of a page is never a stop.
+    if (more && !waiting && to >= images.length - REVIEW_READ_AHEAD) {
+      readMore();
+    }
+  };
+  const removeMarked = () => {
+    if (
+      !upload ||
+      marked.size === 0 ||
+      !window.confirm(markedConfirmMessage(marked.size))
+    ) {
+      return;
+    }
+    const ids = [...marked];
+    send(
+      upload.removeProjectImages(ids).then(({ removed, failure: stopped }) => {
+        // The reviewer stays on the image it was on, or the nearest left.
+        const before = images
+          .slice(0, reviewing ?? 0)
+          .filter(({ id }) => removed.includes(id)).length;
+        dropAll(removed);
+        setReviewing((at) =>
+          at === undefined
+            ? undefined
+            : Math.max(
+                0,
+                Math.min(at - before, images.length - removed.length - 1),
+              ),
+        );
+        setToast({
+          text: stopped ? SOME_DELETED_TEXT : DELETED_TEXT,
+          failed: stopped !== undefined,
+        });
+      }),
+    );
+  };
   const count = total ?? images.length;
 
   return (
@@ -598,6 +672,39 @@ export const ProjectImagesScreen = ({
               }
             }}
           />
+          {images.length > 0 && (
+            <button
+              type="button"
+              data-testid="project-review-open"
+              onClick={() =>
+                review(
+                  Math.max(
+                    0,
+                    images.findIndex(({ id }) => id === selected?.id),
+                  ),
+                )
+              }
+              className="flex min-h-14 items-center gap-2 rounded-xl border border-hud-amber px-4 text-base font-bold tracking-[0.12em] text-hud-amber transition active:scale-[0.97] motion-reduce:transition-none"
+            >
+              <GalleryHorizontal
+                className="h-5 w-5 shrink-0"
+                strokeWidth={2.5}
+              />
+              REVIEW
+            </button>
+          )}
+          {marked.size > 0 && (
+            <button
+              type="button"
+              data-testid="project-delete-marked"
+              disabled={sending}
+              onClick={removeMarked}
+              className="flex min-h-14 items-center gap-2 rounded-xl bg-red-600 px-4 text-base font-bold tabular-nums tracking-[0.1em] text-white transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+            >
+              <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+              DELETE {marked.size}
+            </button>
+          )}
           {count > 0 && (
             <span
               data-testid="project-count"
@@ -642,10 +749,19 @@ export const ProjectImagesScreen = ({
                     animationDelay: `${Math.min(index % PROJECT_PAGE_SIZE, PROJECT_STAGGER_TILES) * ROW_ENTER_STAGGER_MS}ms`,
                   }}
                   className={`relative aspect-square animate-rise-in overflow-hidden rounded-xl border-2 bg-white/5 transition-colors motion-reduce:animate-none motion-reduce:transition-none ${
-                    on ? "border-hud-amber" : "border-transparent"
+                    marked.has(image.id)
+                      ? "border-red-600"
+                      : on
+                        ? "border-hud-amber"
+                        : "border-transparent"
                   }`}
                 >
                   <Thumbnail image={image} />
+                  {marked.has(image.id) && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-red-600/35">
+                      <Trash2 className="h-8 w-8 text-white" strokeWidth={2} />
+                    </span>
+                  )}
                   <span className="absolute inset-x-0 bottom-0 flex h-6 items-center justify-between bg-surface/70 px-2 text-sm font-semibold uppercase tabular-nums text-white/90">
                     {image.split ?? ""}
                     <Rated
@@ -661,7 +777,7 @@ export const ProjectImagesScreen = ({
                 type="button"
                 data-testid="project-more"
                 disabled={waiting}
-                onClick={() => setWanted((pages) => pages + 1)}
+                onClick={readMore}
                 className="col-span-full min-h-14 rounded-xl border border-white/25 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
               >
                 SHOW MORE
@@ -802,8 +918,25 @@ export const ProjectImagesScreen = ({
           onCancel={() => setDrawing(undefined)}
         />
       )}
+      {reviewing !== undefined && (
+        <ProjectReview
+          images={images}
+          index={reviewing}
+          total={total}
+          marked={marked}
+          sending={sending}
+          onIndex={review}
+          onToggle={toggleMarked}
+          onDeleteMarked={removeMarked}
+          onClose={() => {
+            // Back on the sheet with the image that was being looked at.
+            setPicked(images.at(reviewing)?.id);
+            setReviewing(undefined);
+          }}
+        />
+      )}
       {toast && (
-        <div className="pointer-events-none fixed inset-x-0 top-[max(1.5rem,env(safe-area-inset-top))] z-20 flex justify-center">
+        <div className="pointer-events-none fixed inset-x-0 top-[max(1.5rem,env(safe-area-inset-top))] z-[70] flex justify-center">
           <span
             // Remounted per message, so a second one in a row drops in again.
             key={toast.text}
