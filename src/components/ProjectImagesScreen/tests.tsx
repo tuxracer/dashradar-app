@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectImagesScreen } from "@/components/ProjectImagesScreen";
@@ -336,6 +342,36 @@ describe("ProjectImagesScreen", () => {
     await vi.waitFor(() =>
       expect(screen.queryByTestId("project-review")).toBeNull(),
     );
+  });
+
+  it("takes a kept image out of the review, and still has it out after reopening", async () => {
+    const user = renderProject(projectOf(3, boxed));
+    await user.click(await screen.findByTestId("project-review-open"));
+    await user.click(screen.getByTestId("review-keep"));
+    expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 2");
+    await user.click(screen.getByTestId("review-close"));
+    // Kept, not deleted: the sheet still lists all three.
+    expect(screen.getAllByTestId("project-tile")).toHaveLength(3);
+    cleanup();
+    const again = renderProject(projectOf(3, boxed));
+    await again.click(await screen.findByTestId("project-review-open"));
+    expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 2");
+  });
+
+  it("puts an image back in the review when its keep is taken off", async () => {
+    const user = renderProject(projectOf(2, boxed));
+    await user.click(await screen.findByTestId("project-keep"));
+    expect(screen.getByTestId("project-keep")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(screen.getByTestId("project-review-open"));
+    expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 1");
+    await user.click(screen.getByTestId("review-close"));
+    await user.click(screen.getAllByTestId("project-tile")[0]);
+    await user.click(screen.getByTestId("project-keep"));
+    await user.click(screen.getByTestId("project-review-open"));
+    expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 2");
   });
 
   it("turns on a sideways swipe and not on a tap", async () => {

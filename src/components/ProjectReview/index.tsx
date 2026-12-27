@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImageOff, Trash2, X } from "lucide-react";
+import { Check, ImageOff, Trash2, X } from "lucide-react";
 import { firstBy } from "remeda";
 import { useProjectAnnotation } from "@/components/AnnotationBoxes";
 import type {
@@ -126,14 +126,16 @@ type ProjectReviewProps = {
   onIndex: (index: number) => void;
   /** Asks to delete an image, which the caller confirms first. */
   onRemove: (id: string) => void;
+  /** Records an image as reviewed and worth keeping, which takes it off the list. */
+  onKeep: (id: string) => void;
   onClose: () => void;
 };
 
 /**
  * One annotated project image at a time, cut down to what is boxed on it and
  * shown at the resolution the model trains on, for going through a dataset
- * quickly: swipe to turn, tap REMOVE to delete the one in view, which the next
- * one then takes the place of.
+ * quickly: swipe to turn, tap REMOVE to delete the one in view or KEEP to
+ * record it as reviewed. Either way the next one takes its place.
  */
 export const ProjectReview = ({
   images,
@@ -143,6 +145,7 @@ export const ProjectReview = ({
   readImage,
   onIndex,
   onRemove,
+  onKeep,
   onClose,
 }: ProjectReviewProps) => {
   const image = images.at(index);
@@ -270,7 +273,17 @@ export const ProjectReview = ({
           )}
         </div>
 
-        <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 landscape:w-44 landscape:shrink-0 landscape:pl-3 landscape:pr-[max(1rem,env(safe-area-inset-right))] landscape:pt-0">
+        <div className="flex gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 landscape:w-44 landscape:shrink-0 landscape:flex-col landscape:pl-3 landscape:pr-[max(1rem,env(safe-area-inset-right))] landscape:pt-0">
+          <button
+            type="button"
+            data-testid="review-keep"
+            disabled={sending}
+            onClick={() => onKeep(image.id)}
+            className="flex min-h-20 w-full items-center justify-center gap-3 rounded-xl border-2 border-hud-amber bg-hud-amber/15 text-xl font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.98] disabled:opacity-40 motion-reduce:transition-none landscape:h-full landscape:flex-col"
+          >
+            <Check className="h-7 w-7 shrink-0" strokeWidth={2.5} />
+            KEEP
+          </button>
           <button
             type="button"
             data-testid="review-remove"

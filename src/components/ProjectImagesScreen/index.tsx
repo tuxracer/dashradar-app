@@ -28,6 +28,8 @@ import {
 } from "@/components/UploadLogScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
+import { useSettings } from "@/context/SettingsContext";
+import { readKept, writeKept } from "@/lib/reviewKept";
 import { PROJECT_PAGE_SIZE } from "@/lib/roboflowUpload";
 import type {
   LoggedUpload,
@@ -426,10 +428,24 @@ export const ProjectImagesScreen = ({
   }, [listing, order]);
   // What the reviewer steps through: only images with something boxed, since
   // it exists to judge whether what was boxed is worth training on.
+  // Nor one already reviewed and kept, so a review picked up later starts
+  // where the last one stopped.
+  const { roboflowProject } = useSettings();
+  const [kept, setKept] = useState(() => readKept(roboflowProject));
   const reviewable = useMemo(
-    () => images.filter(({ labels }) => labels.length > 0),
-    [images],
+    () => images.filter(({ id, labels }) => labels.length > 0 && !kept.has(id)),
+    [images, kept],
   );
+  const keep = (id: string, on: boolean) => {
+    const after = new Set(kept);
+    if (on) {
+      after.add(id);
+    } else {
+      after.delete(id);
+    }
+    writeKept(roboflowProject, after);
+    setKept(after);
+  };
   const selected = images.find(({ id }) => id === picked) ?? images[0];
 
   // This device's log entry for the opened image, when it uploaded it. With
@@ -623,6 +639,18 @@ export const ProjectImagesScreen = ({
     );
   };
   const more = images.length > shown;
+  /** Moves the reviewer on once the image it showed has left its list. */
+  const leaveReviewed = () => {
+    const left = reviewable.length - 1;
+    // Closed once the last one is gone; otherwise held on the list.
+    setReviewing((at) =>
+      at === undefined || left === 0 ? undefined : Math.min(at, left - 1),
+    );
+  };
+  const keepReviewed = (id: string) => {
+    keep(id, true);
+    leaveReviewed();
+  };
   /** Deletes the image under review, which the next one takes the place of. */
   const removeReviewed = (id: string) => {
     if (!upload || !window.confirm(PROJECT_DELETE_CONFIRM_MESSAGE)) {
@@ -633,11 +661,7 @@ export const ProjectImagesScreen = ({
         const gone = removed.includes(id);
         if (gone) {
           dropAll(removed);
-          const left = reviewable.length - 1;
-          // Closed once the last one is gone; otherwise held on the list.
-          setReviewing((at) =>
-            at === undefined || left === 0 ? undefined : Math.min(at, left - 1),
-          );
+          leaveReviewed();
         }
         setToast({
           text: gone ? DELETED_TEXT : DELETE_FAILED_TEXT,
@@ -688,7 +712,7 @@ export const ProjectImagesScreen = ({
                 className="h-5 w-5 shrink-0"
                 strokeWidth={2.5}
               />
-              REVIEW
+              REVIEW {reviewable.length}
             </button>
           )}
           {images.length > 1 && (
@@ -756,6 +780,11 @@ export const ProjectImagesScreen = ({
                   }`}
                 >
                   <Thumbnail image={image} />
+                  {kept.has(image.id) && (
+                    <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-hud-amber text-surface">
+                      <Check className="h-4 w-4" strokeWidth={3} />
+                    </span>
+                  )}
                   <span className="absolute inset-x-0 bottom-0 flex h-6 items-center justify-between bg-surface/70 px-2 text-sm font-semibold uppercase tabular-nums text-white/90">
                     {image.split ?? ""}
                     <Rated
@@ -882,6 +911,24 @@ export const ProjectImagesScreen = ({
                   <span className="hidden landscape:inline">DRAW BOXES</span>
                 </button>
               )}
+              {selected.labels.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="project-keep"
+                  aria-pressed={kept.has(selected.id)}
+                  onClick={() => keep(selected.id, !kept.has(selected.id))}
+                  className={`flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] transition active:scale-[0.97] motion-reduce:transition-none ${
+                    kept.has(selected.id)
+                      ? "bg-hud-amber text-surface"
+                      : "text-hud-amber"
+                  }`}
+                >
+                  <Check className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                  <span className="hidden landscape:inline">
+                    {kept.has(selected.id) ? "KEPT" : "KEEP"}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 data-testid="project-delete"
@@ -924,6 +971,7 @@ export const ProjectImagesScreen = ({
           readImage={upload?.readProjectImage}
           onIndex={setReviewing}
           onRemove={removeReviewed}
+          onKeep={keepReviewed}
           onClose={() => {
             // Back on the sheet with the image that was being looked at, and
             // with enough of the sheet drawn to hold it.
