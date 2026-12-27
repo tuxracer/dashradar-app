@@ -845,6 +845,7 @@ export const createDetectionEngine = ({
             image: message.frame,
             center: frame.view.center,
             side: frame.view.side,
+            frame: { width: frame.width, height: frame.height },
             confidenceThreshold: settings$.value.confidenceThreshold,
             model: reportedModel,
             detections: result.detections,
