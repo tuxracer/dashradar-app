@@ -751,6 +751,7 @@ export const createDetectionEngine = ({
         if (postedFrame) {
           planner = observeSkip(planner);
         }
+        modelFrame.skipped();
         // A skip publishes nothing: a frame that did not change cannot have lost
         // what the last one found, and coasting the tracker would drop it.
         debug = {
@@ -829,7 +830,6 @@ export const createDetectionEngine = ({
             view: frame.view.kind,
             at,
           };
-          modelFrame.answered();
         }
         if (result.contact) {
           patch.contact = swapContact(result.contact);
@@ -858,6 +858,9 @@ export const createDetectionEngine = ({
         // publish's subscribers behave.
         releaseBitmap(result.discardedCrop);
         publish(patch);
+        // After the publish, so a listener never has the answer before the
+        // scan it belongs to.
+        modelFrame.answered();
         const { preprocessMs, inferenceMs, decodeMs } = message.timing;
         const roundTripMs = performance.now() - (frame?.postedAt ?? 0);
         debug = {
@@ -1002,8 +1005,8 @@ export const createDetectionEngine = ({
               modelFrame.posted({
                 frame,
                 cropped: !wholeFrame,
-                center: view.center,
-                side: view.side,
+                view,
+                expectedMs: debug.roundTripMs,
               });
               session.post(
                 {

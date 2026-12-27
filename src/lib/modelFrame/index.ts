@@ -19,10 +19,10 @@ const createCanvasSurface = (): ModelFrameSurface | undefined => {
 
 /**
  * Keeps a copy of the picture the model is reading, for the developer view
- * that shows it. The copy is the worker's own crop, scaled the same way, and it
- * is handed on only once that frame is answered, so the picture and the boxes
- * drawn over it always belong to one scan. A frame the scene gate skips is
- * replaced by the next one unseen. Nothing is drawn while nobody is subscribed.
+ * that shows it. The copy is the worker's own crop, scaled the same way, and
+ * is handed on as the frame is posted, followed by whether it was answered or
+ * skipped, so a view can tell the boxes of this scan from the last one's.
+ * Nothing is drawn while nobody is subscribed.
  */
 export const createModelFrameTap = ({
   createSurface = createCanvasSurface,
@@ -31,8 +31,22 @@ export const createModelFrameTap = ({
   let surface: ModelFrameSurface | undefined;
   let waiting = false;
 
+  const emit: ModelFrameListener = (event) => {
+    for (const listener of [...listeners]) {
+      listener(event);
+    }
+  };
+  // Only a frame that was handed on is closed, so a late subscriber never
+  // hears the end of a scan whose picture it was not shown.
+  const close = (type: "answered" | "skipped") => {
+    if (waiting) {
+      waiting = false;
+      emit({ type });
+    }
+  };
+
   return {
-    posted: ({ frame, cropped, center, side }) => {
+    posted: ({ frame, cropped, view, expectedMs }) => {
       if (listeners.size === 0) {
         return;
       }
@@ -44,7 +58,7 @@ export const createModelFrameTap = ({
       // asked of the capture may have been declined.
       const region = cropped
         ? { sx: 0, sy: 0, side: frame.width }
-        : centerCropRegion(frame.width, frame.height, center, side);
+        : centerCropRegion(frame.width, frame.height, view.center, view.side);
       surface.context.drawImage(
         frame,
         region.sx,
@@ -57,22 +71,18 @@ export const createModelFrameTap = ({
         INPUT_SIZE,
       );
       waiting = true;
+      emit({ type: "posted", picture: surface.picture, view, expectedMs });
     },
     answered: () => {
-      if (!waiting || !surface) {
-        return;
-      }
-      waiting = false;
-      for (const listener of [...listeners]) {
-        listener(surface.picture);
-      }
+      close("answered");
+    },
+    skipped: () => {
+      close("skipped");
     },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
-        // A copy taken for a listener that left must not reach the next one
-        // as the answer to a later scan.
         if (listeners.size === 0) {
           waiting = false;
         }
