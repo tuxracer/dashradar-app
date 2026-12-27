@@ -282,10 +282,27 @@ export type ProjectImage = {
   original?: string;
 };
 
-/** Where Roboflow itself says one image's pictures are served from. */
-export type ProjectImageUrls = {
+/** The boxes annotated on a project image, in that picture's own pixels. */
+export type ProjectAnnotation = {
+  width: number;
+  height: number;
+  boxes: {
+    label: string;
+    xmin: number;
+    ymin: number;
+    xmax: number;
+    ymax: number;
+  }[];
+};
+
+/**
+ * What Roboflow says of one image that the listing does not carry: where its
+ * pictures are served from, and what is annotated on it.
+ */
+export type ProjectImageDetails = {
   original?: string;
   thumb?: string;
+  annotation?: ProjectAnnotation;
 };
 
 /** A page of a project's images, or why it could not be read. */
@@ -426,7 +443,7 @@ export type RoboflowUploader = {
    * The addresses Roboflow gives for one image's pictures, which the listing
    * does not carry. Undefined if it could not be asked or did not say.
    */
-  readProjectImageUrls: (id: string) => Promise<ProjectImageUrls | undefined>;
+  readProjectImage: (id: string) => Promise<ProjectImageDetails | undefined>;
   /**
    * The full picture kept with a logged frame, for looking at one closely.
    * Undefined if none was kept or it cannot be read.

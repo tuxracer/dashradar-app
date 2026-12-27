@@ -41,8 +41,9 @@ import type {
   CutoutRegion,
   LoggedOriginal,
   LoggedUpload,
+  ProjectAnnotation,
   ProjectImage,
-  ProjectImageUrls,
+  ProjectImageDetails,
   ProjectPage,
   QueuedSample,
   RateOutcome,
@@ -411,12 +412,64 @@ const listProjectImages = async (
   };
 };
 
-/** Asks Roboflow where one image's pictures are. */
+/** A number Roboflow may have sent as one or as its decimal string. */
+const numberIn = (value: unknown): number | undefined => {
+  const parsed = isString(value) ? Number.parseFloat(value) : value;
+  return isNumber(parsed) && Number.isFinite(parsed) ? parsed : undefined;
+};
+
+/**
+ * An image's annotation as Roboflow stores it: the picture's size, and each
+ * shape with the center and size of its bounding box, polygons included.
+ * Undefined unless the size is there, since the boxes mean nothing without it.
+ */
+export const parseAnnotation = (
+  value: unknown,
+): ProjectAnnotation | undefined => {
+  if (!isPlainObject(value)) {
+    return undefined;
+  }
+  const width = numberIn(value.width);
+  const height = numberIn(value.height);
+  if (width === undefined || height === undefined) {
+    return undefined;
+  }
+  const shapes: unknown[] = Array.isArray(value.boxes) ? value.boxes : [];
+  return {
+    width,
+    height,
+    boxes: shapes.flatMap((shape) => {
+      if (!isPlainObject(shape)) {
+        return [];
+      }
+      const x = numberIn(shape.x);
+      const y = numberIn(shape.y);
+      const wide = numberIn(shape.width);
+      const tall = numberIn(shape.height);
+      return x === undefined ||
+        y === undefined ||
+        wide === undefined ||
+        tall === undefined
+        ? []
+        : [
+            {
+              label: isString(shape.label) ? shape.label : "",
+              xmin: x - wide / 2,
+              ymin: y - tall / 2,
+              xmax: x + wide / 2,
+              ymax: y + tall / 2,
+            },
+          ];
+    }),
+  };
+};
+
+/** Asks Roboflow where one image's pictures are and what is annotated on it. */
 const readImageUrls = async (
   fetchFn: typeof fetch,
   target: RoboflowTarget,
   id: string,
-): Promise<ProjectImageUrls | undefined> => {
+): Promise<ProjectImageDetails | undefined> => {
   const url = new URL(
     `/${target.workspace}/${target.project}/images/${encodeURIComponent(id)}`,
     ROBOFLOW_API_ORIGIN,
@@ -425,14 +478,17 @@ const readImageUrls = async (
   const result: unknown = response.ok
     ? await response.json().catch(() => undefined)
     : undefined;
-  const urls =
+  const image =
     isPlainObject(result) && isPlainObject(result.image)
-      ? result.image.urls
+      ? result.image
       : undefined;
-  return isPlainObject(urls)
+  const urls = isPlainObject(image?.urls) ? image.urls : undefined;
+  const annotation = parseAnnotation(image?.annotation);
+  return urls || annotation
     ? {
-        original: isString(urls.original) ? urls.original : undefined,
-        thumb: isString(urls.thumb) ? urls.thumb : undefined,
+        original: isString(urls?.original) ? urls.original : undefined,
+        thumb: isString(urls?.thumb) ? urls.thumb : undefined,
+        annotation,
       }
     : undefined;
 };
@@ -1194,7 +1250,7 @@ export const createRoboflowUploader = ({
       }
       return { removed };
     },
-    readProjectImageUrls: async (id) =>
+    readProjectImage: async (id) =>
       target
         ? readImageUrls(fetchFn, target, id).catch(() => undefined)
         : undefined,

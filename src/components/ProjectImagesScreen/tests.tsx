@@ -23,6 +23,20 @@ const image = (index: number): ProjectImage => ({
   rating: "unrated",
 });
 
+/** Turns the reviewer by one image, the way a finger does. */
+const swipe = (by: 1 | -1) => {
+  const stage = screen.getByTestId("review-stage");
+  fireEvent.pointerDown(stage, { pointerId: 1, clientX: 200 });
+  fireEvent.pointerUp(stage, { pointerId: 1, clientX: 200 - by * 150 });
+};
+
+/** A project image with a vehicle boxed on it, which the reviewer shows. */
+const boxed = (index: number): ProjectImage => ({
+  ...image(index),
+  thumbnail: `https://thumb/${index}.jpg`,
+  labels: [{ name: "police", count: 1 }],
+});
+
 const SNAPSHOT = {
   awaitingVerdict: 0,
   queued: 0,
@@ -35,7 +49,7 @@ const renderProject = (
   readProject: RoboflowUploader["readProject"],
   {
     configured = true,
-    readProjectImageUrls = async () => undefined,
+    readProjectImage = async () => undefined,
     logged,
     rate = async () => "rejected",
     labelProjectImage = async () => "rejected",
@@ -45,7 +59,7 @@ const renderProject = (
   }: {
     removeProjectImages?: RoboflowUploader["removeProjectImages"];
     configured?: boolean;
-    readProjectImageUrls?: RoboflowUploader["readProjectImageUrls"];
+    readProjectImage?: RoboflowUploader["readProjectImage"];
     /** This device's log entry for whichever image is opened. */
     logged?: LoggedUpload;
     rate?: RoboflowUploader["rate"];
@@ -72,7 +86,7 @@ const renderProject = (
     setAsking: () => {},
     flush: () => {},
     readProject,
-    readProjectImageUrls,
+    readProjectImage,
     findLogged: async () => logged,
     rate,
     labelProjectImage,
@@ -91,13 +105,13 @@ const renderProject = (
 };
 
 /** A project of `count` images, served a page at a time like Roboflow does. */
-const projectOf = (count: number) =>
+const projectOf = (count: number, make = image) =>
   vi.fn(
     async (offset: number, limit: number): Promise<ProjectPage> => ({
       total: count,
       images: Array.from(
         { length: Math.max(0, Math.min(limit, count - offset)) },
-        (_, index) => image(offset + index),
+        (_, index) => make(offset + index),
       ),
     }),
   );
@@ -150,7 +164,7 @@ describe("ProjectImagesScreen", () => {
         }),
       ),
       {
-        readProjectImageUrls: async () => ({
+        readProjectImage: async () => ({
           original: "https://given/original.jpg",
         }),
       },
@@ -264,7 +278,7 @@ describe("ProjectImagesScreen", () => {
     const labelProjectImage = vi.fn(async () => "conflict" as const);
     const user = renderProject(projectOf(1), {
       labelProjectImage,
-      readProjectImageUrls: async () => ({ original: "https://given/o.jpg" }),
+      readProjectImage: async () => ({ original: "https://given/o.jpg" }),
     });
     await user.click(await screen.findByTestId("project-rate-wrong"));
     expect(await screen.findByTestId("project-toast")).toHaveAttribute(
@@ -285,14 +299,14 @@ describe("ProjectImagesScreen", () => {
     const removeProjectImages = vi.fn(async (ids: readonly string[]) => ({
       removed: [...ids],
     }));
-    const user = renderProject(projectOf(5), { removeProjectImages });
+    const user = renderProject(projectOf(5, boxed), { removeProjectImages });
     await user.click(await screen.findByTestId("project-review-open"));
     expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 5");
     await user.click(screen.getByTestId("review-toggle"));
     // Marking turned to the next image, which is not marked.
     expect(screen.getByTestId("review-position")).toHaveTextContent("2 / 5");
     expect(screen.queryByTestId("review-marked")).toBeNull();
-    await user.click(screen.getByTestId("review-next"));
+    swipe(1);
     await user.click(screen.getByTestId("review-toggle"));
     expect(removeProjectImages).not.toHaveBeenCalled();
     await user.click(screen.getByTestId("review-delete-marked"));
@@ -304,10 +318,10 @@ describe("ProjectImagesScreen", () => {
   });
 
   it("takes a mark back without moving off the image", async () => {
-    const user = renderProject(projectOf(3));
+    const user = renderProject(projectOf(3, boxed));
     await user.click(await screen.findByTestId("project-review-open"));
     await user.click(screen.getByTestId("review-toggle"));
-    await user.click(screen.getByTestId("review-prev"));
+    swipe(-1);
     expect(screen.getByTestId("review-marked")).toBeInTheDocument();
     await user.click(screen.getByTestId("review-toggle"));
     expect(screen.queryByTestId("review-marked")).toBeNull();
@@ -315,7 +329,7 @@ describe("ProjectImagesScreen", () => {
   });
 
   it("turns on a sideways swipe and not on a tap", async () => {
-    renderProject(projectOf(3));
+    renderProject(projectOf(3, boxed));
     fireEvent.click(await screen.findByTestId("project-review-open"));
     const stage = screen.getByTestId("review-stage");
     fireEvent.pointerDown(stage, { pointerId: 1, clientX: 200 });
@@ -331,7 +345,7 @@ describe("ProjectImagesScreen", () => {
 
   it("keeps the images a batch could not delete marked", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    const user = renderProject(projectOf(4), {
+    const user = renderProject(projectOf(4, boxed), {
       removeProjectImages: async (ids) => ({
         removed: [ids[0]],
         failure: "busy",
@@ -405,7 +419,7 @@ describe("ProjectImagesScreen", () => {
   });
 
   it("turns the sheet over from newest first to oldest first", async () => {
-    const user = renderProject(projectOf(3));
+    const user = renderProject(projectOf(3, boxed));
     await screen.findAllByTestId("project-tile");
     const detail = () => within(screen.getByTestId("project-detail"));
     expect(detail().getByText(/frame-0\.jpg/)).toBeInTheDocument();
@@ -413,6 +427,55 @@ describe("ProjectImagesScreen", () => {
     expect(detail().getByText(/frame-2\.jpg/)).toBeInTheDocument();
     await user.click(screen.getByTestId("project-order"));
     expect(detail().getByText(/frame-0\.jpg/)).toBeInTheDocument();
+  });
+
+  it("draws the boxes annotated on the opened image, and on the one under review", async () => {
+    const user = renderProject(projectOf(2, boxed), {
+      readProjectImage: async (id) => ({
+        original: `https://given/${id}.jpg`,
+        annotation: {
+          width: 100,
+          height: 100,
+          boxes: Array.from({ length: id === "img0" ? 1 : 3 }, () => ({
+            label: "police",
+            xmin: 10,
+            ymin: 10,
+            xmax: 50,
+            ymax: 50,
+          })),
+        },
+      }),
+    });
+    const boxesIn = (testId: string) =>
+      within(screen.getByTestId(testId))
+        .queryByTestId("annotation-boxes")
+        ?.querySelectorAll("rect");
+    await vi.waitFor(() => expect(boxesIn("project-detail")).toHaveLength(1));
+    await user.click(screen.getByTestId("project-review-open"));
+    swipe(1);
+    // The second image's boxes, never the first's carried over.
+    await vi.waitFor(() => expect(boxesIn("review-stage")).toHaveLength(3));
+  });
+
+  it("reviews only the images with something boxed on them", async () => {
+    const user = renderProject(
+      projectOf(6, (index) => (index % 2 === 0 ? image(index) : boxed(index))),
+    );
+    expect(await screen.findAllByTestId("project-tile")).toHaveLength(6);
+    await user.click(screen.getByTestId("project-review-open"));
+    expect(screen.getByTestId("review-position")).toHaveTextContent("1 / 3");
+    swipe(1);
+    await user.click(screen.getByTestId("review-close"));
+    // Back on the sheet at the second boxed image, which is the fourth tile.
+    expect(
+      within(screen.getByTestId("project-detail")).getByText(/frame-3\.jpg/),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no review when nothing in the project is boxed", async () => {
+    renderProject(projectOf(3));
+    await screen.findAllByTestId("project-tile");
+    expect(screen.queryByTestId("project-review-open")).toBeNull();
   });
 
   it("asks Roboflow nothing until uploads are set up", () => {
