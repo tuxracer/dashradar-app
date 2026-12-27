@@ -282,14 +282,16 @@ const uploadImage = async (
 
 /**
  * Attaches the VOC file, which also moves the image into the dataset. Roboflow
- * answers a second attempt with a conflict, so that counts as done.
+ * answers a second attempt with a conflict, so that counts as done, and the
+ * returned flag says it happened for a caller that cannot assume the label
+ * Roboflow kept is its own.
  */
 const uploadAnnotation = async (
   fetchFn: typeof fetch,
   target: RoboflowTarget,
   imageId: string,
   sample: Pick<QueuedSample, "id" | "annotation">,
-): Promise<void> => {
+): Promise<{ conflict: boolean }> => {
   const url = new URL(
     `/${target.workspace}/${target.project}/annotate/${imageId}`,
     ROBOFLOW_API_ORIGIN,
@@ -302,6 +304,7 @@ const uploadAnnotation = async (
   if (!response.ok && response.status !== HTTP_CONFLICT) {
     throw new UploadError(failureForStatus(response.status));
   }
+  return { conflict: !response.ok };
 };
 
 /** Removes an image, and whatever is annotated on it, from the project. */
@@ -666,6 +669,33 @@ export const createIndexedDbUploadLog = (): UploadLog => {
         (await originals("readonly")).get(seq),
       );
       return isLoggedOriginal(held) ? held : undefined;
+    },
+    find: async (imageId) => {
+      const entries = await store("readonly");
+      return new Promise<LoggedUpload | undefined>((resolve, reject) => {
+        // Newest first, one entry at a time, like every other read of the log.
+        const walk = entries.openCursor(null, "prev");
+        walk.onerror = () => {
+          reject(walk.error ?? new Error("IndexedDB request failed"));
+        };
+        walk.onsuccess = () => {
+          const cursor = walk.result;
+          if (!cursor) {
+            resolve(undefined);
+            return;
+          }
+          const value: unknown = cursor.value;
+          if (
+            isUploadLogEntry(value) &&
+            typeof cursor.key === "number" &&
+            value.imageId === imageId
+          ) {
+            resolve({ ...value, seq: cursor.key });
+            return;
+          }
+          cursor.continue();
+        };
+      });
     },
     list: async (limit) => {
       const entries = await store("readonly");
@@ -1085,6 +1115,32 @@ export const createRoboflowUploader = ({
         return await listProjectImages(fetchFn, target, offset, limit);
       } catch (error) {
         return { failure: isUploadError(error) ? error.code : "offline" };
+      }
+    },
+    findLogged: (imageId) => log.find(imageId).catch(() => undefined),
+    labelProjectImage: async ({ id, name }, size, boxes) => {
+      if (!target) {
+        return "rejected";
+      }
+      try {
+        const { conflict } = await uploadAnnotation(fetchFn, target, id, {
+          id: name ?? `${id}.jpg`,
+          annotation: buildDrawnAnnotation(name ?? `${id}.jpg`, size, boxes),
+        });
+        return conflict ? "conflict" : "rated";
+      } catch (error) {
+        return isUploadError(error) ? error.code : "rejected";
+      }
+    },
+    removeProjectImage: async (id) => {
+      if (!target) {
+        return "rejected";
+      }
+      try {
+        await deleteImage(fetchFn, target, id);
+        return undefined;
+      } catch (error) {
+        return isUploadError(error) ? error.code : "offline";
       }
     },
     readProjectImageUrls: async (id) =>

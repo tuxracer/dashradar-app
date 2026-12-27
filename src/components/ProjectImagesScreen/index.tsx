@@ -1,19 +1,47 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ImageOff } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  CloudOff,
+  ImageOff,
+  PenLine,
+  Trash2,
+} from "lucide-react";
+import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
+import {
+  DELETE_CONFIRM_MESSAGE,
+  DELETE_FAILED_TEXT,
+  DELETED_TEXT,
+  DRAW_DONE_TEXT,
+  DRAW_FAILED_TEXT,
+  DRAW_HINT,
+  LOG_TOAST_MS,
+  RATE_BUTTON_TONE,
+  RATE_DONE_TEXT,
+  RATE_FAILED_TEXT,
+  ratingsOfferedFor,
+} from "@/components/UploadLogScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { PROJECT_PAGE_SIZE } from "@/lib/roboflowUpload";
 import type {
+  LoggedUpload,
   ProjectImage,
   ProjectImageUrls,
+  ProjectLabelOutcome,
+  RateOutcome,
+  Rating,
   UploadFailure,
 } from "@/lib/roboflowUpload";
+import type { NormalizedBox } from "@/types";
 import {
+  ALREADY_LABELED_TEXT,
   LOG_TABS,
   NO_ADDRESS_TEXT,
   PROBE_BLOCKED_TEXT,
   PROBE_LOADED_TEXT,
+  PROJECT_DELETE_CONFIRM_MESSAGE,
   PROJECT_FAILURE_TEXT,
   PROJECT_LOADING_DELAY_MS,
   PROJECT_STAGGER_TILES,
@@ -166,7 +194,7 @@ const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
   const current = candidates?.[failed];
   return (
     <>
-      <div className="relative aspect-square max-h-[40vh] w-full shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none landscape:max-h-none">
+      <div className="relative aspect-square max-h-[32vh] w-full shrink-0 animate-swap-in overflow-hidden rounded-xl bg-white/5 motion-reduce:animate-none landscape:max-h-none">
         {current ? (
           <img
             key={current}
@@ -204,6 +232,77 @@ const toneOf = ({ rating }: ProjectImage): string => {
     return "text-hud-amber";
   }
   return rating === "wrong" ? "text-white" : "text-white/60";
+};
+
+/** The pixel size of a picture at an address, which a label is written in. */
+const sizeOf = (url: string) =>
+  new Promise<{ width: number; height: number } | undefined>((resolve) => {
+    const picture = new Image();
+    picture.onload = () => {
+      resolve({ width: picture.naturalWidth, height: picture.naturalHeight });
+    };
+    picture.onerror = () => {
+      resolve(undefined);
+    };
+    picture.src = url;
+  });
+
+type Upload = NonNullable<ReturnType<typeof useSampleUpload>>;
+
+type DrawingProps = {
+  image: ProjectImage;
+  /** This device's log entry for the image, if it uploaded it. */
+  logged?: LoggedUpload;
+  upload: Upload;
+  saving: boolean;
+  onSave: (boxes: readonly NormalizedBox[]) => void;
+  onCancel: () => void;
+};
+
+/**
+ * The drawing screen over one project image. It draws over the picture this
+ * device kept when it has one, since that is the picture a fresh upload sends,
+ * and over Roboflow's otherwise.
+ */
+const Drawing = ({ image, logged, upload, ...editor }: DrawingProps) => {
+  const [src, setSrc] = useState<string>();
+  const { id } = image;
+  const seq = logged?.original === true ? logged.seq : undefined;
+  const { readOriginal, readProjectImageUrls } = upload;
+  useEffect(() => {
+    let cancelled = false;
+    let minted: string | undefined;
+    const reading =
+      seq === undefined
+        ? readProjectImageUrls(id).then((urls) => urls?.original)
+        : readOriginal(seq).then((blob) => {
+            if (!blob || cancelled) {
+              return undefined;
+            }
+            minted = URL.createObjectURL(blob);
+            return minted;
+          });
+    void reading.then((url) => {
+      if (!cancelled) {
+        setSrc(url);
+      }
+    });
+    return () => {
+      cancelled = true;
+      if (minted) {
+        URL.revokeObjectURL(minted);
+      }
+    };
+  }, [id, seq, readOriginal, readProjectImageUrls]);
+  return (
+    <BoxEditor
+      src={src}
+      initial={logged?.drawn}
+      reference={logged?.boxes}
+      hint={DRAW_HINT}
+      {...editor}
+    />
+  );
 };
 
 /** What has been read of the project so far. */
@@ -294,6 +393,187 @@ export const ProjectImagesScreen = ({
 
   const { images, total, failure, done } = listing;
   const selected = images.find(({ id }) => id === picked) ?? images[0];
+
+  // This device's log entry for the opened image, when it uploaded it. With
+  // one, the image is rated the way the log rates it; without, only in place.
+  const selectedId = selected?.id;
+  const findLogged = upload?.findLogged;
+  const [found, setFound] = useState<{ id: string; entry?: LoggedUpload }>();
+  // Counts the changes made here, each of which can change that entry.
+  const [edits, setEdits] = useState(0);
+  useEffect(() => {
+    if (selectedId === undefined || !findLogged) {
+      return;
+    }
+    let cancelled = false;
+    void findLogged(selectedId).then((entry) => {
+      if (!cancelled) {
+        setFound({ id: selectedId, entry });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, findLogged, edits]);
+  const known = found !== undefined && found.id === selectedId;
+  const logged = known ? found.entry : undefined;
+
+  const [drawing, setDrawing] = useState<string>();
+  const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState<{ text: string; failed: boolean }>();
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setToast(undefined);
+    }, LOG_TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // Nothing on it yet, as far as the listing can tell: no label and no rating
+  // tag. Only such an image can be labeled in place.
+  const bare =
+    selected !== undefined &&
+    selected.rating === "unrated" &&
+    selected.labels.length === 0;
+  const usable = active && selected !== undefined && known;
+  const inPlace: Exclude<Rating, "drawn">[] = bare ? ["wrong"] : [];
+  const offered = !usable ? [] : logged ? ratingsOfferedFor(logged) : inPlace;
+  const drawable =
+    usable &&
+    (logged ? logged.outcome === "uploaded" && logged.original === true : bare);
+
+  /** Takes an image this device deleted, or is uploading afresh, off the list. */
+  const drop = (id: string) => {
+    setListing((before) => ({
+      ...before,
+      images: before.images.filter((image) => image.id !== id),
+      total: before.total === undefined ? undefined : before.total - 1,
+    }));
+  };
+  const mark = (id: string, rating: Rating) => {
+    setListing((before) => ({
+      ...before,
+      images: before.images.map((image) =>
+        image.id === id ? { ...image, rating } : image,
+      ),
+    }));
+  };
+  /** Runs one request, holding the buttons until it ends. */
+  const send = (sent: Promise<void>) => {
+    setSending(true);
+    void sent.then(() => {
+      setSending(false);
+      setEdits((count) => count + 1);
+    });
+  };
+  /** Labels an image this device holds no copy of, where it sits. */
+  const labelInPlace = async (
+    image: ProjectImage,
+    boxes: readonly NormalizedBox[],
+  ): Promise<ProjectLabelOutcome> => {
+    if (!upload) {
+      return "rejected";
+    }
+    // The label is written in the full picture's pixels, so it has to load.
+    const urls = await upload.readProjectImageUrls(image.id);
+    const size = urls?.original ? await sizeOf(urls.original) : undefined;
+    return size ? upload.labelProjectImage(image, size, boxes) : "rejected";
+  };
+  /** Says how a label ended, and moves the list to match. */
+  const settle = (
+    image: ProjectImage,
+    rating: Rating,
+    outcome: RateOutcome | ProjectLabelOutcome,
+    words: { rated: string; requeued: string; failed: string },
+  ): boolean => {
+    if (outcome === "rated") {
+      mark(image.id, rating);
+      setToast({ text: words.rated, failed: false });
+      return true;
+    }
+    if (outcome === "requeued") {
+      // It returns under a new id once the fresh upload lands.
+      drop(image.id);
+      setToast({ text: words.requeued, failed: false });
+      return true;
+    }
+    setToast({
+      text: outcome === "conflict" ? ALREADY_LABELED_TEXT : words.failed,
+      failed: true,
+    });
+    return false;
+  };
+  const rate = (rating: Exclude<Rating, "drawn">) => {
+    if (!upload || !selected) {
+      return;
+    }
+    const image = selected;
+    send(
+      (logged
+        ? upload.rateLogged(logged, rating)
+        : labelInPlace(image, [])
+      ).then((outcome) => {
+        settle(image, rating, outcome, {
+          ...RATE_DONE_TEXT,
+          failed: RATE_FAILED_TEXT,
+        });
+      }),
+    );
+  };
+  const annotate = (boxes: readonly NormalizedBox[]) => {
+    if (!upload || !selected) {
+      return;
+    }
+    const image = selected;
+    // No boxes would mark the image as holding nothing, which is wrong's job.
+    const sent =
+      boxes.length === 0
+        ? Promise.resolve<ProjectLabelOutcome>("rejected")
+        : logged
+          ? upload.annotateLogged(logged, boxes)
+          : labelInPlace(image, boxes);
+    send(
+      sent.then((outcome) => {
+        // Left open on a failure, so the boxes are there to send again.
+        if (
+          settle(image, "drawn", outcome, {
+            ...DRAW_DONE_TEXT,
+            failed: DRAW_FAILED_TEXT,
+          })
+        ) {
+          setDrawing(undefined);
+        }
+      }),
+    );
+  };
+  const remove = () => {
+    if (
+      !upload ||
+      !selected ||
+      !window.confirm(
+        logged ? DELETE_CONFIRM_MESSAGE : PROJECT_DELETE_CONFIRM_MESSAGE,
+      )
+    ) {
+      return;
+    }
+    const { id } = selected;
+    send(
+      (logged
+        ? upload.deleteLogged(logged)
+        : upload.removeProjectImage(id)
+      ).then((failed) => {
+        if (!failed) {
+          drop(id);
+        }
+        setToast({
+          text: failed ? DELETE_FAILED_TEXT : DELETED_TEXT,
+          failed: failed !== undefined,
+        });
+      }),
+    );
+  };
   const more = !done && images.length > 0 && failure === undefined;
   const count = total ?? images.length;
 
@@ -457,6 +737,91 @@ export const ProjectImagesScreen = ({
               {selected.tags.length > 0 ? selected.tags.join(", ") : "--"}
             </dd>
           </dl>
+          {/* One row in portrait, where every line here is one fewer of the
+              sheet below; stacked with their words in the landscape column. */}
+          {usable && (
+            <div className="flex gap-2 landscape:flex-col">
+              {offered.map((rating) => {
+                const Icon = RATING_ICON[rating];
+                return (
+                  <button
+                    key={rating}
+                    type="button"
+                    data-testid={`project-rate-${rating}`}
+                    disabled={sending}
+                    onClick={() => rate(rating)}
+                    className={`flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border text-base font-bold tracking-[0.1em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${RATE_BUTTON_TONE[rating]}`}
+                  >
+                    <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                    {RATING_TEXT[rating]}
+                  </button>
+                );
+              })}
+              {drawable && (
+                <button
+                  type="button"
+                  data-testid="project-draw"
+                  disabled={sending}
+                  onClick={() => setDrawing(selected.id)}
+                  className="flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+                >
+                  <PenLine className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                  <span className="hidden landscape:inline">DRAW BOXES</span>
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="project-delete"
+                disabled={sending}
+                onClick={remove}
+                className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${
+                  offered.length > 0 ? "shrink-0" : "flex-1"
+                }`}
+              >
+                <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                <span
+                  className={
+                    offered.length > 0 ? "hidden landscape:inline" : ""
+                  }
+                >
+                  DELETE
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {upload && selected && drawing === selected.id && (
+        <Drawing
+          key={selected.id}
+          image={selected}
+          logged={logged}
+          upload={upload}
+          saving={sending}
+          onSave={annotate}
+          onCancel={() => setDrawing(undefined)}
+        />
+      )}
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-0 top-[max(1.5rem,env(safe-area-inset-top))] z-20 flex justify-center">
+          <span
+            // Remounted per message, so a second one in a row drops in again.
+            key={toast.text}
+            data-testid="project-toast"
+            data-failed={toast.failed}
+            className={`flex animate-drop-in items-center gap-3 rounded-full border bg-surface/90 px-6 py-3 text-xl font-semibold tracking-[0.2em] motion-reduce:animate-none ${
+              toast.failed
+                ? "border-red-500/60 text-red-500"
+                : "border-hud-amber/60 text-hud-amber"
+            }`}
+          >
+            {toast.failed ? (
+              <CloudOff className="h-7 w-7 shrink-0" strokeWidth={2.5} />
+            ) : (
+              <Check className="h-7 w-7 shrink-0" strokeWidth={2.5} />
+            )}
+            {toast.text}
+          </span>
         </div>
       )}
     </div>

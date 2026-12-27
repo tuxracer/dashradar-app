@@ -148,6 +148,8 @@ export type UploadLog = {
    * so the sheet of thumbnails stays cheap however large these are.
    */
   original: (seq: number) => Promise<LoggedOriginal | undefined>;
+  /** The entry for an image Roboflow holds, if this device uploaded it. */
+  find: (imageId: string) => Promise<LoggedUpload | undefined>;
   /**
    * The newest entries, newest first, and no more than the limit: every entry
    * carries a picture, so reading the whole log would load all of them.
@@ -247,6 +249,12 @@ export const isUploadError = (value: unknown): value is UploadError =>
  * the failure that stopped it.
  */
 export type RateOutcome = "rated" | "requeued" | UploadFailure;
+
+/**
+ * How labeling a project image in place ended. `conflict` is Roboflow keeping
+ * a label the image already had, which only a fresh upload can replace.
+ */
+export type ProjectLabelOutcome = "rated" | "conflict" | UploadFailure;
 
 /**
  * One image as the project on Roboflow holds it, whoever put it there. Every
@@ -382,6 +390,24 @@ export type RoboflowUploader = {
    * device's log: `offset` images in, `limit` at most.
    */
   readProject: (offset: number, limit: number) => Promise<ProjectPage>;
+  /** This device's log entry for a project image, if it uploaded that image. */
+  findLogged: (imageId: string) => Promise<LoggedUpload | undefined>;
+  /**
+   * Label a project image this device holds no copy of, in place: as holding
+   * nothing with no boxes, or with boxes drawn by hand as fractions of a
+   * picture of the given size in pixels. It cannot replace a label the image
+   * already has, since that takes uploading the picture again.
+   */
+  labelProjectImage: (
+    image: Pick<ProjectImage, "id" | "name">,
+    size: { width: number; height: number },
+    boxes: readonly NormalizedBox[],
+  ) => Promise<ProjectLabelOutcome>;
+  /**
+   * Delete an image from the project. Resolves to why it failed, or undefined
+   * once Roboflow has let it go.
+   */
+  removeProjectImage: (id: string) => Promise<UploadFailure | undefined>;
   /**
    * The addresses Roboflow gives for one image's pictures, which the listing
    * does not carry. Undefined if it could not be asked or did not say.

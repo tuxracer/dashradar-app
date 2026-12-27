@@ -6,6 +6,7 @@ import { SampleUploadProvider } from "@/context/SampleUploadContext";
 import { SettingsProvider, STORAGE_KEY } from "@/context/SettingsContext";
 import { PROJECT_PAGE_SIZE } from "@/lib/roboflowUpload";
 import type {
+  LoggedUpload,
   ProjectImage,
   ProjectPage,
   RoboflowUploader,
@@ -34,9 +35,20 @@ const renderProject = (
   {
     configured = true,
     readProjectImageUrls = async () => undefined,
+    logged,
+    rate = async () => "rejected",
+    labelProjectImage = async () => "rejected",
+    removeProjectImage = async () => undefined,
+    removeLogged = async () => undefined,
   }: {
     configured?: boolean;
     readProjectImageUrls?: RoboflowUploader["readProjectImageUrls"];
+    /** This device's log entry for whichever image is opened. */
+    logged?: LoggedUpload;
+    rate?: RoboflowUploader["rate"];
+    labelProjectImage?: RoboflowUploader["labelProjectImage"];
+    removeProjectImage?: RoboflowUploader["removeProjectImage"];
+    removeLogged?: RoboflowUploader["remove"];
   } = {},
 ) => {
   if (configured) {
@@ -58,6 +70,11 @@ const renderProject = (
     flush: () => {},
     readProject,
     readProjectImageUrls,
+    findLogged: async () => logged,
+    rate,
+    labelProjectImage,
+    removeProjectImage,
+    remove: removeLogged,
   } as unknown as RoboflowUploader;
   render(
     <SettingsProvider>
@@ -82,6 +99,7 @@ const projectOf = (count: number) =>
   );
 
 afterEach(() => {
+  vi.restoreAllMocks();
   window.localStorage.clear();
 });
 
@@ -214,6 +232,103 @@ describe("ProjectImagesScreen", () => {
     expect(
       await screen.findByTestId("project-picture-report"),
     ).toHaveTextContent("built/thumb.jpg: HTTP 403");
+    vi.unstubAllGlobals();
+  });
+
+  it("deletes an image after a confirm, and takes it off the list", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const removeProjectImage = vi.fn(async () => undefined);
+    const user = renderProject(projectOf(3), { removeProjectImage });
+    await user.click(await screen.findByTestId("project-delete"));
+    expect(removeProjectImage).toHaveBeenCalledWith("img0");
+    await vi.waitFor(() =>
+      expect(screen.getAllByTestId("project-tile")).toHaveLength(2),
+    );
+    expect(screen.getByTestId("project-count")).toHaveTextContent("2");
+    expect(screen.getByTestId("project-toast")).toHaveAttribute(
+      "data-failed",
+      "false",
+    );
+  });
+
+  it("deletes nothing when the confirm is declined, and keeps the image when Roboflow refuses", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const removeProjectImage = vi.fn(async () => "busy" as const);
+    const user = renderProject(projectOf(3), { removeProjectImage });
+    await user.click(await screen.findByTestId("project-delete"));
+    expect(removeProjectImage).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await user.click(screen.getByTestId("project-delete"));
+    expect(await screen.findByTestId("project-toast")).toHaveAttribute(
+      "data-failed",
+      "true",
+    );
+    expect(screen.getAllByTestId("project-tile")).toHaveLength(3);
+  });
+
+  it("offers an image this phone uploaded the log's ratings, and drops it once it is sent again", async () => {
+    const logged: LoggedUpload = {
+      seq: 7,
+      at: 1,
+      name: "frame-0.jpg",
+      project: "ws/proj",
+      outcome: "uploaded",
+      rating: "wrong",
+      imageId: "img0",
+      original: true,
+      ratings: { wrong: "<w/>", correct: "<c/>" },
+    };
+    const rate = vi.fn(async () => "requeued" as const);
+    const user = renderProject(projectOf(2), { logged, rate });
+    expect(screen.queryByTestId("project-rate-wrong")).toBeNull();
+    await user.click(await screen.findByTestId("project-rate-correct"));
+    expect(rate).toHaveBeenCalledWith(logged, "correct");
+    await vi.waitFor(() =>
+      expect(screen.getAllByTestId("project-tile")).toHaveLength(1),
+    );
+  });
+
+  it("offers no rating for an image from elsewhere that is already labeled", async () => {
+    renderProject(
+      vi.fn(
+        async (): Promise<ProjectPage> => ({
+          images: [{ ...image(0), labels: ["police"] }],
+        }),
+      ),
+    );
+    await screen.findByTestId("project-delete");
+    expect(screen.queryByTestId("project-rate-wrong")).toBeNull();
+    expect(screen.queryByTestId("project-draw")).toBeNull();
+  });
+
+  it("says an image was already labeled when Roboflow keeps what it had", async () => {
+    vi.stubGlobal(
+      "Image",
+      class {
+        naturalWidth = 640;
+        naturalHeight = 480;
+        onload?: () => void;
+        set src(_: string) {
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+    const labelProjectImage = vi.fn(async () => "conflict" as const);
+    const user = renderProject(projectOf(1), {
+      labelProjectImage,
+      readProjectImageUrls: async () => ({ original: "https://given/o.jpg" }),
+    });
+    await user.click(await screen.findByTestId("project-rate-wrong"));
+    expect(await screen.findByTestId("project-toast")).toHaveAttribute(
+      "data-failed",
+      "true",
+    );
+    // Marked as holding nothing, in the full picture's own pixels.
+    expect(labelProjectImage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "img0" }),
+      { width: 640, height: 480 },
+      [],
+    );
     vi.unstubAllGlobals();
   });
 
