@@ -59,6 +59,20 @@ export const detectionCrop = ({
     : undefined;
 };
 
+/**
+ * The box with the least area on a picture, as the size the model gets it at:
+ * the vehicle with the least detail to learn from. Undefined with none boxed.
+ */
+export const smallestSeen = (
+  annotation: ProjectAnnotation,
+): Pick<Crop, "width" | "height"> | undefined => {
+  const smallest = firstBy(
+    annotation.boxes,
+    (box) => (box.xmax - box.xmin) * (box.ymax - box.ymin),
+  );
+  return smallest && detectionCrop({ ...annotation, boxes: [smallest] });
+};
+
 type DetectionCropProps = {
   src: string;
   crop: Crop;
@@ -151,16 +165,7 @@ export const ProjectReview = ({
   const image = images.at(index);
   const annotation = useProjectAnnotation(image?.id, readImage);
   const crop = annotation ? detectionCrop(annotation) : undefined;
-  // The smallest box by area, in the pixels the model gets of it: the vehicle
-  // with the least detail to learn from.
-  const smallest = firstBy(
-    annotation?.boxes ?? [],
-    (box) => (box.xmax - box.xmin) * (box.ymax - box.ymin),
-  );
-  const seen =
-    annotation && smallest
-      ? detectionCrop({ ...annotation, boxes: [smallest] })
-      : undefined;
+  const seen = annotation ? smallestSeen(annotation) : undefined;
   const next = images.at(index + 1);
   const down = useRef<{ id: number; x: number }>(undefined);
   // The full picture that would not load, which falls back to the small one.
