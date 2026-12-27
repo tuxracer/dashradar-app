@@ -1,14 +1,117 @@
 import { useEffect, useRef, useState } from "react";
 import { ImageOff, Trash2, Undo2, X } from "lucide-react";
 import { firstBy } from "remeda";
-import {
-  AnnotationBoxes,
-  useProjectAnnotation,
-} from "@/components/AnnotationBoxes";
-import type { ProjectImage, RoboflowUploader } from "@/lib/roboflowUpload";
+import { useProjectAnnotation } from "@/components/AnnotationBoxes";
+import type {
+  ProjectAnnotation,
+  ProjectImage,
+  RoboflowUploader,
+} from "@/lib/roboflowUpload";
+import { INPUT_SIZE } from "@/workers/detection/consts";
 import { SWIPE_MIN_PX } from "./consts";
 
 export * from "./consts";
+
+/** A region of a picture, and the size the model gets it at. */
+type Crop = {
+  /** The region, in the pixels the annotation was written in. */
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  /** The size of the picture those pixels belong to. */
+  of: { width: number; height: number };
+  /** The region's size once the picture is stretched to the model's input. */
+  width: number;
+  height: number;
+};
+
+/**
+ * The smallest region holding every box annotated on a picture, or undefined
+ * if nothing with any area is boxed. Its size is given as the model sees it:
+ * Roboflow stretches every picture to the model's square input for training,
+ * so a box keeps only its share of those pixels however large the upload was.
+ */
+export const detectionCrop = ({
+  width,
+  height,
+  boxes,
+}: ProjectAnnotation): Crop | undefined => {
+  if (boxes.length === 0 || width <= 0 || height <= 0) {
+    return undefined;
+  }
+  const within = (value: number, extent: number) =>
+    Math.min(Math.max(value, 0), extent);
+  const sx = within(Math.min(...boxes.map((box) => box.xmin)), width);
+  const sy = within(Math.min(...boxes.map((box) => box.ymin)), height);
+  const sw = within(Math.max(...boxes.map((box) => box.xmax)), width) - sx;
+  const sh = within(Math.max(...boxes.map((box) => box.ymax)), height) - sy;
+  return sw > 0 && sh > 0
+    ? {
+        sx,
+        sy,
+        sw,
+        sh,
+        of: { width, height },
+        width: Math.max(1, Math.round((sw * INPUT_SIZE) / width)),
+        height: Math.max(1, Math.round((sh * INPUT_SIZE) / height)),
+      }
+    : undefined;
+};
+
+type DetectionCropProps = {
+  src: string;
+  crop: Crop;
+};
+
+/**
+ * What is boxed on a picture, filling the stage, drawn at the number of
+ * pixels the model gets of it and scaled up without smoothing: the blocks on
+ * screen are the detail there is to learn from, not an artifact to fix.
+ */
+const DetectionCrop = ({ src, crop }: DetectionCropProps) => {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { sx, sy, sw, sh, width, height } = crop;
+  const { width: fullWidth, height: fullHeight } = crop.of;
+  useEffect(() => {
+    let cancelled = false;
+    const picture = new Image();
+    picture.onload = () => {
+      const context = cancelled ? null : canvas.current?.getContext("2d");
+      if (!context) {
+        return;
+      }
+      // The picture served may not be the size the boxes were written in.
+      const kx = picture.naturalWidth / fullWidth;
+      const ky = picture.naturalHeight / fullHeight;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(
+        picture,
+        sx * kx,
+        sy * ky,
+        sw * kx,
+        sh * ky,
+        0,
+        0,
+        width,
+        height,
+      );
+    };
+    picture.src = src;
+    return () => {
+      cancelled = true;
+    };
+  }, [src, sx, sy, sw, sh, width, height, fullWidth, fullHeight]);
+  return (
+    <canvas
+      ref={canvas}
+      data-testid="review-crop"
+      width={width}
+      height={height}
+      className="absolute inset-0 h-full w-full animate-swap-in object-contain [image-rendering:pixelated] motion-reduce:animate-none"
+    />
+  );
+};
 
 type ProjectReviewProps = {
   images: readonly ProjectImage[];
@@ -29,8 +132,9 @@ type ProjectReviewProps = {
 };
 
 /**
- * One project image at a time, as large as the screen allows, with its boxes
- * and how small the smallest is, for going through a dataset quickly: swipe to turn, tap REMOVE to mark
+ * One annotated project image at a time, cut down to what is boxed on it and
+ * shown at the resolution the model trains on, for going through a dataset
+ * quickly: swipe to turn, tap REMOVE to mark
  * the one in view and move on. Nothing is deleted until the marked ones are
  * sent together, so a slip costs a tap back and not an image.
  */
@@ -48,11 +152,17 @@ export const ProjectReview = ({
 }: ProjectReviewProps) => {
   const image = images.at(index);
   const annotation = useProjectAnnotation(image?.id, readImage);
-  // The smallest box by area: the vehicle with the least detail to learn from.
+  const crop = annotation ? detectionCrop(annotation) : undefined;
+  // The smallest box by area, in the pixels the model gets of it: the vehicle
+  // with the least detail to learn from.
   const smallest = firstBy(
     annotation?.boxes ?? [],
     (box) => (box.xmax - box.xmin) * (box.ymax - box.ymin),
   );
+  const seen =
+    annotation && smallest
+      ? detectionCrop({ ...annotation, boxes: [smallest] })
+      : undefined;
   const next = images.at(index + 1);
   const down = useRef<{ id: number; x: number }>(undefined);
   // The full picture that would not load, which falls back to the small one.
@@ -144,7 +254,12 @@ export const ProjectReview = ({
             down.current = undefined;
           }}
         >
-          {src ? (
+          {/* Nothing until Roboflow has said what is boxed: the whole picture
+              first and the crop a moment later would jump on every swipe. */}
+          {src && crop && (
+            <DetectionCrop key={image.id} src={src} crop={crop} />
+          )}
+          {src && annotation !== undefined && !crop && (
             <img
               // Keyed by image, so each one arrives rather than morphing.
               key={image.id}
@@ -155,20 +270,20 @@ export const ProjectReview = ({
               onError={() => setBroken(image.original)}
               className="absolute inset-0 h-full w-full animate-swap-in object-contain motion-reduce:animate-none"
             />
-          ) : (
+          )}
+          {!src && (
             <span className="absolute inset-0 flex items-center justify-center text-white/30">
               <ImageOff className="h-10 w-10" strokeWidth={2} />
             </span>
           )}
-          {src && <AnnotationBoxes annotation={annotation} />}
-          {annotation && smallest && (
+          {annotation && seen && (
             <span
               data-testid="review-detail"
               className="pointer-events-none absolute inset-x-0 top-0 bg-surface/70 px-4 py-2 text-center text-sm font-semibold tabular-nums tracking-[0.1em] text-white/90"
             >
-              {annotation.width} × {annotation.height} · SMALLEST BOX{" "}
-              {Math.round(smallest.xmax - smallest.xmin)} ×{" "}
-              {Math.round(smallest.ymax - smallest.ymin)}
+              SOURCE {annotation.width} × {annotation.height} · MODEL SEES{" "}
+              {seen.width} × {seen.height}
+              {annotation.boxes.length > 1 ? " (SMALLEST)" : ""}
             </span>
           )}
           {on && (
