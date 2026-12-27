@@ -43,7 +43,6 @@ import type { NormalizedBox } from "@/types";
 import {
   ALREADY_LABELED_TEXT,
   LOG_TABS,
-  markedConfirmMessage,
   NO_ADDRESS_TEXT,
   PROBE_BLOCKED_TEXT,
   PROBE_LOADED_TEXT,
@@ -53,7 +52,6 @@ import {
   PROJECT_ORDER_TEXT,
   PROJECT_SHOWN_STEP,
   PROJECT_STAGGER_TILES,
-  SOME_DELETED_TEXT,
 } from "./consts";
 import type { LogTab, ProjectOrder } from "./consts";
 
@@ -458,9 +456,7 @@ export const ProjectImagesScreen = ({
   const known = found !== undefined && found.id === selectedId;
   const logged = known ? found.entry : undefined;
 
-  // The ids marked in the reviewer to be deleted together, and which image
-  // the reviewer is on while it is open.
-  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  // Which image the reviewer is on, while it is open.
   const [reviewing, setReviewing] = useState<number>();
   const [drawing, setDrawing] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -500,7 +496,6 @@ export const ProjectImagesScreen = ({
         total: before.total === undefined ? undefined : before.total - fewer,
       };
     });
-    setMarked((before) => new Set([...before].filter((id) => !gone.has(id))));
   };
   const drop = (id: string) => {
     dropAll([id]);
@@ -628,43 +623,25 @@ export const ProjectImagesScreen = ({
     );
   };
   const more = images.length > shown;
-  const toggleMarked = (id: string) => {
-    setMarked((before) => {
-      const after = new Set(before);
-      if (!after.delete(id)) {
-        after.add(id);
-      }
-      return after;
-    });
-  };
-  const review = setReviewing;
-  const removeMarked = () => {
-    if (
-      !upload ||
-      marked.size === 0 ||
-      !window.confirm(markedConfirmMessage(marked.size))
-    ) {
+  /** Deletes the image under review, which the next one takes the place of. */
+  const removeReviewed = (id: string) => {
+    if (!upload || !window.confirm(PROJECT_DELETE_CONFIRM_MESSAGE)) {
       return;
     }
-    const ids = [...marked];
     send(
-      upload.removeProjectImages(ids).then(({ removed, failure: stopped }) => {
-        // The reviewer stays on the image it was on, or the nearest left.
-        const before = reviewable
-          .slice(0, reviewing ?? 0)
-          .filter(({ id }) => removed.includes(id)).length;
-        dropAll(removed);
-        setReviewing((at) =>
-          at === undefined
-            ? undefined
-            : Math.max(
-                0,
-                Math.min(at - before, reviewable.length - removed.length - 1),
-              ),
-        );
+      upload.removeProjectImages([id]).then(({ removed }) => {
+        const gone = removed.includes(id);
+        if (gone) {
+          dropAll(removed);
+          const left = reviewable.length - 1;
+          // Closed once the last one is gone; otherwise held on the list.
+          setReviewing((at) =>
+            at === undefined || left === 0 ? undefined : Math.min(at, left - 1),
+          );
+        }
         setToast({
-          text: stopped ? SOME_DELETED_TEXT : DELETED_TEXT,
-          failed: stopped !== undefined,
+          text: gone ? DELETED_TEXT : DELETE_FAILED_TEXT,
+          failed: !gone,
         });
       }),
     );
@@ -698,7 +675,7 @@ export const ProjectImagesScreen = ({
               type="button"
               data-testid="project-review-open"
               onClick={() =>
-                review(
+                setReviewing(
                   Math.max(
                     0,
                     reviewable.findIndex(({ id }) => id === selected?.id),
@@ -728,18 +705,6 @@ export const ProjectImagesScreen = ({
             >
               <ArrowDownUp className="h-5 w-5 shrink-0" strokeWidth={2.5} />
               {PROJECT_ORDER_TEXT[order]}
-            </button>
-          )}
-          {marked.size > 0 && (
-            <button
-              type="button"
-              data-testid="project-delete-marked"
-              disabled={sending}
-              onClick={removeMarked}
-              className="flex min-h-14 items-center gap-2 rounded-xl bg-red-600 px-4 text-base font-bold tabular-nums tracking-[0.1em] text-white transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
-            >
-              <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-              DELETE {marked.size}
             </button>
           )}
           {count > 0 && (
@@ -787,19 +752,10 @@ export const ProjectImagesScreen = ({
                     animationDelay: `${Math.min(index % PROJECT_SHOWN_STEP, PROJECT_STAGGER_TILES) * ROW_ENTER_STAGGER_MS}ms`,
                   }}
                   className={`relative aspect-square animate-rise-in overflow-hidden rounded-xl border-2 bg-white/5 transition-colors motion-reduce:animate-none motion-reduce:transition-none ${
-                    marked.has(image.id)
-                      ? "border-red-600"
-                      : on
-                        ? "border-hud-amber"
-                        : "border-transparent"
+                    on ? "border-hud-amber" : "border-transparent"
                   }`}
                 >
                   <Thumbnail image={image} />
-                  {marked.has(image.id) && (
-                    <span className="absolute inset-0 flex items-center justify-center bg-red-600/35">
-                      <Trash2 className="h-8 w-8 text-white" strokeWidth={2} />
-                    </span>
-                  )}
                   <span className="absolute inset-x-0 bottom-0 flex h-6 items-center justify-between bg-surface/70 px-2 text-sm font-semibold uppercase tabular-nums text-white/90">
                     {image.split ?? ""}
                     <Rated
@@ -964,12 +920,10 @@ export const ProjectImagesScreen = ({
           images={reviewable}
           index={reviewing}
           total={reviewable.length}
-          marked={marked}
           sending={sending}
           readImage={upload?.readProjectImage}
-          onIndex={review}
-          onToggle={toggleMarked}
-          onDeleteMarked={removeMarked}
+          onIndex={setReviewing}
+          onRemove={removeReviewed}
           onClose={() => {
             // Back on the sheet with the image that was being looked at, and
             // with enough of the sheet drawn to hold it.
