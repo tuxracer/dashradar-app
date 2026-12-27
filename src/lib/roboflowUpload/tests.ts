@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import {
+  isElsewhere,
   buildVocAnnotation,
   createRoboflowUploader,
   offerCutoutRegion,
@@ -104,6 +105,20 @@ const memoryLog = (): UploadLog & {
     find: async (imageId) => {
       const found = [...held].find(([, entry]) => entry.imageId === imageId);
       return found && { ...found[1], seq: found[0] };
+    },
+    elsewhere: async (project) =>
+      [...held]
+        .filter(([, entry]) => isElsewhere(entry, project))
+        .map(([seq]) => seq),
+    get: async (seq) => {
+      const entry = held.get(seq);
+      return entry && { ...entry, seq };
+    },
+    relocate: async (seq, project, imageId) => {
+      const entry = held.get(seq);
+      if (entry) {
+        held.set(seq, { ...entry, project, imageId });
+      }
     },
     list: async (limit) => ({
       entries: [...held]
@@ -625,6 +640,15 @@ describe("createRoboflowUploader", () => {
         throw new Error("quota");
       },
       find: async () => {
+        throw new Error("quota");
+      },
+      elsewhere: async () => {
+        throw new Error("quota");
+      },
+      get: async () => {
+        throw new Error("quota");
+      },
+      relocate: async () => {
         throw new Error("quota");
       },
       remove: async () => {
@@ -1204,6 +1228,86 @@ describe("readProject", () => {
     const { uploader, calls } = listing([]);
     expect(await uploader.readProject(0, 60)).toEqual({ failure: "rejected" });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("copyLog", () => {
+  const picture = { image: new Blob(["jpeg"]), tags: ["dashradar"] };
+  const logged = (name: string, more: Partial<UploadLogEntry> = {}) => ({
+    name,
+    at: 1,
+    outcome: "uploaded" as const,
+    rating: "unrated" as const,
+    project: "ws/old",
+    imageId: `old-${name}`,
+    ...more,
+  });
+
+  it("sends frames from another project to this one, each under its rating", async () => {
+    const { uploader, log, calls } = harness((url) => ok(url));
+    uploader.setTarget(TARGET);
+    await log.add(logged("a.jpg"), picture);
+    await log.add(
+      logged("b.jpg", { rating: "wrong", ratings: { wrong: "<w/>" } }),
+      picture,
+    );
+    expect(await uploader.countElsewhere()).toBe(2);
+    expect(await uploader.copyLog()).toEqual({ copied: 2, skipped: 0, of: 2 });
+    const paths = calls.map(({ url }) => url.pathname);
+    // One upload each, and an annotation only for the rated one.
+    expect(paths.filter((path) => path.endsWith("/upload"))).toHaveLength(2);
+    expect(paths.filter((path) => path.includes("/annotate/"))).toHaveLength(1);
+    expect(paths.every((path) => path.startsWith("/ws/proj/"))).toBe(true);
+    const rated = calls.find(
+      ({ url }) =>
+        url.pathname.endsWith("/upload") &&
+        url.searchParams.getAll("tag").includes("wrong"),
+    );
+    expect(rated).toBeDefined();
+    // The log now says where they are, so a second run finds nothing to send.
+    expect(log.entries.every(({ project }) => project === "ws/proj")).toBe(
+      true,
+    );
+    expect(await uploader.countElsewhere()).toBe(0);
+  });
+
+  it("leaves alone what is already here, was refused, or has no picture kept", async () => {
+    const { uploader, log, calls } = harness((url) => ok(url));
+    uploader.setTarget(TARGET);
+    await log.add(logged("here.jpg", { project: "ws/proj" }), picture);
+    await log.add(logged("refused.jpg", { outcome: "refused" }), picture);
+    await log.add(logged("bare.jpg"));
+    expect(await uploader.countElsewhere()).toBe(0);
+    await uploader.copyLog();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("skips a frame Roboflow refuses and carries on, but stops when the key is refused", async () => {
+    let uploads = 0;
+    const refusing = harness((url) => {
+      uploads += 1;
+      return uploads === 1 ? json({}, 400) : ok(url);
+    });
+    refusing.uploader.setTarget(TARGET);
+    await refusing.log.add(logged("a.jpg"), picture);
+    await refusing.log.add(logged("b.jpg"), picture);
+    expect(await refusing.uploader.copyLog()).toEqual({
+      copied: 1,
+      skipped: 1,
+      of: 2,
+    });
+    const locked = harness(() => json({}, 401));
+    locked.uploader.setTarget(TARGET);
+    await locked.log.add(logged("a.jpg"), picture);
+    await locked.log.add(logged("b.jpg"), picture);
+    expect(await locked.uploader.copyLog()).toEqual({
+      copied: 0,
+      skipped: 0,
+      of: 2,
+      failure: "unauthorized",
+    });
+    // Stopped at the first, so the second was never tried.
+    expect(locked.calls).toHaveLength(1);
   });
 });
 

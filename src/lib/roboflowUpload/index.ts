@@ -55,6 +55,7 @@ import type {
   SquareCrop,
   UploadFailure,
   UploadLog,
+  UploadLogEntry,
   UploadOutcome,
   UploadSnapshot,
   Verdict,
@@ -695,6 +696,16 @@ export const createIndexedDbSampleStore = (): SampleStore => {
   };
 };
 
+/**
+ * Whether a logged frame landed in a project other than the one named and
+ * still has the picture it would be sent again from.
+ */
+export const isElsewhere = (
+  { outcome, original, project }: UploadLogEntry,
+  current: string,
+): boolean =>
+  outcome === "uploaded" && original === true && project !== current;
+
 const isLoggedOriginal = (value: unknown): value is LoggedOriginal =>
   isPlainObject(value) &&
   value.image instanceof Blob &&
@@ -751,6 +762,45 @@ export const createIndexedDbUploadLog = (): UploadLog => {
         (await originals("readonly")).get(seq),
       );
       return isLoggedOriginal(held) ? held : undefined;
+    },
+    elsewhere: async (project) => {
+      const entries = await store("readonly");
+      return new Promise<number[]>((resolve, reject) => {
+        const seqs: number[] = [];
+        const walk = entries.openCursor();
+        walk.onerror = () => {
+          reject(walk.error ?? new Error("IndexedDB request failed"));
+        };
+        walk.onsuccess = () => {
+          const cursor = walk.result;
+          if (!cursor) {
+            resolve(seqs);
+            return;
+          }
+          const value: unknown = cursor.value;
+          if (
+            isUploadLogEntry(value) &&
+            typeof cursor.key === "number" &&
+            isElsewhere(value, project)
+          ) {
+            seqs.push(cursor.key);
+          }
+          cursor.continue();
+        };
+      });
+    },
+    get: async (seq) => {
+      const held: unknown = await idbRequest(
+        (await store("readonly")).get(seq),
+      );
+      return isUploadLogEntry(held) ? { ...held, seq } : undefined;
+    },
+    relocate: async (seq, project, imageId) => {
+      const entries = await store("readwrite");
+      const held: unknown = await idbRequest(entries.get(seq));
+      if (isUploadLogEntry(held)) {
+        await idbRequest(entries.put({ ...held, project, imageId }, seq));
+      }
     },
     find: async (imageId) => {
       const entries = await store("readonly");
@@ -879,6 +929,9 @@ export const createRoboflowUploader = ({
       // A log that cannot be written must not stop the queue.
     }
   };
+
+  // Whether a copy of the log is running, so a second tap cannot start another.
+  let copying = false;
 
   const drain = async () => {
     if (draining || !target) {
@@ -1197,6 +1250,78 @@ export const createRoboflowUploader = ({
         return await listProjectImages(fetchFn, target, offset, limit);
       } catch (error) {
         return { failure: isUploadError(error) ? error.code : "offline" };
+      }
+    },
+    countElsewhere: async () =>
+      target
+        ? log
+            .elsewhere(`${target.workspace}/${target.project}`)
+            .then((seqs) => seqs.length)
+            .catch(() => 0)
+        : 0,
+    copyLog: async (onProgress) => {
+      const progress = { copied: 0, skipped: 0, of: 0 };
+      const destination = target;
+      if (!destination || copying) {
+        return { ...progress, failure: "rejected" };
+      }
+      copying = true;
+      try {
+        const place = `${destination.workspace}/${destination.project}`;
+        const seqs = await log.elsewhere(place);
+        progress.of = seqs.length;
+        onProgress?.({ ...progress });
+        for (const seq of seqs) {
+          const entry = await log.get(seq);
+          const original = entry && (await log.original(seq));
+          // Read again: one deleted or moved since the list was made is left.
+          if (!entry || !original || !isElsewhere(entry, place)) {
+            progress.skipped += 1;
+            onProgress?.({ ...progress });
+            continue;
+          }
+          const { name, rating } = entry;
+          const annotation =
+            rating === "drawn"
+              ? buildDrawnAnnotation(
+                  name,
+                  await measure(original.image),
+                  entry.drawn ?? [],
+                )
+              : rating === "unrated"
+                ? undefined
+                : entry.ratings?.[rating];
+          const sample: QueuedSample = {
+            id: name,
+            image: original.image,
+            // A rating with no file to attach goes up as the unrated frame it
+            // would then be on Roboflow.
+            tags: [...original.tags, ...(annotation ? [rating] : [])],
+            annotation,
+          };
+          try {
+            const imageId = await uploadImage(fetchFn, destination, sample);
+            if (annotation !== undefined) {
+              await uploadAnnotation(fetchFn, destination, imageId, sample);
+            }
+            await log.relocate(seq, place, imageId);
+            progress.copied += 1;
+          } catch (error) {
+            const failure = isUploadError(error) ? error.code : "offline";
+            // One frame Roboflow refuses must not stop the rest; anything
+            // else would fail the same way for every frame after it.
+            if (failure !== "rejected") {
+              return { ...progress, failure };
+            }
+            progress.skipped += 1;
+          }
+          onProgress?.({ ...progress });
+        }
+        return progress;
+      } catch {
+        return { ...progress, failure: "rejected" };
+      } finally {
+        copying = false;
       }
     },
     findLogged: (imageId) => log.find(imageId).catch(() => undefined),
