@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { CameraError, CameraFeedEvent } from "@/lib/camera";
 import {
   CAMERA_CONSTRAINTS,
+  CAMERA_CONSTRAINTS_4K,
   CAMERA_CONSTRAINTS_WIDE,
   cameraFeed,
   isCameraError,
@@ -24,6 +25,8 @@ type CameraViewProps = {
   visible?: boolean;
   /** Ask for the whole wide frame, which the sweep needs. */
   wide?: boolean;
+  /** Ask for the wide frame at 4K; outranks `wide`. */
+  fourK?: boolean;
 };
 
 /**
@@ -37,6 +40,7 @@ export const CameraView = ({
   onError,
   visible = false,
   wide = false,
+  fourK = false,
 }: CameraViewProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -57,7 +61,11 @@ export const CameraView = ({
     }
     const subscription = cameraFeed(
       video,
-      wide ? CAMERA_CONSTRAINTS_WIDE : CAMERA_CONSTRAINTS,
+      fourK
+        ? CAMERA_CONSTRAINTS_4K
+        : wide
+          ? CAMERA_CONSTRAINTS_WIDE
+          : CAMERA_CONSTRAINTS,
     ).subscribe({
       next: (event) => {
         onEventRef.current(event);
@@ -71,7 +79,7 @@ export const CameraView = ({
     return () => {
       subscription.unsubscribe();
     };
-  }, [wide]);
+  }, [wide, fourK]);
 
   // Shrunk to a single pixel rather than only made transparent: a transparent
   // full-screen video is still composited every frame for nobody to see. Capture

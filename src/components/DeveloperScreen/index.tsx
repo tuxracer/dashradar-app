@@ -100,6 +100,8 @@ export const DeveloperScreen = ({
     toggleRoundTripIndicator,
     scanIntervalIndicator,
     resolutionIndicator,
+    fourKStream,
+    toggleFourKStream,
     sweepScan,
     toggleScanIntervalIndicator,
     toggleResolutionIndicator,
@@ -398,6 +400,17 @@ export const DeveloperScreen = ({
           description="Steps each scan across the frame to read its sides."
           on={sweepScan}
           onToggle={toggleSweepScan}
+        />
+      ),
+    },
+    {
+      key: "fourKStream",
+      row: (
+        <ToggleRow
+          label="4K stream"
+          description="Asks the camera for 3840x2160 frames."
+          on={fourKStream}
+          onToggle={toggleFourKStream}
         />
       ),
     },

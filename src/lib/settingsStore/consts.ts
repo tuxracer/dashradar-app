@@ -41,6 +41,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   roundTripIndicator: false,
   scanIntervalIndicator: false,
   resolutionIndicator: false,
+  fourKStream: false,
   // On for every driver: without it the sides of the road are never read.
   sweepScan: true,
   cameraPreview: false,
