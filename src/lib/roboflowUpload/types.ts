@@ -151,6 +151,14 @@ export type UploadLog = {
   /** The entry for an image Roboflow holds, if this device uploaded it. */
   find: (imageId: string) => Promise<LoggedUpload | undefined>;
   /**
+   * The keys of every landed frame with a kept picture that sits in some
+   * project other than the one named, oldest first.
+   */
+  elsewhere: (project: string) => Promise<number[]>;
+  get: (seq: number) => Promise<LoggedUpload | undefined>;
+  /** Record that an entry's frame now sits in another project, under a new id. */
+  relocate: (seq: number, project: string, imageId: string) => Promise<void>;
+  /**
    * The newest entries, newest first, and no more than the limit: every entry
    * carries a picture, so reading the whole log would load all of them.
    */
@@ -249,6 +257,16 @@ export const isUploadError = (value: unknown): value is UploadError =>
  * the failure that stopped it.
  */
 export type RateOutcome = "rated" | "requeued" | UploadFailure;
+
+/** How far a copy of the log into the current project has got. */
+export type CopyProgress = {
+  /** Frames that landed. */
+  copied: number;
+  /** Frames Roboflow refused or whose kept picture could not be read. */
+  skipped: number;
+  /** Frames there were to send when it started. */
+  of: number;
+};
 
 /**
  * How labeling a project image in place ended. `conflict` is Roboflow keeping
@@ -413,6 +431,18 @@ export type RoboflowUploader = {
    * device's log: `offset` images in, `limit` at most.
    */
   readProject: (offset: number, limit: number) => Promise<ProjectPage>;
+  /** How many logged frames could be sent to the current project by `copyLog`. */
+  countElsewhere: () => Promise<number>;
+  /**
+   * Send every logged frame that sits in another project to the current one,
+   * from the picture kept with it and under the rating it carries, moving
+   * each log entry over as its frame lands. One at a time, and safe to run
+   * again: a frame already moved is no longer elsewhere. Resolves once it has
+   * been through them all, or with the failure that stopped it.
+   */
+  copyLog: (
+    onProgress?: (progress: CopyProgress) => void,
+  ) => Promise<CopyProgress & { failure?: UploadFailure }>;
   /** This device's log entry for a project image, if it uploaded that image. */
   findLogged: (imageId: string) => Promise<LoggedUpload | undefined>;
   /**

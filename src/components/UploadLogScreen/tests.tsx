@@ -31,6 +31,12 @@ const renderLog = (
   log: LoggedUpload[],
   readOriginal: RoboflowUploader["readOriginal"] = async () => undefined,
   annotate: RoboflowUploader["annotate"] = async () => "rated" as const,
+  elsewhere = 0,
+  copyLog: RoboflowUploader["copyLog"] = async () => ({
+    copied: 0,
+    skipped: 0,
+    of: 0,
+  }),
 ) => {
   const readLog = vi.fn(async (limit: number) => ({
     entries: log.slice(0, limit),
@@ -54,6 +60,8 @@ const renderLog = (
     labelProjectImage: async () => "rated" as const,
     removeProjectImage: async () => undefined,
     removeProjectImages: async () => ({ removed: [] }),
+    countElsewhere: async () => elsewhere,
+    copyLog,
     readLog,
   };
   const view = render(
@@ -173,6 +181,28 @@ describe("UploadLogScreen", () => {
     );
     await user.click(screen.getAllByTestId("upload-log-tile")[1]);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(fullUrl);
+  });
+
+  it("offers to send frames from another project here, and sends them once confirmed", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const copyLog = vi.fn(async () => ({ copied: 3, skipped: 0, of: 3 }));
+    const { user } = renderLog([entry(1)], undefined, undefined, 3, copyLog);
+    await user.click(await screen.findByTestId("upload-log-copy"));
+    expect(copyLog).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await user.click(screen.getByTestId("upload-log-copy"));
+    expect(copyLog).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("upload-log-toast")).toHaveAttribute(
+      "data-failed",
+      "false",
+    );
+    confirm.mockRestore();
+  });
+
+  it("offers nothing to send when every frame is already in this project", async () => {
+    renderLog([entry(1)]);
+    await screen.findAllByTestId("upload-log-tile");
+    expect(screen.queryByTestId("upload-log-copy")).toBeNull();
   });
 
   it("reads one page, and a longer one only when older frames are asked for", async () => {

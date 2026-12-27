@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, CloudOff, PenLine, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  CloudOff,
+  CloudUpload,
+  PenLine,
+  Trash2,
+} from "lucide-react";
 import { clamp } from "remeda";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
@@ -7,7 +14,13 @@ import { LogTabs, ProjectImagesScreen } from "@/components/ProjectImagesScreen";
 import type { LogTab } from "@/components/ProjectImagesScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
-import type { LoggedUpload, Rating, UploadLogPage } from "@/lib/roboflowUpload";
+import { useSettings } from "@/context/SettingsContext";
+import type {
+  CopyProgress,
+  LoggedUpload,
+  Rating,
+  UploadLogPage,
+} from "@/lib/roboflowUpload";
 import type { NormalizedBox } from "@/types";
 import {
   CONFIDENCE_WORD,
@@ -26,6 +39,9 @@ import {
   LOG_STAGGER_TILES,
   RATE_FAILED_TEXT,
   REFUSED_TEXT,
+  COPY_DONE_TEXT,
+  COPY_STOPPED_TEXT,
+  copyConfirmMessage,
 } from "./consts";
 
 export * from "./consts";
@@ -316,6 +332,24 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     };
   }, [readLog, limit, uploaded, queued, edits]);
 
+  // Frames this phone sent to some other project, which can be sent to the
+  // one set now, and how far a run of sending them has got.
+  const { roboflowProject } = useSettings();
+  const countElsewhere = upload?.countElsewhere;
+  const [elsewhere, setElsewhere] = useState(0);
+  const [copying, setCopying] = useState<CopyProgress>();
+  useEffect(() => {
+    let cancelled = false;
+    void (countElsewhere?.() ?? Promise.resolve(0)).then((count) => {
+      if (!cancelled) {
+        setElsewhere(count);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [countElsewhere, roboflowProject, uploaded, edits]);
+
   const frames = page?.frames ?? [];
   const selected = frames.find(({ seq }) => seq === picked) ?? frames[0];
   const focus = selected && boxesShown(selected)[0];
@@ -382,6 +416,27 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     );
   };
 
+  const copy = () => {
+    if (
+      !upload ||
+      copying ||
+      !window.confirm(copyConfirmMessage(elsewhere, roboflowProject))
+    ) {
+      return;
+    }
+    setCopying({ copied: 0, skipped: 0, of: elsewhere });
+    void upload.copyLog(setCopying).then(({ copied, skipped, failure }) => {
+      setCopying(undefined);
+      setEdits((count) => count + 1);
+      setToast({
+        text: failure
+          ? COPY_STOPPED_TEXT
+          : `${COPY_DONE_TEXT} ${copied}${skipped > 0 ? `, SKIPPED ${skipped}` : ""}`,
+        failed: failure !== undefined,
+      });
+    });
+  };
+
   if (tab === "project") {
     return (
       <ProjectImagesScreen onClose={onClose} onShowLog={() => setTab("log")} />
@@ -404,6 +459,20 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
             BACK
           </button>
           <LogTabs tab="log" onTab={setTab} />
+          {(elsewhere > 0 || copying) && (
+            <button
+              type="button"
+              data-testid="upload-log-copy"
+              disabled={copying !== undefined}
+              onClick={copy}
+              className="flex min-h-14 items-center gap-2 rounded-xl border border-hud-amber px-4 text-base font-bold tabular-nums tracking-[0.1em] text-hud-amber transition active:scale-[0.97] disabled:opacity-60 motion-reduce:transition-none"
+            >
+              <CloudUpload className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+              {copying
+                ? `${copying.copied + copying.skipped} / ${copying.of}`
+                : `UPLOAD ${elsewhere} HERE`}
+            </button>
+          )}
           {page && page.total > 0 && (
             <span className="ml-auto text-sm font-semibold tabular-nums tracking-[0.18em] text-white/60">
               {page.total} {page.total === 1 ? "FRAME" : "FRAMES"}

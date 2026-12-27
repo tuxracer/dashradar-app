@@ -69,3 +69,11 @@ export const REFUSED_TEXT = "REFUSED";
  * beside its details, so the window shows a band of it.
  */
 export const DETAIL_FRAME_ASPECT = 0.6;
+
+/** What is asked before the log's frames are sent to the current project. */
+export const copyConfirmMessage = (count: number, project: string): string =>
+  `Upload ${count} ${count === 1 ? "frame" : "frames"} from this phone to ${project}?`;
+
+/** How a copy of the log into the current project is reported once it ends. */
+export const COPY_DONE_TEXT = "UPLOADED";
+export const COPY_STOPPED_TEXT = "STOPPED, TRY AGAIN";
