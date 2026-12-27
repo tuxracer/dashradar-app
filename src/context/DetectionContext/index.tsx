@@ -74,8 +74,6 @@ export const DetectionProvider = ({
     profileOperations,
     modelIds,
     settingsOpen,
-    detectionView,
-    modelView,
     viewMode,
     voting,
   } = useSettings();
@@ -158,9 +156,9 @@ export const DetectionProvider = ({
   // and is carried purely so a crash report can name it.
   useEffect(() => {
     engine.setInputs({
-      activeView: detectionView || modelView ? "detection" : viewMode,
+      activeView: viewMode,
     });
-  }, [engine, detectionView, modelView, viewMode]);
+  }, [engine, viewMode]);
 
   // Without this the pump would keep running inference in the background until
   // the OS froze the tab.

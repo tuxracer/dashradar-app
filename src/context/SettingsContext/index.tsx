@@ -67,8 +67,6 @@ export const SettingsProvider = ({ children }: SettingsProviderProps) => {
       setRoboflowApiKey: store.setRoboflowApiKey,
       toggleProfileOperations: () => store.toggle("profileOperations"),
       toggleCameraPreview: () => store.toggle("cameraPreview"),
-      toggleDetectionView: () => store.toggle("detectionView"),
-      toggleModelView: () => store.toggle("modelView"),
       toggleRawConfidence: () => store.toggle("rawConfidence"),
       openSettings: () => store.setSettingsOpen(true),
       closeSettings: () => store.setSettingsOpen(false),

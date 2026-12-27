@@ -10,6 +10,8 @@ export const VIEW_MODE_OPTIONS: readonly {
 }[] = [
   { mode: "radar", label: "ALERT" },
   { mode: "scene", label: "3D" },
+  { mode: "detection", label: "FEED" },
+  { mode: "model", label: "MODEL" },
 ];
 
 /**
@@ -43,14 +45,7 @@ export const DEVELOPER_GROUPS: readonly {
   },
   {
     title: "ON THE GLASS",
-    keys: [
-      "viewMode",
-      "detectionView",
-      "modelView",
-      "cameraPreview",
-      "rawConfidence",
-      "sceneFov",
-    ],
+    keys: ["viewMode", "cameraPreview", "rawConfidence", "sceneFov"],
   },
   {
     title: "TRAINING DATA",

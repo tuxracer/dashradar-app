@@ -34,6 +34,26 @@ const clearLegacyDefaultOnOptions = (settings: Settings): Settings => ({
 });
 
 /**
+ * Reads a blob written when voting was a view mode and the detection and model
+ * views were switches. Runs ahead of the validity check, which would reject a
+ * "voting" mode and take every setting, the Roboflow key included, with it.
+ */
+const carryOverViews = (
+  read: Record<PropertyKey, unknown>,
+): Record<PropertyKey, unknown> => {
+  if (read.viewMode === "voting") {
+    return { ...read, viewMode: DEFAULT_SETTINGS.viewMode, voting: true };
+  }
+  if (read.modelView === true) {
+    return { ...read, modelView: undefined, viewMode: "model" };
+  }
+  if (read.detectionView === true) {
+    return { ...read, detectionView: undefined, viewMode: "detection" };
+  }
+  return read;
+};
+
+/**
  * Reads and validates settings, falling back to defaults when storage is empty,
  * corrupt, or unavailable. A valid but partial blob is merged over the defaults
  * rather than resetting everything. An older blob runs through the migration
@@ -46,13 +66,7 @@ export const loadSettings = (): Settings => {
       return DEFAULT_SETTINGS;
     }
     const read: unknown = JSON.parse(raw);
-    // Voting used to be a view mode. Carried over here, ahead of the check
-    // below, which would otherwise reject the blob and take the Roboflow key
-    // with it.
-    const parsed =
-      isPlainObject(read) && read.viewMode === "voting"
-        ? { ...read, viewMode: DEFAULT_SETTINGS.viewMode, voting: true }
-        : read;
+    const parsed = isPlainObject(read) ? carryOverViews(read) : read;
     if (!isPersistedSettings(parsed)) {
       return DEFAULT_SETTINGS;
     }
@@ -133,8 +147,6 @@ export const createSettingsStore = (): SettingsStore => {
           secondLook: stored.secondLook,
           sweepScan: stored.sweepScan,
           cameraPreview: stored.cameraPreview,
-          detectionView: stored.detectionView,
-          modelView: stored.modelView,
           rawConfidence: stored.rawConfidence,
           consoleDiagnostics: stored.consoleDiagnostics,
           saveDetections: stored.saveDetections,

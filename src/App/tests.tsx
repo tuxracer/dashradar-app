@@ -436,7 +436,7 @@ describe("App", () => {
     // covered in the settings tests, and what matters here is the swap.
     window.localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ developerOptions: true, detectionView: true }),
+      JSON.stringify({ developerOptions: true, viewMode: "detection" }),
     );
     stubBrowser(grantedCamera);
     render(<App />);

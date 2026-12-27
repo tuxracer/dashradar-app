@@ -5,7 +5,7 @@ import { isArray, isBoolean, isNumber, isPlainObject, isString } from "remeda";
  * things to run, so a crash under only one of them is a different bug, and
  * nothing after the fact can tell them apart.
  */
-export type ActiveView = "radar" | "scene" | "voting" | "detection";
+export type ActiveView = "radar" | "scene" | "voting" | "detection" | "model";
 
 const ACTIVE_VIEWS: readonly ActiveView[] = [
   "radar",

@@ -110,10 +110,6 @@ export const DeveloperScreen = ({
     toggleSweepScan,
     cameraPreview,
     toggleCameraPreview,
-    detectionView,
-    toggleDetectionView,
-    modelView,
-    toggleModelView,
     voting,
     toggleVoting,
     rawConfidence,
@@ -253,28 +249,6 @@ export const DeveloperScreen = ({
           description="Shows the live feed being scanned."
           on={cameraPreview}
           onToggle={toggleCameraPreview}
-        />
-      ),
-    },
-    {
-      key: "detectionView",
-      row: (
-        <ToggleRow
-          label="Detection view"
-          description="Shows the camera feed with detection boxes."
-          on={detectionView}
-          onToggle={toggleDetectionView}
-        />
-      ),
-    },
-    {
-      key: "modelView",
-      row: (
-        <ToggleRow
-          label="Model view"
-          description="Shows the exact picture the model reads."
-          on={modelView}
-          onToggle={toggleModelView}
         />
       ),
     },
