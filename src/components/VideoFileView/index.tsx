@@ -18,9 +18,9 @@ type VideoFileViewProps = {
    */
   onError: () => void;
   /**
-   * Fill the viewport instead of playing in the corner, so the detection view's
-   * boxes map onto the clip the way they map onto the camera. object-cover crops
-   * the edges, the price of one mapping fitting both feeds.
+   * Fill the viewport instead of playing in the corner. Fitted with
+   * object-contain like the camera, since the detection view's boxes are
+   * mapped onto a contained frame.
    */
   fullScreen?: boolean;
 };
@@ -85,7 +85,7 @@ export const VideoFileView = ({
       playsInline
       className={`${
         fullScreen
-          ? "fixed inset-0 h-full w-full object-cover"
+          ? "absolute inset-0 h-full w-full object-contain"
           : "fixed bottom-4 left-4 z-20 w-[480px] max-w-[40vw] rounded-lg border border-white/20 shadow-lg"
       } ${playing ? "" : "invisible"}`}
     />
