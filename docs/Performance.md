@@ -417,12 +417,12 @@ the heat effect.
 
 ## The wide stream, not yet measured
 
-The sweep asks the camera for 1920x1080 instead of 1024x1024, and the 4K stream developer option asks for 3840x2160. A phone that cannot deliver the size asked for grants the nearest it has, which the Resolution pill shows. The number of scans and their pacing do not change, so the inference cost is the profiles above. What changes is capture, and none of that has been measured on a phone yet:
+Every drive now asks the camera for 3840x2160, where it once asked for 1024x1024; switching the 4K stream developer option off asks for 1920x1080. A phone that cannot deliver the size asked for grants the nearest it has, which the Resolution pill shows. The number of scans and their pacing do not change, so the inference cost is the profiles above. What changes is capture, and none of that has been measured on a phone yet:
 
 - About twice the pixels go through the sensor pipeline for the whole session at 1920x1080, and eight times at 4K.
 - With the detection image on, the whole frame crosses to the worker each scan, and that frame grows by the same factor.
 - A frame saved or uploaded is cut from the larger frame, so each file and each picture the upload log keeps grows with it.
-- Each scan's `captureMs` in the debug overlay covers the crop and resize, so the first check is that row with Sweep on and off, on the same phone, in the same light.
+- Each scan's `captureMs` in the debug overlay covers the crop and resize, so the first check is that row with 4K stream on and off, on the same phone, in the same light.
 
 The check that settles it is the usual one: a dash-mounted phone in the sun for a full drive, comparing round trip drift and battery draw between the two settings. Add a device section here when that is done.
 

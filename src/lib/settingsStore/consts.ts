@@ -10,13 +10,16 @@ export const STORAGE_KEY = "settings";
  * Schema version stamped on the persisted blob, so a one-time migration can tell
  * an older build's blob from this build's.
  */
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 
 /** The version that stopped developer options defaulting on. */
 export const SETTINGS_VERSION_OPTIONS_OFF = 1;
 
 /** The version that made the sweep the default way to scan. */
 export const SETTINGS_VERSION_SWEEP_ON = 2;
+
+/** The version that turned the second look and the 4K stream on for everyone. */
+export const SETTINGS_VERSION_LOOK_ON = 3;
 
 /** The discrete minimum-confidence steps the developer slider offers. */
 export const CONFIDENCE_LEVELS = [
@@ -41,8 +44,10 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   roundTripIndicator: false,
   scanIntervalIndicator: false,
   resolutionIndicator: false,
-  fourKStream: false,
-  secondLook: false,
+  // On for every driver: a distant vehicle needs the look to clear the
+  // threshold, and the look needs the pixels.
+  fourKStream: true,
+  secondLook: true,
   // On for every driver: without it the sides of the road are never read.
   sweepScan: true,
   cameraPreview: false,

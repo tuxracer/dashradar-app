@@ -78,13 +78,13 @@ const TOGGLES: ReadonlyArray<{
   {
     key: "fourKStream",
     toggle: "toggleFourKStream",
-    fresh: false,
+    fresh: true,
     developer: true,
   },
   {
     key: "secondLook",
     toggle: "toggleSecondLook",
-    fresh: false,
+    fresh: true,
     developer: true,
   },
   {
@@ -210,8 +210,8 @@ describe("SettingsContext", () => {
       roundTripIndicator: false,
       scanIntervalIndicator: false,
       resolutionIndicator: false,
-      fourKStream: false,
-      secondLook: false,
+      fourKStream: true,
+      secondLook: true,
       sweepScan: true,
       cameraPreview: false,
       detectionView: false,
@@ -395,6 +395,30 @@ describe("SettingsContext migrations", () => {
 
     const second = renderHook(() => useSettings(), { wrapper });
     expect(second.result.current.showDebug).toBe(true);
+  });
+
+  // An install from before these defaulted on stored them off without anyone
+  // choosing that, so it would stay off for anyone with developer options on.
+  it("turns the second look and the 4K stream on for a blob from before they defaulted on", () => {
+    const { result } = mount({
+      settingsVersion: 2,
+      developerOptions: true,
+      secondLook: false,
+      fourKStream: false,
+    });
+    expect(result.current.secondLook).toBe(true);
+    expect(result.current.fourKStream).toBe(true);
+  });
+
+  it("keeps the second look and the 4K stream off once someone has switched them off", () => {
+    const { result } = mount({
+      settingsVersion: SETTINGS_VERSION,
+      developerOptions: true,
+      secondLook: false,
+      fourKStream: false,
+    });
+    expect(result.current.secondLook).toBe(false);
+    expect(result.current.fourKStream).toBe(false);
   });
 
   it("tolerates a current-version blob predating a later option", () => {

@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   DEVELOPER_OPTIONS_OFF,
   SETTINGS_VERSION,
+  SETTINGS_VERSION_LOOK_ON,
   SETTINGS_VERSION_OPTIONS_OFF,
   SETTINGS_VERSION_SWEEP_ON,
   STORAGE_KEY,
@@ -65,9 +66,17 @@ export const loadSettings = (): Settings => {
         ? clearLegacyDefaultOnOptions(settings)
         : settings;
     // Stored off only because off was the default when the blob was written.
-    return version < SETTINGS_VERSION_SWEEP_ON
-      ? { ...migrated, sweepScan: DEVELOPER_OPTIONS_OFF.sweepScan }
-      : migrated;
+    const swept =
+      version < SETTINGS_VERSION_SWEEP_ON
+        ? { ...migrated, sweepScan: DEVELOPER_OPTIONS_OFF.sweepScan }
+        : migrated;
+    return version < SETTINGS_VERSION_LOOK_ON
+      ? {
+          ...swept,
+          secondLook: DEVELOPER_OPTIONS_OFF.secondLook,
+          fourKStream: DEVELOPER_OPTIONS_OFF.fourKStream,
+        }
+      : swept;
   } catch {
     return DEFAULT_SETTINGS;
   }

@@ -8,6 +8,7 @@ import {
 import {
   createSettingsStore,
   SETTINGS_VERSION,
+  SETTINGS_VERSION_SWEEP_ON,
   snapSceneFov,
   STORAGE_KEY,
 } from "@/lib/settingsStore";
@@ -175,7 +176,7 @@ describe("sweep", () => {
 
   it("turns on for an install that stored it off before it became the default", () => {
     const store = mountStore({
-      settingsVersion: SETTINGS_VERSION - 1,
+      settingsVersion: SETTINGS_VERSION_SWEEP_ON - 1,
       developerOptions: true,
       sweepScan: false,
     });
