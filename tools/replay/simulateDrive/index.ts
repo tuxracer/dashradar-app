@@ -7,18 +7,10 @@ import {
 import { pacingDelay, SCENE_GATE_MAX_SKIP_MS } from "@/lib/detectionEngine";
 import { createDetectionTracker } from "@/lib/detectionTracker";
 import { hudSignal } from "@/lib/radarSignal";
-import {
-  CANDIDATE_FLOOR,
-  fixedView,
-  initialPlannerState,
-  observeScan,
-  observeSkip,
-  planView,
-} from "@/lib/scanPlanner";
-import type { ScanViewKind } from "@/lib/scanPlanner";
+import { centeredView, sweepView } from "@/lib/scanPlanner";
 import { compareScenes, sceneSignature } from "@/lib/sceneChange";
 import type { SceneSignature } from "@/lib/sceneChange";
-import { INPUT_SIZE, ZOOM_OFF } from "@/workers/detection/consts";
+import { INPUT_SIZE } from "@/workers/detection/consts";
 import { mapCropBoxToFrame } from "@/workers/detection/inference";
 import { MS_PER_SEC } from "./consts";
 import type {
@@ -43,7 +35,7 @@ export const inputImageData = (
   colorSpace: "srgb",
 });
 
-/** The last frame of one view kind the model ran on, and when its result landed. */
+/** The last frame of one view the model ran on, and when its result landed. */
 type GateBaseline = { signature: SceneSignature; ranAtMs: number };
 
 /**
@@ -68,29 +60,24 @@ export const simulateDrive = async ({
   infer: InferFrame;
 }): Promise<DriveSimulation> => {
   const durationMs = durationSec * MS_PER_SEC;
-  // Weak sightings are decoded only where something reads them.
-  const floor = arm.longRange
-    ? Math.min(threshold, CANDIDATE_FLOOR)
-    : threshold;
   const tracker = createDetectionTracker();
-  const gate = new Map<ScanViewKind, GateBaseline>();
+  // Keyed per position, as the app's gate is: two squares never look alike.
+  const gate = new Map<string, GateBaseline>();
   const timeline: TimelineEntry[] = [];
-  let planner = initialPlannerState();
+  let turn = 0;
   let signal = 0;
   let modelRuns = 0;
   let skips = 0;
   let capturedAtMs = 0;
 
   while (capturedAtMs < durationMs) {
-    const view = arm.longRange
-      ? planView(planner, arm.stream)
-      : fixedView(ZOOM_OFF);
+    const view = arm.sweep ? sweepView(turn, arm.stream) : centeredView();
+    const viewKey = `${view.center.x}:${view.center.y}`;
+    turn += 1;
     const { rgba512 } = await scan(view, capturedAtMs / MS_PER_SEC);
     const signature = sceneSignature(inputImageData(rgba512));
-    const baseline = gate.get(view.kind);
-    // A look is aimed at a spot, so two of them are not the same picture.
+    const baseline = gate.get(viewKey);
     const ran =
-      view.kind === "look" ||
       baseline === undefined ||
       capturedAtMs - baseline.ranAtMs >= SCENE_GATE_MAX_SKIP_MS ||
       compareScenes(baseline.signature, signature).changed;
@@ -103,43 +90,24 @@ export const simulateDrive = async ({
 
     let topScore = 0;
     if (ran) {
-      const raw = await infer(rgba512, floor);
+      const raw = await infer(rgba512, threshold);
       const { width, height } = arm.stream;
       const inFrame = raw.map((detection) => ({
         ...detection,
-        box: mapCropBoxToFrame(
-          detection.box,
-          width,
-          height,
-          view.zoom,
-          view.center,
-        ),
+        box: mapCropBoxToFrame(detection.box, width, height, view.center),
       }));
       const sightings = enrichDetections(
         inFrame,
-        floor,
-        scanRegionBox(arm.stream, view.zoom, view.center),
+        threshold,
+        scanRegionBox(arm.stream, view.center),
       );
-      // Only what clears the real threshold reaches the tracker and the meter.
-      const confirmed = sightings.filter((d) => d.score >= threshold);
-      const { tracks } = tracker.update(confirmed, landedAtMs);
+      const { tracks } = tracker.update(sightings, landedAtMs);
       signal = hudSignal(buildHudModel(tracks), threshold);
       topScore = sightings.reduce((top, d) => Math.max(top, d.score), 0);
-      if (arm.longRange) {
-        planner = observeScan(
-          planner,
-          view,
-          arm.stream,
-          sightings,
-          threshold,
-          landedAtMs,
-        );
-      }
-      gate.set(view.kind, { signature, ranAtMs: landedAtMs });
+      gate.set(viewKey, { signature, ranAtMs: landedAtMs });
       modelRuns += 1;
     } else {
       // A skip publishes nothing, so the meter holds what it showed.
-      planner = observeSkip(planner, view);
       skips += 1;
     }
 

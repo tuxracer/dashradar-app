@@ -108,12 +108,10 @@ describe("SettingsScreen", () => {
     await renderOpenSettings();
     for (const label of [
       "Debug overlay",
-      "Zoom indicator",
       "Round-trip",
       "Camera preview",
       "Detection view",
       "Throttle inference",
-      "Zoom",
       "Min confidence",
       "Scene FoV",
       "Video file",

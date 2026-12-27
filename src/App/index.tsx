@@ -30,7 +30,6 @@ import { UploadToast } from "@/components/UploadToast";
 import { VerdictButtons } from "@/components/VerdictButtons";
 import { VideoDropTarget } from "@/components/VideoDropTarget";
 import { VideoFileView } from "@/components/VideoFileView";
-import { ZoomIndicator } from "@/components/ZoomIndicator";
 import { DetectionProvider, useDetection } from "@/context/DetectionContext";
 import { SampleUploadProvider } from "@/context/SampleUploadContext";
 import { SettingsProvider, useSettings } from "@/context/SettingsContext";
@@ -50,7 +49,6 @@ import {
 } from "@/lib/serviceWorker";
 import type { VideoFileFeedEvent } from "@/lib/videoFileFeed";
 import { primeScreenWakeLock } from "@/lib/wakeLock";
-import { ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
 
 const useViewportSize = (): Size => {
   const [size, setSize] = useState<Size>({
@@ -86,8 +84,6 @@ const RadarScreen = () => {
   } = useDetection();
   const {
     radarAudio,
-    zoomMode,
-    zoomIndicator,
     roundTripIndicator,
     scanIntervalIndicator,
     resolutionIndicator,
@@ -308,7 +304,7 @@ const RadarScreen = () => {
         updateSettled && (
           <CameraView
             visible={detectionView}
-            wide={zoomMode === "range" || sweepScan}
+            wide={sweepScan}
             onEvent={handleFeedEvent}
             onError={handleCameraError}
           />
@@ -323,7 +319,6 @@ const RadarScreen = () => {
           detections={scan?.detections ?? []}
           frame={scan?.frame ?? videoSize ?? viewportSize}
           viewport={viewportSize}
-          zoom={scan?.zoom ?? ZOOM_OFF}
           center={scan?.center}
         />
       ) : sceneMode ? (
@@ -356,30 +351,20 @@ const RadarScreen = () => {
         />
       )}
 
-      {/* The zoom mirrors what the engine posts on each detect message, so the
-          preview narrows to the region the next capture actually scans; long
-          range moves its tile every scan, so it shows the wide square. Never in
-          the detection view, where the full feed is already on screen and the
-          inset would be a second live video surface cropping the first. */}
+      {/* Never in the detection view, where the full feed is already on screen
+          and the inset would be a second live video surface cropping the first. */}
       {!modelLoading && cameraPreview && !detectionView && feedVideo && (
         <CameraPreview
           // Remounted per stream: it borrows the source's stream once, and a
           // restarted camera leaves it holding the stopped one.
           key={feedElement?.activations}
           source={feedVideo}
-          zoom={zoomMode === "2x" ? ZOOM_2X : ZOOM_OFF}
         />
       )}
       <StatusBar
         center={
-          zoomIndicator ||
-          roundTripIndicator ||
-          scanIntervalIndicator ||
-          resolutionIndicator ? (
+          roundTripIndicator || scanIntervalIndicator || resolutionIndicator ? (
             <span className="flex items-center gap-2">
-              {zoomIndicator && (
-                <ZoomIndicator mode={zoomMode} view={scan?.view} />
-              )}
               {roundTripIndicator && (
                 <RoundTripIndicator getDebug={getDebugSnapshot} />
               )}

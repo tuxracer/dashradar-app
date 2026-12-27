@@ -28,9 +28,9 @@ export const matchPlacedKind = (label: string): PlacedKind | undefined =>
 
 /**
  * Pinhole focal length in pixels for a camera whose full frame spans
- * `fovDeg` degrees horizontally. Zoom independent: boxes are normalized to
- * the full frame and `frameWidthPx` is the native video width, so both
- * inputs describe the same full-frame geometry at any zoom.
+ * `fovDeg` degrees horizontally. Boxes are normalized to the full frame and
+ * `frameWidthPx` is the native video width, so both inputs describe the same
+ * full-frame geometry whichever square was scanned.
  */
 export const focalLengthPx = (fovDeg: number, frameWidthPx: number): number =>
   frameWidthPx / 2 / Math.tan(deg2rad(fovDeg) / 2);

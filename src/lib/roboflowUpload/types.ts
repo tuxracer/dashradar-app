@@ -357,11 +357,7 @@ export type RoboflowUploaderOptions = {
   /** Test seam: defaults to the browser's fetch. */
   fetchFn?: typeof fetch;
   /** Test seam: defaults to cropping on a canvas. */
-  crop?: (
-    image: Blob,
-    zoom: number,
-    center?: FramePoint,
-  ) => Promise<SquareCrop>;
+  crop?: (image: Blob, center?: FramePoint) => Promise<SquareCrop>;
   /** Test seam: defaults to shrinking on a canvas. */
   thumbnail?: (image: Blob) => Promise<Blob>;
   /** Test seam: defaults to decoding the picture for its size in pixels. */

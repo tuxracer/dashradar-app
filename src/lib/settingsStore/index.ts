@@ -1,4 +1,3 @@
-import { isPlainObject } from "remeda";
 import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import {
   DEFAULT_SETTINGS,
@@ -29,7 +28,6 @@ export * from "./types";
 const clearLegacyDefaultOnOptions = (settings: Settings): Settings => ({
   ...settings,
   showDebug: DEVELOPER_OPTIONS_OFF.showDebug,
-  zoomIndicator: DEVELOPER_OPTIONS_OFF.zoomIndicator,
   roundTripIndicator: DEVELOPER_OPTIONS_OFF.roundTripIndicator,
 });
 
@@ -45,25 +43,12 @@ export const loadSettings = (): Settings => {
     if (!raw) {
       return DEFAULT_SETTINGS;
     }
-    const rawParsed: unknown = JSON.parse(raw);
-    // Migrate the retired "auto" zoom mode (every pre-removal blob stores it,
-    // since it was the default) to the plain 1x scan before validation, so it
-    // reads as the new default instead of invalidating the whole blob.
-    const parsed: unknown =
-      isPlainObject(rawParsed) && rawParsed.zoomMode === "auto"
-        ? { ...rawParsed, zoomMode: "1x" }
-        : rawParsed;
-    // Migrate the legacy zoom2x boolean (which zoomMode replaced): a stored
-    // true carries over as the 2x mode so the tweak survives the rename. Read
-    // off the raw blob, since zoom2x is no longer part of the Settings shape.
-    const legacyZoom2x = isPlainObject(parsed) && parsed.zoom2x === true;
+    const parsed: unknown = JSON.parse(raw);
     if (!isPersistedSettings(parsed)) {
       return DEFAULT_SETTINGS;
     }
     const { settingsVersion, confidenceDefault, ...stored } = parsed;
-    const zoomMode =
-      stored.zoomMode ?? (legacyZoom2x ? "2x" : DEFAULT_SETTINGS.zoomMode);
-    const merged = { ...DEFAULT_SETTINGS, ...stored, zoomMode };
+    const merged = { ...DEFAULT_SETTINGS, ...stored };
     const settings: Settings = {
       ...merged,
       confidenceThreshold:
@@ -121,11 +106,9 @@ export const createSettingsStore = (): SettingsStore => {
           showDebug: stored.showDebug,
           throttleInference: stored.throttleInference,
           sceneChangeGate: stored.sceneChangeGate,
-          zoomMode: stored.zoomMode,
           viewMode: stored.viewMode,
           confidenceThreshold: stored.confidenceThreshold,
           sceneFov: stored.sceneFov,
-          zoomIndicator: stored.zoomIndicator,
           roundTripIndicator: stored.roundTripIndicator,
           scanIntervalIndicator: stored.scanIntervalIndicator,
           resolutionIndicator: stored.resolutionIndicator,
@@ -181,9 +164,6 @@ export const createSettingsStore = (): SettingsStore => {
     },
     toggle: (key: BooleanSettingKey) => {
       update({ [key]: !stored[key] });
-    },
-    setZoomMode: (mode) => {
-      update({ zoomMode: mode });
     },
     setViewMode: (mode) => {
       update({ viewMode: mode });

@@ -72,7 +72,6 @@ export const streamRegionInClip = (
   const { sx, sy, side } = centerCropRegion(
     stream.width,
     stream.height,
-    view.zoom,
     view.center,
   );
   const clipSide = side * scale;

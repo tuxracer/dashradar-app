@@ -5,14 +5,13 @@ import {
   MAX_SESSION_EVENTS,
   SENTINEL_STORAGE_KEY,
 } from "@/lib/crashSentinel";
-import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
+import { CONFIDENCE_THRESHOLD, FAINT_THRESHOLD } from "@/lib/detection";
 import { DEFAULT_MODEL } from "@/lib/detectionModels";
 import type { DetectionModel } from "@/lib/detectionModels";
 import type { DetectionSaver } from "@/lib/detectionSaver";
 import type { DetectionTelemetry } from "@/lib/detectionTelemetry";
-import { CANDIDATE_FLOOR } from "@/lib/scanPlanner";
 import type { RawDetection } from "@/types";
-import { INPUT_SIZE, ZOOM_2X, ZOOM_OFF } from "@/workers/detection/consts";
+import { INPUT_SIZE } from "@/workers/detection/consts";
 import type { WorkerRequest, WorkerResponse } from "@/workers/detection/types";
 import { createDetectionEngine, pacingDelay } from "./index";
 import {
@@ -126,8 +125,6 @@ const DEFAULT_ENGINE_SETTINGS: EngineSettings = {
   saveDetections: false,
   throttled: true,
   sceneGate: true,
-  zoom: ZOOM_OFF,
-  longRange: false,
   sweep: false,
   confidenceThreshold: CONFIDENCE_THRESHOLD,
   consoleDiagnostics: false,
@@ -1108,7 +1105,7 @@ describe("the scene-change gate", () => {
   });
 });
 
-describe("long range", () => {
+describe("sweep", () => {
   const timing = { preprocessMs: 0, inferenceMs: 0, decodeMs: 0 };
   /** Twenty native pixels tall on a 1920x1080 frame: far too small to hold. */
   const distantBox = { xmin: 0.59, ymin: 0.44, xmax: 0.61, ymax: 0.46 };
@@ -1118,12 +1115,12 @@ describe("long range", () => {
       message.type === "detect" ? [message] : [],
     );
 
-  /** A long-range engine whose first capture has reached the worker. */
-  const scanningLongRange = async () => {
+  /** A sweeping engine whose first capture has reached the worker. */
+  const scanningSweep = async () => {
     const engineBuilt = testEngine();
     engineBuilt.engine.updateSettings({
       ...DEFAULT_ENGINE_SETTINGS,
-      longRange: true,
+      sweep: true,
     });
     engineBuilt.worker.emit({ type: "ready" });
     engineBuilt.engine.setInputs({ video: fakeVideo(1920, 1080) });
@@ -1170,76 +1167,20 @@ describe("long range", () => {
     expect(built.engine.getSnapshot().hud?.top?.score).toBe(0.95);
   });
 
-  it("takes turns between the wide view and a tile instead of adding scans", async () => {
-    const { worker } = await scanningLongRange();
-    await answer(worker);
-    await answer(worker);
-    // One capture per interval, exactly as with long range off.
-    expect(detects(worker)).toHaveLength(3);
-    const zooms = detects(worker).map((message) => message.zoom ?? 1);
-    expect(zooms[0]).toBe(1);
-    expect(zooms[1]).toBeGreaterThan(1);
-    expect(zooms[2]).toBe(1);
-  });
-
-  it("keeps a weak sighting off the meter and spends the next scan looking at it", async () => {
-    const { engine, worker } = await scanningLongRange();
-    const weak = (CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
-    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
-    expect(engine.getSnapshot().hud?.top).toBeUndefined();
-    expect(engine.getSnapshot().scan?.tracks).toEqual([]);
-    const look = detects(worker)[1];
-    expect(look.center?.x).toBeCloseTo(0.6);
-    expect(look.center?.y).toBeCloseTo(0.45);
-  });
-
-  it("never lets the gate skip a second look", async () => {
-    // A skipped look would leave its sighting pending, and the planner would
-    // ask for the same look forever. The second one is the test: the first is
-    // forced anyway, as any view's first scan is.
-    const { worker } = await scanningLongRange();
-    const weak = (CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
-    const elsewhere = { xmin: 0.29, ymin: 0.49, xmax: 0.31, ymax: 0.51 };
-    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
-    await answer(worker);
-    await answer(worker);
-    await answer(worker, [{ label: "police", score: weak, box: elsewhere }]);
-    const look = detects(worker).at(-1);
-    expect(look?.center?.x).toBeCloseTo(0.3);
-    expect(look?.forceScan).toBe(true);
-  });
-
-  it("alerts once the closer look confirms the sighting", async () => {
-    const { engine, worker } = await scanningLongRange();
-    const weak = (CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
-    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
-    await answer(worker, [{ label: "police", score: 0.9, box: distantBox }]);
-    expect(engine.getSnapshot().hud?.top?.score).toBe(0.9);
-  });
-
-  it("asks the worker for weak sightings in every zoom mode, and alerts on none of them", async () => {
-    const { worker } = await scanningLongRange();
-    expect(detects(worker)[0].confidenceThreshold).toBeLessThanOrEqual(
-      CANDIDATE_FLOOR,
-    );
-    const off = testEngine();
-    off.worker.emit({ type: "ready" });
-    off.engine.setInputs({ video: fakeVideo(1920, 1080) });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(detects(off.worker)[0].confidenceThreshold).toBeLessThan(
+  it("asks the worker for faint sightings and alerts on none of them", async () => {
+    const { engine, worker } = await scanningSweep();
+    expect(detects(worker)[0].confidenceThreshold).toBeLessThan(
       CONFIDENCE_THRESHOLD,
     );
-    const weak = (CANDIDATE_FLOOR + CONFIDENCE_THRESHOLD) / 2;
-    await answer(off.worker, [
-      { label: "police", score: weak, box: distantBox },
-    ]);
-    expect(off.engine.getSnapshot().hud?.top).toBeUndefined();
-    expect(off.engine.getSnapshot().hud?.faint).toBe(true);
+    const weak = (FAINT_THRESHOLD + CONFIDENCE_THRESHOLD) / 2;
+    await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
+    expect(engine.getSnapshot().hud?.top).toBeUndefined();
+    expect(engine.getSnapshot().hud?.faint).toBe(true);
   });
 
-  it("scans each view once before trusting the gate with it", async () => {
-    // The wide view's scan says nothing about a tile the model has never read.
-    const { worker } = await scanningLongRange();
+  it("scans each position once before trusting the gate with it", async () => {
+    // One side's scan says nothing about a side the model has never read.
+    const { worker } = await scanningSweep();
     await answer(worker);
     await answer(worker);
     expect(detects(worker).map((message) => message.forceScan)).toEqual([
@@ -1511,7 +1452,6 @@ describe("the frame pump", () => {
     expect(engine.getSnapshot().scan).toMatchObject({
       detections: [{ label: "vehicle" }],
       frame: { width: 1280 },
-      zoom: ZOOM_OFF,
     });
   });
 
@@ -1985,18 +1925,18 @@ describe("what the pump captures", () => {
     expect(detect(worker)?.source).toBeUndefined();
   });
 
-  it("captures the region the zoom it declares selects", async () => {
-    const { worker, capture } = await scanning({ zoom: ZOOM_2X });
-    expect(detect(worker)).toMatchObject({ zoom: ZOOM_2X });
-    // Half the short edge, centered: the crop the declared zoom describes. A
-    // capture cropped at one zoom and labelled with another would have the
-    // worker map every box back through the wrong region.
+  it("captures the square the sweep position it declares selects", async () => {
+    const { worker, capture } = await scanning({ sweep: true });
+    // The left of two full-height squares. A capture cropped at one position
+    // and labelled with another would have the worker map every box back
+    // through the wrong region.
+    expect(detect(worker)?.center?.x).toBeCloseTo(360 / 1280);
     expect(capture).toHaveBeenCalledWith(
       expect.anything(),
-      460,
-      180,
-      360,
-      360,
+      0,
+      0,
+      720,
+      720,
       expect.anything(),
     );
   });

@@ -22,7 +22,7 @@ type CameraViewProps = {
    * off the screen.
    */
   visible?: boolean;
-  /** Ask for the whole wide frame, which long range and the sweep both need. */
+  /** Ask for the whole wide frame, which the sweep needs. */
   wide?: boolean;
 };
 

@@ -12,8 +12,6 @@ export type DetectionCapture = {
   trigger: CaptureTrigger;
   /** The whole frame the boxes are normalized against, JPEG-encoded. */
   image: Blob;
-  /** Crop factor the frame was scanned at. */
-  zoom: number;
   /** Where the scanned square was centered, when not the frame's middle. */
   center?: FramePoint;
   /** The confidence floor the detections cleared. */

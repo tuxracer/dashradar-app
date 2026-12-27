@@ -1,4 +1,3 @@
-import { ZOOM_OFF } from "@/workers/detection/consts";
 import type { DebugSnapshot, DetectionSnapshot } from "./types";
 
 /** Retry delay when the video element has no frame data yet. */
@@ -57,7 +56,6 @@ export const INITIAL_DEBUG: DebugSnapshot = {
   captureFailures: 0,
   pacingDelayMs: 0,
   pacingRule: "floor",
-  zoom: ZOOM_OFF,
   view: "wide",
   sceneDelta: 0,
   scanSkips: 0,

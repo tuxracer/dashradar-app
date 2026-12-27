@@ -12,7 +12,6 @@ import type {
   BackendProbe,
   DetectionErrorCode,
   WorkerRequest,
-  ZoomLevel,
 } from "@/workers/detection/types";
 
 export type DetectionStatus = "loading-model" | "ready" | "running" | "error";
@@ -64,9 +63,7 @@ export type DebugSnapshot = {
   /** Idle delay scheduled after the last result before the next capture. */
   pacingDelayMs: number;
   pacingRule: PacingRule;
-  /** Crop factor the frame was scanned at; a long-range tile's is fractional. */
-  zoom: number;
-  /** What the scan was for; always "wide" with long range off. */
+  /** Which kind of square the scan read. */
   view: ScanViewKind;
   /**
    * Largest per-tile luma shift the gate measured on the last frame, skip or
@@ -119,11 +116,9 @@ export type ScanResult = {
   tracks: Track[];
   /** Intrinsic size of the captured frame, in pixels. */
   frame: Size;
-  /** Crop factor the frame was captured at. */
-  zoom: number;
   /** Where the crop was centered, in full-frame normalized coordinates. */
   center: FramePoint;
-  /** What the scan was for; always "wide" with long range off. */
+  /** Which kind of square the scan read. */
   view: ScanViewKind;
   /** performance.now() when the result arrived. */
   at: number;
@@ -198,14 +193,6 @@ export type EngineSettings = {
    * against on a device.
    */
   sceneGate: boolean;
-  /** Crop factor to capture at (ZOOM_OFF or ZOOM_2X); unused in long range. */
-  zoom: ZoomLevel;
-  /**
-   * Let the scan planner choose each scan's view: the wide square, a native tile
-   * on the horizon, or a closer look at a weak sighting. Same scan count and
-   * pacing either way.
-   */
-  longRange: boolean;
   /**
    * Step each scan across the frame so its sides are read too, in place of
    * the centered square. Same number of scans, each part read less often.

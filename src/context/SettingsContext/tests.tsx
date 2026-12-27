@@ -29,10 +29,8 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 /** Mounts the provider over `blob`, if any, and hands back the hook result. */
 const mount = (
-  blob?: Omit<Partial<PersistedSettings>, "zoomMode"> & {
-    zoom2x?: boolean;
-    zoomMode?: string;
-  },
+  // A blob may still carry the zoom mode from before zoom was removed.
+  blob?: Partial<PersistedSettings> & { zoomMode?: string },
 ) => {
   if (blob) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(blob));
   return renderHook(() => useSettings(), { wrapper });
@@ -56,12 +54,6 @@ const TOGGLES: ReadonlyArray<{
   {
     key: "showDebug",
     toggle: "toggleShowDebug",
-    fresh: false,
-    developer: true,
-  },
-  {
-    key: "zoomIndicator",
-    toggle: "toggleZoomIndicator",
     fresh: false,
     developer: true,
   },
@@ -152,7 +144,6 @@ describe("SettingsContext", () => {
     for (const { key, fresh } of TOGGLES) {
       expect(result.current[key], key).toBe(fresh);
     }
-    expect(result.current.zoomMode).toBe("1x");
     expect(result.current.confidenceThreshold).toBe(
       DEVELOPER_OPTIONS_OFF.confidenceThreshold,
     );
@@ -167,7 +158,6 @@ describe("SettingsContext", () => {
     for (const { key, fresh } of TOGGLES) {
       expect(result.current[key], key).toBe(fresh);
     }
-    expect(result.current.zoomMode).toBe("1x");
     expect(result.current.confidenceThreshold).toBe(
       DEVELOPER_OPTIONS_OFF.confidenceThreshold,
     );
@@ -202,11 +192,9 @@ describe("SettingsContext", () => {
       detectionImage: false,
       throttleInference: true,
       sceneChangeGate: true,
-      zoomMode: "1x",
       confidenceThreshold: DEVELOPER_OPTIONS_OFF.confidenceThreshold,
       sceneFov: DEVELOPER_OPTIONS_OFF.sceneFov,
       modelIds: [DEFAULT_MODEL.id],
-      zoomIndicator: false,
       roundTripIndicator: false,
       scanIntervalIndicator: false,
       resolutionIndicator: false,
@@ -229,8 +217,6 @@ describe("SettingsContext", () => {
       developerOptions: false,
       showDebug: true,
       throttleInference: false,
-      zoomMode: "2x",
-      zoomIndicator: true,
       roundTripIndicator: true,
       cameraPreview: true,
       detectionView: true,
@@ -240,9 +226,8 @@ describe("SettingsContext", () => {
     for (const { key, fresh, developer } of TOGGLES) {
       if (developer) expect(result.current[key], key).toBe(fresh);
     }
-    // A fixed-zoom override and a lowered threshold are developer tweaks; a
-    // normal drive always runs the defaults.
-    expect(result.current.zoomMode).toBe("1x");
+    // A lowered threshold is a developer tweak; a normal drive always runs
+    // the default.
     expect(result.current.confidenceThreshold).toBe(
       DEVELOPER_OPTIONS_OFF.confidenceThreshold,
     );
@@ -278,7 +263,6 @@ describe("SettingsContext", () => {
     act(() => result.current.toggleDeveloperOptions());
     act(() => result.current.toggleThrottleInference());
     act(() => result.current.toggleShowDebug());
-    act(() => result.current.setZoomMode("2x"));
     act(() => result.current.setConfidenceThreshold(0.3));
 
     // Off: each reverts to its off-switch value for the rest of the drive,
@@ -286,7 +270,6 @@ describe("SettingsContext", () => {
     act(() => result.current.toggleDeveloperOptions());
     expect(result.current.throttleInference).toBe(true);
     expect(result.current.showDebug).toBe(false);
-    expect(result.current.zoomMode).toBe("1x");
     expect(result.current.confidenceThreshold).toBe(
       DEVELOPER_OPTIONS_OFF.confidenceThreshold,
     );
@@ -296,7 +279,6 @@ describe("SettingsContext", () => {
     act(() => result.current.toggleDeveloperOptions());
     expect(result.current.throttleInference).toBe(false);
     expect(result.current.showDebug).toBe(true);
-    expect(result.current.zoomMode).toBe("2x");
     expect(result.current.confidenceThreshold).toBe(0.3);
   });
 
@@ -340,20 +322,6 @@ describe("SettingsContext stored blob", () => {
     expect(result.current.showDebug).toBe(false);
   });
 
-  it("keeps a stored long-range zoom mode", () => {
-    const { result } = mount({ developerOptions: true, zoomMode: "range" });
-    expect(result.current.zoomMode).toBe("range");
-  });
-
-  it("falls back to the 1x mode when a stored zoomMode is invalid", () => {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ developerOptions: true, zoomMode: "4x" }),
-    );
-    const { result } = renderHook(() => useSettings(), { wrapper });
-    expect(result.current.zoomMode).toBe("1x");
-  });
-
   it("snaps a corrupt stored confidence to a valid level", () => {
     const { result } = mount({
       developerOptions: true,
@@ -364,35 +332,14 @@ describe("SettingsContext stored blob", () => {
 });
 
 describe("SettingsContext migrations", () => {
-  it("migrates a legacy stored zoom2x true to the 2x mode", () => {
-    const { result } = mount({ developerOptions: true, zoom2x: true });
-    expect(result.current.zoomMode).toBe("2x");
-  });
-
-  it("ignores a legacy stored zoom2x false", () => {
-    const { result } = mount({ developerOptions: true, zoom2x: false });
-    expect(result.current.zoomMode).toBe("1x");
-  });
-
-  it("prefers a stored zoomMode over a lingering legacy zoom2x", () => {
+  // Every blob written before zoom was removed stores a zoom mode, so it must
+  // be ignored rather than invalidating the blob and resetting everything else.
+  it("keeps the rest of a blob that still stores a zoom mode", () => {
     const { result } = mount({
       developerOptions: true,
-      zoom2x: true,
-      zoomMode: "1x",
-    });
-    expect(result.current.zoomMode).toBe("1x");
-  });
-
-  // Every blob from before the auto mode was retired stores zoomMode "auto"
-  // (it was the default), so it must read as 1x rather than invalidating the
-  // whole blob and resetting every other setting with it.
-  it("migrates a stored auto zoom mode to 1x without resetting the blob", () => {
-    const { result } = mount({
-      developerOptions: true,
-      zoomMode: "auto",
+      zoomMode: "2x",
       radarAudio: false,
     });
-    expect(result.current.zoomMode).toBe("1x");
     expect(result.current.radarAudio).toBe(false);
   });
 
@@ -403,12 +350,10 @@ describe("SettingsContext migrations", () => {
     const { result } = mount({
       developerOptions: true,
       showDebug: true,
-      zoomIndicator: true,
       roundTripIndicator: true,
     });
     expect(result.current.developerOptions).toBe(true);
     expect(result.current.showDebug).toBe(false);
-    expect(result.current.zoomIndicator).toBe(false);
     expect(result.current.roundTripIndicator).toBe(false);
   });
 
@@ -419,13 +364,11 @@ describe("SettingsContext migrations", () => {
       developerOptions: true,
       cameraPreview: true,
       throttleInference: false,
-      zoomMode: "2x",
       radarAudio: false,
       detectionImage: true,
     });
     expect(result.current.cameraPreview).toBe(true);
     expect(result.current.throttleInference).toBe(false);
-    expect(result.current.zoomMode).toBe("2x");
     expect(result.current.radarAudio).toBe(false);
     expect(result.current.detectionImage).toBe(true);
   });

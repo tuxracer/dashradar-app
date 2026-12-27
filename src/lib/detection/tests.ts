@@ -9,7 +9,6 @@ import {
   scanRegionBox,
   enrichDetections,
 } from "@/lib/detection";
-import { ZOOM_2X } from "@/workers/detection/consts";
 import { centerCropRegion } from "@/workers/detection/inference";
 
 /** enrichDetections at the default threshold unless a test names another. */
@@ -323,29 +322,24 @@ describe("scanRegionBox", () => {
     expect(result.ymax).toBeCloseTo(1);
   });
 
-  it("halves the region's side at 2x", () => {
-    // 1024x1024 at 2x: a 512 square centered, so a quarter inset all round.
-    const result = scanRegionBox({ width: 1024, height: 1024 }, ZOOM_2X);
-    expect(result.xmin).toBeCloseTo(0.25);
-    expect(result.ymin).toBeCloseTo(0.25);
-    expect(result.xmax).toBeCloseTo(0.75);
-    expect(result.ymax).toBeCloseTo(0.75);
-  });
-
-  it("stays centered on both axes for a portrait frame at 2x", () => {
-    // 720x1280 at 2x: side 360, so 180 either side horizontally and 460
-    // above and below.
-    const result = scanRegionBox({ width: 720, height: 1280 }, ZOOM_2X);
-    expect(result.xmin).toBeCloseTo(180 / 720);
-    expect(result.xmax).toBeCloseTo(540 / 720);
-    expect(result.ymin).toBeCloseTo(460 / 1280);
-    expect(result.ymax).toBeCloseTo(820 / 1280);
+  it("moves the region with an off-center scan, kept inside the frame", () => {
+    // A 1080 square asked for at a quarter of the way across would start at
+    // -60, so it sits against the left edge instead.
+    const result = scanRegionBox(
+      { width: 1920, height: 1080 },
+      { x: 0.25, y: 0.5 },
+    );
+    expect(result.xmin).toBeCloseTo(0);
+    expect(result.xmax).toBeCloseTo(1080 / 1920);
+    expect(result.ymin).toBeCloseTo(0);
+    expect(result.ymax).toBeCloseTo(1);
   });
 
   it("matches what the worker crops, so the outline cannot drift", () => {
     const frame = { width: 1600, height: 900 };
-    const region = centerCropRegion(frame.width, frame.height, ZOOM_2X);
-    const result = scanRegionBox(frame, ZOOM_2X);
+    const center = { x: 0.7, y: 0.5 };
+    const region = centerCropRegion(frame.width, frame.height, center);
+    const result = scanRegionBox(frame, center);
     expect(result.xmin * frame.width).toBeCloseTo(region.sx);
     expect(result.ymin * frame.height).toBeCloseTo(region.sy);
     expect((result.xmax - result.xmin) * frame.width).toBeCloseTo(region.side);

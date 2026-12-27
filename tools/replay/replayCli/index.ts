@@ -3,13 +3,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import type { Size } from "@/lib/detection";
-import {
-  FAR_VIEW_CENTER,
-  fixedView,
-  MIN_TILE_ZOOM,
-  nativeTileZoom,
-} from "@/lib/scanPlanner";
-import { ZOOM_OFF } from "@/workers/detection/consts";
+import { centeredView, sweepViews } from "@/lib/scanPlanner";
 import {
   createClipFrameSource,
   probeClip,
@@ -88,7 +82,7 @@ export const parseReplayArgs = (argv: string[]): ReplayOptions => {
   }
   if (values.arm !== "both" && !isArmName(values.arm)) {
     throw new ReplayUsageError(
-      `--arm must be baseline, range, or both, got "${values.arm}".`,
+      `--arm must be centered, sweep, or both, got "${values.arm}".`,
     );
   }
   return {
@@ -98,7 +92,7 @@ export const parseReplayArgs = (argv: string[]): ReplayOptions => {
         : values.weights,
     labels: required("labels", values.labels),
     clipsDir: required("clips-dir", values["clips-dir"]),
-    arms: values.arm === "both" ? ["baseline", "range"] : [values.arm],
+    arms: values.arm === "both" ? ["centered", "sweep"] : [values.arm],
     device: {
       roundTripMs: numberOption(
         "round-trip-ms",
@@ -136,15 +130,8 @@ const readLabels = async (path: string): Promise<DriveLabels> => {
  * clip that is too small fails before any inference is spent on it.
  */
 const assertClipFitsArm = (clip: Size, arm: ReplayArm): void => {
-  streamRegionInClip(clip, arm.stream, fixedView(ZOOM_OFF));
-  const zoom = nativeTileZoom(arm.stream);
-  if (arm.longRange && zoom >= MIN_TILE_ZOOM) {
-    streamRegionInClip(clip, arm.stream, {
-      kind: "far",
-      zoom,
-      center: FAR_VIEW_CENTER,
-    });
-  }
+  const views = arm.sweep ? sweepViews(arm.stream) : [centeredView()];
+  views.forEach((view) => streamRegionInClip(clip, arm.stream, view));
 };
 
 const seconds = new Intl.NumberFormat("en-US", {

@@ -1,20 +1,7 @@
-import type { ViewMode, ZoomMode } from "@/context/SettingsContext";
+import type { ViewMode } from "@/context/SettingsContext";
 
 /** Confirmation prompt shown before the Reset app data row wipes the install. */
 export const RESET_CONFIRM_MESSAGE = "Erase all app data and reload?";
-
-/**
- * Segments of the Zoom row's mode picker, in display order. Labels are the
- * on-glass text; each maps to the ZoomMode it selects.
- */
-export const ZOOM_MODE_OPTIONS: readonly {
-  mode: ZoomMode;
-  label: string;
-}[] = [
-  { mode: "1x", label: "1X" },
-  { mode: "2x", label: "2X" },
-  { mode: "range", label: "LONG" },
-];
 
 /** Segments of the HUD mode row's picker, in display order. */
 export const VIEW_MODE_OPTIONS: readonly {
@@ -48,7 +35,6 @@ export const DEVELOPER_GROUPS: readonly {
     keys: [
       "model",
       "confidenceThreshold",
-      "zoomMode",
       "sweepScan",
       "sceneChangeGate",
       "throttleInference",
@@ -76,7 +62,6 @@ export const DEVELOPER_GROUPS: readonly {
   {
     title: "STATUS BAR",
     keys: [
-      "zoomIndicator",
       "roundTripIndicator",
       "scanIntervalIndicator",
       "resolutionIndicator",

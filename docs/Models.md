@@ -27,10 +27,9 @@ Name the outputs `dets` and `labels`. The worker looks for those names and only
 falls back to output order if they are absent, so unnamed outputs work but
 depend on the exporter emitting them in the right order.
 
-Input size is fixed at 512 across the whole capture path. The camera is asked
-for roughly 1024 pixels per axis so the 2x zoom crop lands at 512 native with no
-upscaling, and the zoom stops at 2x for the same reason. A model expecting a
-different resolution needs more than a registry entry.
+Input size is fixed at 512 across the whole capture path. Every scan shrinks a
+full-height square of the camera frame to it and nothing is ever upscaled. A
+model expecting a different resolution needs more than a registry entry.
 
 ## The classification head
 

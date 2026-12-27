@@ -16,19 +16,6 @@ import {
 import { CONFIDENCE_LEVELS } from "./consts";
 
 /**
- * Modes the zoom setting offers. "1x" scans the full centered square, "2x" the
- * half-side crop, and "range" lets the engine pick each scan's region.
- */
-export type ZoomMode = "1x" | "2x" | "range";
-
-const ZOOM_MODES: readonly ZoomMode[] = ["1x", "2x", "range"];
-
-/** Validates a persisted or otherwise untrusted value as a ZoomMode. */
-export const isZoomMode = (value: unknown): value is ZoomMode => {
-  return isString(value) && ZOOM_MODES.includes(value as ZoomMode);
-};
-
-/**
  * What the glass shows. "radar" is the alert meter and the only one outside
  * developer options. "scene" is the 3D view. "voting" asks whether each
  * detection was right and shows no alert at all.
@@ -82,8 +69,6 @@ export type Settings = {
    * drive always runs it.
    */
   sceneChangeGate: boolean;
-  /** Crop factor the worker scans at; "2x" halves the square fed to the model. */
-  zoomMode: ZoomMode;
   /**
    * Which detection models the app runs, by registry id. A list so multi-model
    * selection needs no migration later. Stored unresolved, so an id this build
@@ -98,8 +83,6 @@ export type Settings = {
    * calibrates how far away the scene view places what it detects.
    */
   sceneFov: number;
-  /** Whether a status-bar pill shows the crop factor being scanned at. */
-  zoomIndicator: boolean;
   /**
    * Whether a status-bar pill shows the last scan's round trip, for watching
    * pacing on a phone without the debug panel covering the meter.
@@ -114,8 +97,7 @@ export type Settings = {
   resolutionIndicator: boolean;
   /**
    * Whether each scan steps across the frame, so the sides the centered
-   * square leaves out are read too. Not a zoom: it moves the square the zoom
-   * sizes.
+   * square leaves out are read too.
    */
   sweepScan: boolean;
   /**
@@ -197,11 +179,9 @@ export type DeveloperOptions = Pick<
   | "showDebug"
   | "throttleInference"
   | "sceneChangeGate"
-  | "zoomMode"
   | "viewMode"
   | "confidenceThreshold"
   | "sceneFov"
-  | "zoomIndicator"
   | "roundTripIndicator"
   | "scanIntervalIndicator"
   | "resolutionIndicator"
@@ -252,8 +232,6 @@ export type SettingsStore = {
   /** Register for snapshot changes; returns the unsubscribe. */
   subscribe: (onChange: () => void) => () => void;
   toggle: (key: BooleanSettingKey) => void;
-  /** Sets the zoom mode. */
-  setZoomMode: (mode: ZoomMode) => void;
   /** Sets the main view (radar brackets or 3D scene). */
   setViewMode: (mode: ViewMode) => void;
   /** Sets the minimum-confidence level, snapping to the nearest allowed step. */
@@ -295,11 +273,9 @@ const FIELD_VALIDATORS: {
   viewMode: isViewMode,
   throttleInference: isBoolean,
   sceneChangeGate: isBoolean,
-  zoomMode: isZoomMode,
   confidenceThreshold: isNumber,
   sceneFov: isNumber,
   modelIds: isModelIds,
-  zoomIndicator: isBoolean,
   roundTripIndicator: isBoolean,
   scanIntervalIndicator: isBoolean,
   resolutionIndicator: isBoolean,

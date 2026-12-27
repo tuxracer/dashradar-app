@@ -18,7 +18,6 @@ const snapshot = (roundTripMs: number): DebugSnapshot => ({
   captureFailures: 0,
   pacingDelayMs: 0,
   pacingRule: "floor",
-  zoom: 1,
   view: "wide",
   sceneDelta: 0,
   scanSkips: 0,
