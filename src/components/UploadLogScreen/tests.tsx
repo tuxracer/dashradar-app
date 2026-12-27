@@ -49,7 +49,7 @@ const renderLog = (
     remove: async () => undefined,
     readOriginal,
     readProject: async () => ({ images: [] }),
-    readProjectImageUrls: async () => undefined,
+    readProjectImage: async () => undefined,
     findLogged: async () => undefined,
     labelProjectImage: async () => "rated" as const,
     removeProjectImage: async () => undefined,

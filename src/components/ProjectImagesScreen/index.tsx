@@ -9,6 +9,7 @@ import {
   PenLine,
   Trash2,
 } from "lucide-react";
+import { AnnotationBoxes } from "@/components/AnnotationBoxes";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import { ProjectReview } from "@/components/ProjectReview";
@@ -30,8 +31,9 @@ import { useSampleUpload } from "@/context/SampleUploadContext";
 import { PROJECT_PAGE_SIZE } from "@/lib/roboflowUpload";
 import type {
   LoggedUpload,
+  ProjectAnnotation,
   ProjectImage,
-  ProjectImageUrls,
+  ProjectImageDetails,
   ProjectLabelOutcome,
   RateOutcome,
   Rating,
@@ -146,7 +148,7 @@ const shortAddress = (url: string): string => {
 
 type OpenedPictureProps = {
   image: ProjectImage;
-  readUrls?: (id: string) => Promise<ProjectImageUrls | undefined>;
+  readUrls?: (id: string) => Promise<ProjectImageDetails | undefined>;
 };
 
 /**
@@ -157,6 +159,7 @@ type OpenedPictureProps = {
  */
 const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
   const [candidates, setCandidates] = useState<string[]>();
+  const [annotation, setAnnotation] = useState<ProjectAnnotation>();
   const [failed, setFailed] = useState(0);
   const [report, setReport] = useState<string[]>();
   const { id, thumbnail } = image;
@@ -165,6 +168,7 @@ const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
     let cancelled = false;
     void (readUrls?.(id) ?? Promise.resolve(undefined)).then((urls) => {
       if (!cancelled) {
+        setAnnotation(urls?.annotation);
         setCandidates(
           [urls?.original, urls?.thumb, thumbnail].filter(
             (url, index, all): url is string =>
@@ -217,6 +221,7 @@ const OpenedPicture = ({ image, readUrls }: OpenedPictureProps) => {
             <ImageOff className="h-8 w-8" strokeWidth={2} />
           </span>
         )}
+        {current && <AnnotationBoxes annotation={annotation} />}
         {report && (
           <span
             data-testid="project-picture-report"
@@ -275,13 +280,13 @@ const Drawing = ({ image, logged, upload, ...editor }: DrawingProps) => {
   const [src, setSrc] = useState<string>();
   const { id } = image;
   const seq = logged?.original === true ? logged.seq : undefined;
-  const { readOriginal, readProjectImageUrls } = upload;
+  const { readOriginal, readProjectImage } = upload;
   useEffect(() => {
     let cancelled = false;
     let minted: string | undefined;
     const reading =
       seq === undefined
-        ? readProjectImageUrls(id).then((urls) => urls?.original)
+        ? readProjectImage(id).then((urls) => urls?.original)
         : readOriginal(seq).then((blob) => {
             if (!blob || cancelled) {
               return undefined;
@@ -300,7 +305,7 @@ const Drawing = ({ image, logged, upload, ...editor }: DrawingProps) => {
         URL.revokeObjectURL(minted);
       }
     };
-  }, [id, seq, readOriginal, readProjectImageUrls]);
+  }, [id, seq, readOriginal, readProjectImage]);
   return (
     <BoxEditor
       src={src}
@@ -421,7 +426,12 @@ export const ProjectImagesScreen = ({
       (a, b) => towards * ((a.created ?? 0) - (b.created ?? 0)),
     );
   }, [listing, order]);
-  const total = images.length;
+  // What the reviewer steps through: only images with something boxed, since
+  // it exists to judge whether what was boxed is worth training on.
+  const reviewable = useMemo(
+    () => images.filter(({ labels }) => labels.length > 0),
+    [images],
+  );
   const selected = images.find(({ id }) => id === picked) ?? images[0];
 
   // This device's log entry for the opened image, when it uploaded it. With
@@ -520,7 +530,7 @@ export const ProjectImagesScreen = ({
       return "rejected";
     }
     // The label is written in the full picture's pixels, so it has to load.
-    const urls = await upload.readProjectImageUrls(image.id);
+    const urls = await upload.readProjectImage(image.id);
     const size = urls?.original ? await sizeOf(urls.original) : undefined;
     return size ? upload.labelProjectImage(image, size, boxes) : "rejected";
   };
@@ -640,7 +650,7 @@ export const ProjectImagesScreen = ({
     send(
       upload.removeProjectImages(ids).then(({ removed, failure: stopped }) => {
         // The reviewer stays on the image it was on, or the nearest left.
-        const before = images
+        const before = reviewable
           .slice(0, reviewing ?? 0)
           .filter(({ id }) => removed.includes(id)).length;
         dropAll(removed);
@@ -649,7 +659,7 @@ export const ProjectImagesScreen = ({
             ? undefined
             : Math.max(
                 0,
-                Math.min(at - before, images.length - removed.length - 1),
+                Math.min(at - before, reviewable.length - removed.length - 1),
               ),
         );
         setToast({
@@ -683,7 +693,7 @@ export const ProjectImagesScreen = ({
               }
             }}
           />
-          {images.length > 0 && (
+          {reviewable.length > 0 && (
             <button
               type="button"
               data-testid="project-review-open"
@@ -691,7 +701,7 @@ export const ProjectImagesScreen = ({
                 review(
                   Math.max(
                     0,
-                    images.findIndex(({ id }) => id === selected?.id),
+                    reviewable.findIndex(({ id }) => id === selected?.id),
                   ),
                 )
               }
@@ -843,7 +853,7 @@ export const ProjectImagesScreen = ({
           <OpenedPicture
             key={selected.id}
             image={selected}
-            readUrls={upload?.readProjectImageUrls}
+            readUrls={upload?.readProjectImage}
           />
           <span className="flex items-baseline justify-between gap-3">
             <span className="text-3xl font-bold tabular-nums leading-none text-white">
@@ -951,22 +961,25 @@ export const ProjectImagesScreen = ({
       )}
       {reviewing !== undefined && (
         <ProjectReview
-          images={images}
+          images={reviewable}
           index={reviewing}
-          total={total}
+          total={reviewable.length}
           marked={marked}
           sending={sending}
+          readImage={upload?.readProjectImage}
           onIndex={review}
           onToggle={toggleMarked}
           onDeleteMarked={removeMarked}
           onClose={() => {
             // Back on the sheet with the image that was being looked at, and
             // with enough of the sheet drawn to hold it.
-            setPicked(images.at(reviewing)?.id);
+            const last = reviewable.at(reviewing)?.id;
+            const place = images.findIndex(({ id }) => id === last);
+            setPicked(last);
             setShown((count) =>
               Math.max(
                 count,
-                Math.ceil((reviewing + 1) / PROJECT_SHOWN_STEP) *
+                Math.ceil((place + 1) / PROJECT_SHOWN_STEP) *
                   PROJECT_SHOWN_STEP,
               ),
             );

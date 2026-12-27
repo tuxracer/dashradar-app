@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { ImageOff, Trash2, Undo2, X } from "lucide-react";
+import { firstBy } from "remeda";
 import {
-  ChevronLeft,
-  ChevronRight,
-  ImageOff,
-  Trash2,
-  Undo2,
-  X,
-} from "lucide-react";
-import type { ProjectImage } from "@/lib/roboflowUpload";
+  AnnotationBoxes,
+  useProjectAnnotation,
+} from "@/components/AnnotationBoxes";
+import type { ProjectImage, RoboflowUploader } from "@/lib/roboflowUpload";
 import { SWIPE_MIN_PX } from "./consts";
 
 export * from "./consts";
@@ -22,6 +20,8 @@ type ProjectReviewProps = {
   marked: ReadonlySet<string>;
   /** Whether a delete is out, which holds the buttons until it ends. */
   sending: boolean;
+  /** Asks Roboflow what is annotated on an image, to draw its boxes. */
+  readImage?: RoboflowUploader["readProjectImage"];
   onIndex: (index: number) => void;
   onToggle: (id: string) => void;
   onDeleteMarked: () => void;
@@ -29,8 +29,8 @@ type ProjectReviewProps = {
 };
 
 /**
- * One project image at a time, as large as the screen allows, for going
- * through a dataset quickly: swipe or tap an arrow to turn, tap REMOVE to mark
+ * One project image at a time, as large as the screen allows, with its boxes
+ * and how small the smallest is, for going through a dataset quickly: swipe to turn, tap REMOVE to mark
  * the one in view and move on. Nothing is deleted until the marked ones are
  * sent together, so a slip costs a tap back and not an image.
  */
@@ -40,12 +40,19 @@ export const ProjectReview = ({
   total,
   marked,
   sending,
+  readImage,
   onIndex,
   onToggle,
   onDeleteMarked,
   onClose,
 }: ProjectReviewProps) => {
   const image = images.at(index);
+  const annotation = useProjectAnnotation(image?.id, readImage);
+  // The smallest box by area: the vehicle with the least detail to learn from.
+  const smallest = firstBy(
+    annotation?.boxes ?? [],
+    (box) => (box.xmax - box.xmin) * (box.ymax - box.ymin),
+  );
   const next = images.at(index + 1);
   const down = useRef<{ id: number; x: number }>(undefined);
   // The full picture that would not load, which falls back to the small one.
@@ -74,8 +81,6 @@ export const ProjectReview = ({
     image.original && broken !== image.original
       ? image.original
       : image.thumbnail;
-  const arrow =
-    "absolute top-1/2 flex h-20 w-14 -translate-y-1/2 items-center justify-center rounded-xl bg-surface/60 text-white/90 transition active:scale-[0.94] disabled:opacity-20 motion-reduce:transition-none";
 
   return (
     <div
@@ -155,6 +160,17 @@ export const ProjectReview = ({
               <ImageOff className="h-10 w-10" strokeWidth={2} />
             </span>
           )}
+          {src && <AnnotationBoxes annotation={annotation} />}
+          {annotation && smallest && (
+            <span
+              data-testid="review-detail"
+              className="pointer-events-none absolute inset-x-0 top-0 bg-surface/70 px-4 py-2 text-center text-sm font-semibold tabular-nums tracking-[0.1em] text-white/90"
+            >
+              {annotation.width} × {annotation.height} · SMALLEST BOX{" "}
+              {Math.round(smallest.xmax - smallest.xmin)} ×{" "}
+              {Math.round(smallest.ymax - smallest.ymin)}
+            </span>
+          )}
           {on && (
             <span
               data-testid="review-marked"
@@ -163,24 +179,6 @@ export const ProjectReview = ({
               <Trash2 className="h-20 w-20 text-white" strokeWidth={2} />
             </span>
           )}
-          <button
-            type="button"
-            data-testid="review-prev"
-            disabled={index === 0}
-            onClick={() => turn(-1)}
-            className={`${arrow} left-2`}
-          >
-            <ChevronLeft className="h-8 w-8" strokeWidth={2.5} />
-          </button>
-          <button
-            type="button"
-            data-testid="review-next"
-            disabled={index >= images.length - 1}
-            onClick={() => turn(1)}
-            className={`${arrow} right-2`}
-          >
-            <ChevronRight className="h-8 w-8" strokeWidth={2.5} />
-          </button>
         </div>
 
         <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 landscape:w-44 landscape:shrink-0 landscape:pl-3 landscape:pr-[max(1rem,env(safe-area-inset-right))] landscape:pt-0">

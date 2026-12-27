@@ -1054,9 +1054,10 @@ describe("readProject", () => {
       }),
     );
     uploader.setTarget(TARGET);
-    expect(await uploader.readProjectImageUrls("a b")).toEqual({
+    expect(await uploader.readProjectImage("a b")).toEqual({
       original: "https://pics/o.jpg",
       thumb: "https://pics/t.jpg",
+      annotation: undefined,
     });
     const [{ url, init }] = calls;
     expect(init.method).toBe("GET");
@@ -1064,13 +1065,45 @@ describe("readProject", () => {
     expect(url.search).not.toContain("KEY");
   });
 
+  it("reads an image's boxes out of Roboflow's center-and-size strings", async () => {
+    const { uploader } = harness(() =>
+      json({
+        image: {
+          annotation: {
+            width: 1000,
+            height: 500,
+            boxes: [
+              // A polygon still carries its bounding box.
+              {
+                type: "polygon",
+                label: "police",
+                x: "500.0",
+                y: "250.0",
+                width: "200.0",
+                height: "100.0",
+                points: [[1, 2]],
+              },
+              { label: "police", x: "oops", y: 1, width: 1, height: 1 },
+            ],
+          },
+        },
+      }),
+    );
+    uploader.setTarget(TARGET);
+    expect((await uploader.readProjectImage("x"))?.annotation).toEqual({
+      width: 1000,
+      height: 500,
+      boxes: [{ label: "police", xmin: 400, ymin: 200, xmax: 600, ymax: 300 }],
+    });
+  });
+
   it("gives no picture address when Roboflow refuses or names none", async () => {
     const refused = harness(() => json({}, 404));
     refused.uploader.setTarget(TARGET);
-    expect(await refused.uploader.readProjectImageUrls("x")).toBeUndefined();
+    expect(await refused.uploader.readProjectImage("x")).toBeUndefined();
     const silent = harness(() => json({ image: { id: "x" } }));
     silent.uploader.setTarget(TARGET);
-    expect(await silent.uploader.readProjectImageUrls("x")).toBeUndefined();
+    expect(await silent.uploader.readProjectImage("x")).toBeUndefined();
   });
 
   it("labels a project image in place with the boxes drawn, in its pixels", async () => {
