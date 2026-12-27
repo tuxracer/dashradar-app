@@ -101,7 +101,7 @@ describe("CameraView", () => {
     expect(onEvent).not.toHaveBeenCalled();
   });
 
-  it("reopens the camera at the long-range size when the mode changes", async () => {
+  it("reopens the camera at the wide size when the sweep turns on", async () => {
     const stop = vi.fn();
     const fakeStream = {
       getTracks: () => [{ stop }],

@@ -27,15 +27,17 @@ export const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
 /**
  * The whole wide frame, which a sweep needs: the default asks for a square,
  * which the browser cuts from the middle of the sensor, so there is nothing
- * beside it to step across. The cost is capture power, which only a phone on a
- * dash can measure.
+ * beside it to step across. Asked for at 4K so a saved frame holds a distant
+ * vehicle in enough pixels to label; the model still reads 512, and a camera
+ * that cannot deliver it grants the nearest size it has. The cost is capture
+ * power, which only a phone on a dash can measure.
  */
 export const CAMERA_CONSTRAINTS_WIDE: MediaStreamConstraints = {
   audio: false,
   video: {
     facingMode: { ideal: "environment" },
-    width: { ideal: 1920 },
-    height: { ideal: 1080 },
+    width: { ideal: 3840 },
+    height: { ideal: 2160 },
     frameRate: { ideal: CAMERA_FRAME_RATE },
   },
 };
