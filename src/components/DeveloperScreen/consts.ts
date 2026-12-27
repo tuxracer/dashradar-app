@@ -10,7 +10,6 @@ export const VIEW_MODE_OPTIONS: readonly {
 }[] = [
   { mode: "radar", label: "ALERT" },
   { mode: "scene", label: "3D" },
-  { mode: "voting", label: "VOTING" },
 ];
 
 /**
@@ -59,6 +58,7 @@ export const DEVELOPER_GROUPS: readonly {
       "saveDetections",
       "tapToSaveFrame",
       "roboflowUpload",
+      "voting",
       "roboflowTarget",
     ],
   },

@@ -227,6 +227,7 @@ describe("SettingsContext", () => {
       saveDetections: false,
       tapToSaveFrame: false,
       roboflowUpload: false,
+      voting: false,
       roboflowProject: "",
       roboflowApiKey: "",
       profileOperations: false,

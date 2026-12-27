@@ -53,6 +53,7 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleSaveDetections: () => void;
   toggleTapToSaveFrame: () => void;
   toggleRoboflowUpload: () => void;
+  toggleVoting: () => void;
   setRoboflowProject: (project: string) => void;
   setRoboflowApiKey: (apiKey: string) => void;
   toggleProfileOperations: () => void;

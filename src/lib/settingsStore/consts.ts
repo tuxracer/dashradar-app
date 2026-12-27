@@ -58,6 +58,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   saveDetections: false,
   tapToSaveFrame: false,
   roboflowUpload: false,
+  voting: false,
   roboflowProject: "",
   roboflowApiKey: "",
   profileOperations: false,

@@ -17,12 +17,11 @@ import { CONFIDENCE_LEVELS } from "./consts";
 
 /**
  * What the glass shows. "radar" is the alert meter and the only one outside
- * developer options. "scene" is the 3D view. "voting" asks whether each
- * detection was right and shows no alert at all.
+ * developer options. "scene" is the 3D view.
  */
-export type ViewMode = "radar" | "scene" | "voting";
+export type ViewMode = "radar" | "scene";
 
-const VIEW_MODES: readonly ViewMode[] = ["radar", "scene", "voting"];
+const VIEW_MODES: readonly ViewMode[] = ["radar", "scene"];
 
 /** Validates a persisted or otherwise untrusted value as a ViewMode. */
 export const isViewMode = (value: unknown): value is ViewMode => {
@@ -152,6 +151,12 @@ export type Settings = {
    * folder. Gated: it is the one path that sends camera frames off the device.
    */
   roboflowUpload: boolean;
+  /**
+   * Whether each detection is asked about, right or wrong, on a question that
+   * covers the whole glass whatever view is under it. Takes frames without
+   * Save detections, and asks nothing until the upload is set up.
+   */
+  voting: boolean;
   /** The Roboflow project frames upload to, as "workspace/project". */
   roboflowProject: string;
   /**
@@ -209,6 +214,7 @@ export type DeveloperOptions = Pick<
   | "saveDetections"
   | "tapToSaveFrame"
   | "roboflowUpload"
+  | "voting"
   | "roboflowProject"
   | "roboflowApiKey"
   | "profileOperations"
@@ -306,6 +312,7 @@ const FIELD_VALIDATORS: {
   saveDetections: isBoolean,
   tapToSaveFrame: isBoolean,
   roboflowUpload: isBoolean,
+  voting: isBoolean,
   roboflowProject: isString,
   roboflowApiKey: isString,
   profileOperations: isBoolean,

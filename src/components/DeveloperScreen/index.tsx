@@ -114,6 +114,8 @@ export const DeveloperScreen = ({
     toggleDetectionView,
     modelView,
     toggleModelView,
+    voting,
+    toggleVoting,
     rawConfidence,
     toggleRawConfidence,
     consoleDiagnostics,
@@ -348,6 +350,21 @@ export const DeveloperScreen = ({
         ]
       : []),
     {
+      key: "voting",
+      row: (
+        <ToggleRow
+          label="Voting"
+          description={
+            voting && !upload?.active
+              ? "Asks nothing until Upload to Roboflow is set up."
+              : "Asks whether each detection was right."
+          }
+          on={voting}
+          onToggle={toggleVoting}
+        />
+      ),
+    },
+    {
       key: "viewMode",
       row: (
         <div className="flex min-h-16 flex-col gap-3 py-4">
@@ -356,9 +373,7 @@ export const DeveloperScreen = ({
               HUD mode
             </span>
             <span className="text-sm font-medium text-white/45">
-              {viewMode === "voting" && !upload?.active
-                ? "Voting asks nothing until Upload to Roboflow is set up."
-                : "Sets what the glass does with a detection."}
+              Sets what the glass does with a detection.
             </span>
           </span>
           <div className="flex gap-2">

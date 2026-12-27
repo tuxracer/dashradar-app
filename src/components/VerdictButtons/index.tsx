@@ -83,11 +83,10 @@ const CountdownFill = ({
  * detected, saved by hand, turns the right half into UPLOAD, which sends it as
  * it is and is what no tap is taken as. Half a screen is a target a
  * hand finds without a look. Between them sits the picture being asked about,
- * which lets taps through to the half under it. The question replaces the
- * meter outright, on an opaque backdrop, so the detection it is asking about
- * is never also announced underneath. That takes the whole glass, status bar
- * included: whatever view is behind it, none of it may show around the edges,
- * and the settings gear is back the moment the question closes.
+ * which lets taps through to the half under it. The question sits on an
+ * opaque backdrop over the whole glass, status bar included: whatever view is
+ * behind it carries on, but none of it may show around the edges, and the
+ * settings gear is back the moment the question closes.
  */
 export const VerdictButtons = () => {
   const upload = useSampleUpload();

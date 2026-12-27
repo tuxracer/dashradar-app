@@ -74,14 +74,8 @@ export const SampleUploadProvider = ({
   children,
   createUploader = createDefaultUploader,
 }: SampleUploadProviderProps) => {
-  const {
-    roboflowUpload,
-    roboflowProject,
-    roboflowApiKey,
-    viewMode,
-    detectionView,
-    modelView,
-  } = useSettings();
+  const { roboflowUpload, roboflowProject, roboflowApiKey, voting } =
+    useSettings();
   const [uploader] = useState(createUploader);
   const snapshot = useSyncExternalStore(
     uploader.subscribe,
@@ -104,12 +98,9 @@ export const SampleUploadProvider = ({
     };
   }, [uploader, target]);
 
-  // Questions belong to the voting view alone, and the detection and model
-  // views outrank it on the glass.
-  const asking = viewMode === "voting" && !detectionView && !modelView;
   useEffect(() => {
-    uploader.setAsking(asking);
-  }, [uploader, asking]);
+    uploader.setAsking(voting);
+  }, [uploader, voting]);
 
   // A connection coming back is the one event that says a retry is worth it.
   useEffect(() => {
