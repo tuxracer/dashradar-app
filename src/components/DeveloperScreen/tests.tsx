@@ -82,8 +82,6 @@ const TOGGLE_ROWS: ReadonlyArray<{
   { label: "Tap to save frame", key: "tapToSaveFrame", afterTap: true },
   { label: "Raw confidence", key: "rawConfidence", afterTap: true },
   { label: "Camera preview", key: "cameraPreview", afterTap: true },
-  { label: "Detection view", key: "detectionView", afterTap: true },
-  { label: "Model view", key: "modelView", afterTap: true },
   { label: "Voting", key: "voting", afterTap: true },
   { label: "Throttle inference", key: "throttleInference", afterTap: false },
   { label: "Skip still frames", key: "sceneChangeGate", afterTap: false },
@@ -112,6 +110,10 @@ describe("DeveloperScreen", () => {
     const user = renderEnabled();
     await user.click(screen.getByText("3D"));
     expect(stored("viewMode")).toBe("scene");
+    await user.click(screen.getByText("FEED"));
+    expect(stored("viewMode")).toBe("detection");
+    await user.click(screen.getByText("MODEL"));
+    expect(stored("viewMode")).toBe("model");
     await user.click(screen.getByText("ALERT"));
     expect(stored("viewMode")).toBe("radar");
   });

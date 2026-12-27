@@ -17,11 +17,19 @@ import { CONFIDENCE_LEVELS } from "./consts";
 
 /**
  * What the glass shows. "radar" is the alert meter and the only one outside
- * developer options. "scene" is the 3D view.
+ * developer options. "scene" is the 3D view. "detection" is the whole feed
+ * with the scanned square outlined and the model's boxes over it. "model" is
+ * the picture the model was handed for the last scan, at its own resolution.
+ * Neither of the last two has the meter, so neither has its beeper or card.
  */
-export type ViewMode = "radar" | "scene";
+export type ViewMode = "radar" | "scene" | "detection" | "model";
 
-const VIEW_MODES: readonly ViewMode[] = ["radar", "scene"];
+const VIEW_MODES: readonly ViewMode[] = [
+  "radar",
+  "scene",
+  "detection",
+  "model",
+];
 
 /** Validates a persisted or otherwise untrusted value as a ViewMode. */
 export const isViewMode = (value: unknown): value is ViewMode => {
@@ -113,18 +121,6 @@ export type Settings = {
    */
   cameraPreview: boolean;
   /**
-   * Whether the meter is replaced by the full-screen feed with the model's boxes
-   * drawn over it, for checking aim and false positives. Takes the beeper and
-   * the contact card with it, since both live inside the meter.
-   */
-  detectionView: boolean;
-  /**
-   * Whether the meter is replaced by the picture the model was handed for the
-   * last scan, at the model's own resolution, with its boxes. Outranks the
-   * detection view, and takes the beeper and contact card the same way.
-   */
-  modelView: boolean;
-  /**
    * Whether the radar view shows the model's raw score in a corner. The
    * brackets read a remapped signal band and show no number, so this is for
    * judging the model rather than the meter.
@@ -207,8 +203,6 @@ export type DeveloperOptions = Pick<
   | "secondLook"
   | "sweepScan"
   | "cameraPreview"
-  | "detectionView"
-  | "modelView"
   | "rawConfidence"
   | "consoleDiagnostics"
   | "saveDetections"
@@ -305,8 +299,6 @@ const FIELD_VALIDATORS: {
   secondLook: isBoolean,
   sweepScan: isBoolean,
   cameraPreview: isBoolean,
-  detectionView: isBoolean,
-  modelView: isBoolean,
   rawConfidence: isBoolean,
   consoleDiagnostics: isBoolean,
   saveDetections: isBoolean,

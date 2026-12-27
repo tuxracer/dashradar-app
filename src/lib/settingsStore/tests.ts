@@ -124,6 +124,20 @@ describe("view mode", () => {
     expect(snapshot.roboflowApiKey).toBe("kept");
   });
 
+  it("carries a stored detection or model view switch over as the view mode", () => {
+    expect(
+      mountStore({ developerOptions: true, detectionView: true }).getSnapshot()
+        .viewMode,
+    ).toBe("detection");
+    expect(
+      mountStore({
+        developerOptions: true,
+        detectionView: true,
+        modelView: true,
+      }).getSnapshot().viewMode,
+    ).toBe("model");
+  });
+
   it("falls back to defaults when a stored viewMode is invalid", () => {
     const store = mountStore({ viewMode: "hologram", radarAudio: false });
     expect(store.getSnapshot().viewMode).toBe("radar");

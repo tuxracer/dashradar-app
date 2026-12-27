@@ -100,18 +100,6 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
-    key: "detectionView",
-    toggle: "toggleDetectionView",
-    fresh: false,
-    developer: true,
-  },
-  {
-    key: "modelView",
-    toggle: "toggleModelView",
-    fresh: false,
-    developer: true,
-  },
-  {
     key: "rawConfidence",
     toggle: "toggleRawConfidence",
     fresh: false,
@@ -220,8 +208,6 @@ describe("SettingsContext", () => {
       secondLook: true,
       sweepScan: true,
       cameraPreview: false,
-      detectionView: false,
-      modelView: false,
       rawConfidence: false,
       consoleDiagnostics: false,
       saveDetections: false,
@@ -241,7 +227,7 @@ describe("SettingsContext", () => {
       throttleInference: false,
       roundTripIndicator: true,
       cameraPreview: true,
-      detectionView: true,
+      viewMode: "detection",
       rawConfidence: true,
       confidenceThreshold: 0.2,
     });
@@ -437,7 +423,6 @@ describe("SettingsContext migrations", () => {
     });
     expect(result.current.showDebug).toBe(true);
     expect(result.current.cameraPreview).toBe(false);
-    expect(result.current.detectionView).toBe(false);
   });
 });
 

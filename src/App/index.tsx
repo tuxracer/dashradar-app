@@ -92,8 +92,6 @@ const RadarScreen = () => {
     fourKStream,
     cameraPreview,
     rawConfidence,
-    detectionView,
-    modelView,
     viewMode,
     setViewMode,
     sceneFov,
@@ -102,10 +100,8 @@ const RadarScreen = () => {
     confidenceThreshold,
     sweepScan,
   } = useSettings();
-  // Either developer view takes the glass from whatever the HUD mode chose,
-  // and the model view takes it from the detection view.
-  const inspecting = detectionView || modelView;
-  const feedShown = detectionView && !modelView;
+  // The one view that puts the feed itself on the glass.
+  const feedShown = viewMode === "detection";
   // A dropped or picked clip outranks every screen below that exists because of
   // the camera. Not checked in the initializers, since both ways to reach a file
   // need the app running first.
@@ -276,9 +272,7 @@ const RadarScreen = () => {
   // instant.
   const modelLoading = status === "loading-model";
 
-  // The developer detection view overrides both user-facing views; the
-  // status-bar toggle hides itself while it is on for the same reason.
-  const sceneMode = !inspecting && viewMode === "scene";
+  const sceneMode = viewMode === "scene";
 
   return (
     // The marker class the scene-light variant hangs off: the chrome above the
@@ -286,7 +280,7 @@ const RadarScreen = () => {
     <main
       className={`fixed inset-0 bg-surface ${sceneMode ? "scene-view" : ""}`}
     >
-      {!inspecting && !sceneMode && <RadarBackdrop />}
+      {viewMode === "radar" && <RadarBackdrop />}
       {source ? (
         // Not held back the way the camera is: a local file has neither the
         // permission prompt nor the buffers. Gating it would strand the sessions
@@ -318,7 +312,7 @@ const RadarScreen = () => {
           the permission flow is an instrument reading INITIALIZING rather than a
           blank backdrop. The detection view has no such instrument and stays
           blank until the first scan lands. */}
-      {modelView ? (
+      {viewMode === "model" ? (
         <ModelView
           detections={scan?.detections ?? []}
           frame={scan?.frame}
@@ -327,7 +321,7 @@ const RadarScreen = () => {
           view={scan?.view}
           subscribe={subscribeModelFrame}
         />
-      ) : detectionView ? (
+      ) : viewMode === "detection" ? (
         <DetectionView
           detections={scan?.detections ?? []}
           frame={scan?.frame ?? videoSize ?? viewportSize}
@@ -366,14 +360,18 @@ const RadarScreen = () => {
       {/* Never in the detection view, where the full feed is already on screen
           and the inset would be a second live video surface cropping the first,
           nor over the model view, which is the same square as a still. */}
-      {!modelLoading && cameraPreview && !inspecting && feedVideo && (
-        <CameraPreview
-          // Remounted per stream: it borrows the source's stream once, and a
-          // restarted camera leaves it holding the stopped one.
-          key={feedElement?.activations}
-          source={feedVideo}
-        />
-      )}
+      {!modelLoading &&
+        cameraPreview &&
+        viewMode !== "detection" &&
+        viewMode !== "model" &&
+        feedVideo && (
+          <CameraPreview
+            // Remounted per stream: it borrows the source's stream once, and a
+            // restarted camera leaves it holding the stopped one.
+            key={feedElement?.activations}
+            source={feedVideo}
+          />
+        )}
       <StatusBar
         center={
           roundTripIndicator || scanIntervalIndicator || resolutionIndicator ? (
