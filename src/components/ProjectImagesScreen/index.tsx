@@ -172,7 +172,10 @@ type OpenedPictureProps = {
  * The opened image's picture. It tries the addresses Roboflow itself gives
  * for the image before the one built from the listing, and when none of them
  * loads it says what each came to, since a wrong address and a refused
- * cross-origin request leave the same blank square. Keyed by image where it is used.
+ * cross-origin request leave the same blank square. Until one of them has
+ * loaded, the sheet's thumbnail stands in underneath: the browser already
+ * holds it, so the box is never empty while the full picture is on its way.
+ * Keyed by image where it is used.
  */
 const OpenedPicture = ({
   image,
@@ -183,6 +186,9 @@ const OpenedPicture = ({
   const [candidates, setCandidates] = useState<string[]>();
   const [annotation, setAnnotation] = useState<ProjectAnnotation>();
   const [failed, setFailed] = useState(0);
+  // The address whose picture has arrived, which retires the stand-in.
+  const [loaded, setLoaded] = useState<string>();
+  const [standInFailed, setStandInFailed] = useState(false);
   const [report, setReport] = useState<string[]>();
   const { id, thumbnail } = image;
 
@@ -225,6 +231,9 @@ const OpenedPicture = ({
   }, [exhausted, candidates]);
 
   const current = candidates?.[failed];
+  const arrived = current !== undefined && loaded === current;
+  const standIn =
+    thumbnail !== undefined && !standInFailed && !exhausted && !arrived;
   return (
     <>
       <div
@@ -234,17 +243,29 @@ const OpenedPicture = ({
           large ? "max-h-[32vh] w-full" : "w-28"
         }`}
       >
-        {current ? (
+        {standIn && (
+          <img
+            src={thumbnail}
+            alt=""
+            draggable={false}
+            data-testid="project-picture-stand-in"
+            onError={() => setStandInFailed(true)}
+            className="absolute inset-0 h-full w-full object-contain"
+          />
+        )}
+        {current && (
           <img
             key={current}
             src={current}
             alt=""
             draggable={false}
             data-testid="project-picture"
+            onLoad={() => setLoaded(current)}
             onError={() => setFailed((count) => count + 1)}
             className="absolute inset-0 h-full w-full object-contain"
           />
-        ) : (
+        )}
+        {!current && !standIn && (
           <span className="absolute inset-0 flex items-center justify-center text-white/30">
             <ImageOff className="h-8 w-8" strokeWidth={2} />
           </span>

@@ -186,6 +186,35 @@ describe("ProjectImagesScreen", () => {
     );
   });
 
+  it("shows the thumbnail while the full picture is on its way, and drops it once that has loaded", async () => {
+    let answer: (details: { original: string }) => void = () => undefined;
+    renderProject(
+      vi.fn(
+        async (): Promise<ProjectPage> => ({
+          images: [{ ...image(0), thumbnail: "https://built/thumb.jpg" }],
+        }),
+      ),
+      {
+        readProjectImage: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      },
+    );
+    // Before Roboflow has said where the full picture is.
+    expect(
+      await screen.findByTestId("project-picture-stand-in"),
+    ).toHaveAttribute("src", "https://built/thumb.jpg");
+    expect(screen.queryByTestId("project-picture")).toBeNull();
+    answer({ original: "https://given/original.jpg" });
+    const full = await screen.findByTestId("project-picture");
+    // Still under it while the full picture downloads.
+    expect(screen.getByTestId("project-picture-stand-in")).toBeInTheDocument();
+    fireEvent.load(full);
+    expect(screen.queryByTestId("project-picture-stand-in")).toBeNull();
+    expect(screen.getByTestId("project-picture")).toBeInTheDocument();
+  });
+
   it("says what each address came to once none of them shows a picture", async () => {
     vi.stubGlobal(
       "fetch",
