@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isDeepEqual } from "remeda";
+import { firstBy, isDeepEqual } from "remeda";
 import type { FramePoint } from "@/workers/detection/inference";
 import { INPUT_SIZE } from "@/workers/detection/consts";
 import type { Size } from "@/lib/detection";
@@ -7,6 +7,9 @@ import { mapBoxToRegion, scanRegionBox } from "@/lib/detection";
 import type { ModelFrameListener, ModelFrameView } from "@/lib/modelFrame";
 import { drawPatchWave } from "@/lib/patchWave";
 import type { IdentifiedDetection } from "@/types";
+import { LOOK_RESULT_HOLD_MS, NO_DETECTION_TEXT } from "./consts";
+
+export * from "./consts";
 
 type ModelViewProps = {
   /** The last answered scan's raw detections, in full-frame coordinates. */
@@ -24,6 +27,13 @@ type ModelViewProps = {
    * covers that view while a look is the scan in hand and is hidden otherwise.
    */
   looksOnly?: boolean;
+};
+
+/** What an answered scan found, with the picture it was found in. */
+type Result = {
+  view: ModelFrameView;
+  detections: IdentifiedDetection[];
+  region: ReturnType<typeof scanRegionBox>;
 };
 
 /** The picture on the glass and what has become of its scan. */
@@ -47,9 +57,9 @@ const reducedMotion = () =>
  * wave of tiles crossing it for about as long as the last answer took, on rAF
  * only while that scan is out, and not at all under reduced motion. Laid over
  * another view with `looksOnly`, it stays mounted and hidden between looks,
- * since the picture has to be drawn as the frame is posted, and leaves the
- * glass when the next ordinary scan is posted, which is what gives the look's
- * boxes a scan's length on screen.
+ * since the picture has to be drawn as the frame is posted. There an answered
+ * look says outright what it found or that it found nothing, and holds that
+ * for LOOK_RESULT_HOLD_MS before an ordinary scan may take the glass back.
  */
 export const ModelView = ({
   detections,
@@ -86,12 +96,47 @@ export const ModelView = ({
       };
       frameId = requestAnimationFrame(step);
     };
+    // Laid over another view: whether the frame out now is the look on the
+    // glass, whether its result is being held there, and whether an ordinary
+    // scan has been posted behind it meanwhile.
+    let lookOut = false;
+    let holdTimer: number | undefined;
+    let superseded = false;
     const unsubscribe = subscribe((event) => {
+      if (looksOnly && event.type === "posted" && event.view.kind !== "look") {
+        // An ordinary scan takes the glass back, once any result has had its
+        // moment. Its picture is never drawn here.
+        lookOut = false;
+        if (holdTimer === undefined) {
+          stopWave();
+          setShown(undefined);
+        } else {
+          superseded = true;
+        }
+        return;
+      }
+      // The end of an ordinary scan is not this look's.
+      if (looksOnly && event.type !== "posted" && !lookOut) {
+        return;
+      }
       stopWave();
       if (event.type !== "posted") {
         setShown((current) => current && { ...current, phase: event.type });
+        if (looksOnly) {
+          lookOut = false;
+          holdTimer = window.setTimeout(() => {
+            holdTimer = undefined;
+            if (superseded) {
+              setShown(undefined);
+            }
+          }, LOOK_RESULT_HOLD_MS);
+        }
         return;
       }
+      window.clearTimeout(holdTimer);
+      holdTimer = undefined;
+      superseded = false;
+      lookOut = event.view.kind === "look";
       picture.current?.getContext("2d")?.drawImage(event.picture, 0, 0);
       setShown({ view: event.view, phase: "scanning" });
       // Only a second look: the wave marks the scan that zoomed in, and on
@@ -101,10 +146,11 @@ export const ModelView = ({
       }
     });
     return () => {
+      window.clearTimeout(holdTimer);
       unsubscribe();
       stopWave();
     };
-  }, [subscribe]);
+  }, [subscribe, looksOnly]);
 
   // The scan in hand is this picture's only if it read the same square: with
   // the sweep on, the last answered scan is often the other position's.
@@ -112,7 +158,27 @@ export const ModelView = ({
     shown?.phase === "answered" &&
     isDeepEqual(shown.view.center, center) &&
     shown.view.side === side;
-  const region = answered && frame && scanRegionBox(frame, center, side);
+  // Kept with the picture it belongs to: while a look's result is held, the
+  // scan in hand moves on to the next ones, and theirs are not this picture's.
+  const [result, setResult] = useState<Result>();
+  const shownView = shown?.view;
+  // Taken while the answer and the scan in hand agree, and again if that scan
+  // changes: a look at the square the last one read is answered a moment
+  // before its own scan is the one in hand.
+  if (
+    answered &&
+    frame &&
+    shownView &&
+    (result?.view !== shownView || !isDeepEqual(result.detections, detections))
+  ) {
+    setResult({
+      view: shownView,
+      detections,
+      region: scanRegionBox(frame, center, side),
+    });
+  }
+  const read = result && result.view === shownView ? result : undefined;
+  const strongest = read && firstBy(read.detections, [(d) => d.score, "desc"]);
   const hidden = looksOnly && shown?.view.kind !== "look";
   return (
     <div
@@ -141,9 +207,23 @@ export const ModelView = ({
             {shown.phase === "skipped" && " · no change"}
           </span>
         )}
-        {region &&
-          detections.map((detection) => {
-            const box = mapBoxToRegion(detection.box, region);
+        {looksOnly && read && (
+          <span
+            data-testid="model-view-verdict"
+            className={`absolute inset-x-0 top-0 px-3 py-2 text-center text-2xl font-bold uppercase tracking-[0.14em] motion-safe:animate-scope-in ${
+              strongest
+                ? "bg-hud-amber text-surface"
+                : "bg-surface/80 text-white"
+            }`}
+          >
+            {strongest
+              ? `${strongest.label} ${Math.round(strongest.score * 100)}%`
+              : NO_DETECTION_TEXT}
+          </span>
+        )}
+        {read &&
+          read.detections.map((detection) => {
+            const box = mapBoxToRegion(detection.box, read.region);
             return (
               <div
                 key={detection.id}
