@@ -89,6 +89,7 @@ const RadarScreen = () => {
     roundTripIndicator,
     scanIntervalIndicator,
     resolutionIndicator,
+    showSecondLook,
     fourKStream,
     cameraPreview,
     rawConfidence,
@@ -312,6 +313,18 @@ const RadarScreen = () => {
           the permission flow is an instrument reading INITIALIZING rather than a
           blank backdrop. The detection view has no such instrument and stays
           blank until the first scan lands. */}
+      {/* Over whatever view is on, and gone again between looks. The model
+          view shows every scan already, so it needs no second copy. */}
+      {showSecondLook && viewMode !== "model" && (
+        <ModelView
+          looksOnly
+          detections={scan?.detections ?? []}
+          frame={scan?.frame}
+          center={scan?.center}
+          side={scan?.side}
+          subscribe={subscribeModelFrame}
+        />
+      )}
       {viewMode === "model" ? (
         <ModelView
           detections={scan?.detections ?? []}

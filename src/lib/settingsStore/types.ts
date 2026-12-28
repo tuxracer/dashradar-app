@@ -103,6 +103,11 @@ export type Settings = {
   /** Whether a status-bar pill shows the size of the frames the camera grants. */
   resolutionIndicator: boolean;
   /**
+   * Whether every second look takes over the glass with the picture the model
+   * is reading, whatever view is on, for as long as that look is the scan.
+   */
+  showSecondLook: boolean;
+  /**
    * Whether the scan after a weak sighting is spent on a closer look at it, in
    * native camera pixels, so a distant vehicle can clear the alert threshold.
    */
@@ -199,6 +204,7 @@ export type DeveloperOptions = Pick<
   | "roundTripIndicator"
   | "scanIntervalIndicator"
   | "resolutionIndicator"
+  | "showSecondLook"
   | "fourKStream"
   | "secondLook"
   | "sweepScan"
@@ -295,6 +301,7 @@ const FIELD_VALIDATORS: {
   roundTripIndicator: isBoolean,
   scanIntervalIndicator: isBoolean,
   resolutionIndicator: isBoolean,
+  showSecondLook: isBoolean,
   fourKStream: isBoolean,
   secondLook: isBoolean,
   sweepScan: isBoolean,
