@@ -40,6 +40,9 @@ export const isViewMode = (value: unknown): value is ViewMode => {
   return isString(value) && VIEW_MODES.includes(value as ViewMode);
 };
 
+/** A settings sub-screen something on the glass can open directly. */
+export type SettingsEntry = "recording";
+
 /**
  * User-controlled display options for the HUD, serialized to localStorage.
  * Everything in `DeveloperOptions` below is gated: while `developerOptions` is
@@ -254,6 +257,11 @@ export type SettingsSnapshot = DeveloperOptions & {
   modelIds: readonly string[];
   /** Whether the full-screen settings panel is open. Ephemeral, not persisted. */
   settingsOpen: boolean;
+  /**
+   * The screen the panel was opened straight onto, if it was not opened on
+   * its own rows. Backing out of that screen closes the panel. Ephemeral.
+   */
+  settingsEntry?: SettingsEntry;
 };
 
 /**
@@ -284,7 +292,7 @@ export type SettingsStore = {
    */
   commitModelIds: (ids: readonly string[]) => boolean;
   /** Open or close the full-screen settings panel (ephemeral state). */
-  setSettingsOpen: (open: boolean) => void;
+  setSettingsOpen: (open: boolean, entry?: SettingsEntry) => void;
 };
 
 /** Validates a persisted value as the stored list of model ids. */

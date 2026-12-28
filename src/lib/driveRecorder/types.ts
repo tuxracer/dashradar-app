@@ -67,8 +67,13 @@ export type DriveRecorder = {
   setMinutes: (minutes: number) => void;
   /** The clips kept on the device, oldest first. */
   list: () => Promise<RecordedSegment[]>;
-  /** Downloads every kept clip, resolving to how many there were. */
-  save: () => Promise<number>;
+  /** One kept clip's video, for playing it, or undefined once it is gone. */
+  read: (id: number) => Promise<Blob | undefined>;
+  /**
+   * Downloads the kept clips, or only the one named, resolving to how many
+   * files went to the browser's downloads.
+   */
+  save: (id?: number) => Promise<number>;
   /** Deletes every kept clip. A recording in progress starts a fresh one. */
   erase: () => Promise<void>;
   destroy: () => void;

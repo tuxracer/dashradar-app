@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsButton } from "@/components/SettingsButton";
 import { SettingsScreen } from "@/components/SettingsScreen";
-import { SettingsProvider, STORAGE_KEY } from "@/context/SettingsContext";
+import {
+  SettingsProvider,
+  STORAGE_KEY,
+  useSettings,
+} from "@/context/SettingsContext";
 import type { PersistedSettings } from "@/context/SettingsContext";
 import { VideoSourceProvider } from "@/context/VideoSourceContext";
 import { DEFAULT_MODEL } from "@/lib/detectionModels";
@@ -243,6 +247,36 @@ describe("SettingsScreen", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByTestId("recording-back")).toBeNull();
     expect(screen.getByText("Audio alerts")).toBeInTheDocument();
+  });
+
+  // The REC pill opens the recording screen with no panel under it, so
+  // backing out has to land on the road view, not on a settings list the
+  // driver never asked for.
+  it("closes settings when backing out of a recording screen opened directly", async () => {
+    const user = userEvent.setup();
+    const OpenRecording = () => {
+      const { openRecording } = useSettings();
+      return (
+        <button type="button" onClick={openRecording}>
+          pill
+        </button>
+      );
+    };
+    render(
+      <SettingsProvider>
+        <OpenRecording />
+        <SettingsScreen />
+      </SettingsProvider>,
+    );
+    await user.click(screen.getByText("pill"));
+    expect(screen.getByText("Record video")).toBeInTheDocument();
+    await user.click(screen.getByTestId("recording-back"));
+    expect(screen.queryByText("Record video")).not.toBeInTheDocument();
+    expect(screen.queryByText("Audio alerts")).not.toBeInTheDocument();
+    // And the plain way in still lands on the panel afterwards.
+    await user.click(screen.getByText("pill"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText("Record video")).not.toBeInTheDocument();
   });
 
   it("returns to the panel from the developer screen", async () => {

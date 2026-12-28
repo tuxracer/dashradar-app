@@ -19,7 +19,9 @@ import {
 } from "rxjs";
 import type { RecordedSegment } from "@/lib/recordingStore";
 import {
+  BYTES_PER_MEGABYTE,
   MS_PER_MINUTE,
+  MS_PER_SECOND,
   RECORDING_BITS_PER_SECOND,
   RECORDING_DOWNLOAD_URL_LIFETIME_MS,
   RECORDING_MAX_PIECE_MS,
@@ -89,6 +91,31 @@ const frameSize = (stream: MediaStream): string => {
   const settings = stream.getVideoTracks()[0]?.getSettings();
   return settings ? `${settings.width}x${settings.height}` : "";
 };
+
+const megabytes = new Intl.NumberFormat(undefined, {
+  style: "unit",
+  unit: "megabyte",
+  maximumFractionDigits: 0,
+});
+
+const startTime = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/** How much video and how much storage, as it reads on a row: "5 min · 290 MB". */
+export const recordingAmount = (durationMs: number, bytes: number): string => {
+  const length =
+    durationMs < MS_PER_MINUTE
+      ? `${Math.max(1, Math.round(durationMs / MS_PER_SECOND))} sec`
+      : `${Math.round(durationMs / MS_PER_MINUTE)} min`;
+  return `${length} · ${megabytes.format(bytes / BYTES_PER_MEGABYTE)}`;
+};
+
+/** When a clip started, in local time, as it names the clip on a row. */
+export const recordingStarted = (segment: RecordedSegment): string =>
+  startTime.format(new Date(segment.id));
 
 const failureOf = (error: unknown): RecordingFailure =>
   error instanceof DOMException && error.name === "QuotaExceededError"
@@ -318,8 +345,11 @@ export const createDriveRecorder = ({
       minutes$.next(next);
     },
     list,
-    save: async () => {
-      const kept = await list();
+    read: (id) => store.read(id),
+    save: async (only) => {
+      const kept = (await list()).filter(
+        ({ id }) => only === undefined || id === only,
+      );
       let saved = 0;
       for (const { id, mimeType } of kept) {
         const video = await store.read(id);

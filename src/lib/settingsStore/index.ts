@@ -13,6 +13,7 @@ import type {
   BooleanSettingKey,
   PersistedSettings,
   Settings,
+  SettingsEntry,
   SettingsSnapshot,
   SettingsStore,
 } from "./types";
@@ -132,6 +133,7 @@ const writeSettings = (next: PersistedSettings): boolean => {
 export const createSettingsStore = (): SettingsStore => {
   let stored = loadSettings();
   let settingsOpen = false;
+  let settingsEntry: SettingsEntry | undefined;
   const listeners = new Set<() => void>();
 
   const buildSnapshot = (): SettingsSnapshot => ({
@@ -172,6 +174,7 @@ export const createSettingsStore = (): SettingsStore => {
     recordingMinutes: stored.recordingMinutes,
     modelIds: stored.modelIds,
     settingsOpen,
+    settingsEntry,
   });
 
   let snapshot = buildSnapshot();
@@ -233,8 +236,9 @@ export const createSettingsStore = (): SettingsStore => {
       }
       return wrote;
     },
-    setSettingsOpen: (open) => {
+    setSettingsOpen: (open, entry) => {
       settingsOpen = open;
+      settingsEntry = open ? entry : undefined;
       notify();
     },
   };

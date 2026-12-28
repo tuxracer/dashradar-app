@@ -102,6 +102,7 @@ const RadarScreen = () => {
     commitModelIds,
     confidenceThreshold,
     sweepScan,
+    openRecording,
   } = useSettings();
   // The one view that puts the feed itself on the glass.
   const feedShown = viewMode === "detection";
@@ -408,7 +409,10 @@ const RadarScreen = () => {
           scanIntervalIndicator ||
           resolutionIndicator ? (
             <span className="flex items-center gap-2">
-              <RecordingIndicator status={recorderStatus} />
+              <RecordingIndicator
+                status={recorderStatus}
+                onOpen={openRecording}
+              />
               {roundTripIndicator && (
                 <RoundTripIndicator getDebug={getDebugSnapshot} />
               )}

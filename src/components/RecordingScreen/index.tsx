@@ -1,40 +1,34 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { ClipPlayer } from "@/components/ClipPlayer";
 import { ToggleRow } from "@/components/ToggleRow";
 import { useRecording } from "@/context/RecordingContext";
 import {
   RECORDING_MINUTES_OPTIONS,
   useSettings,
 } from "@/context/SettingsContext";
-import { MS_PER_MINUTE } from "@/lib/driveRecorder";
+import { recordingAmount, recordingStarted } from "@/lib/driveRecorder";
 import type { RecordedSegment } from "@/lib/recordingStore";
 import {
-  BYTES_PER_MEGABYTE,
+  CLIP_ENTER_STAGGER_MS,
   ERASE_CONFIRM_MESSAGE,
   recordingProblem,
+  savedNotice,
 } from "./consts";
 
 export * from "./consts";
 
-const megabytes = new Intl.NumberFormat(undefined, {
-  style: "unit",
-  unit: "megabyte",
-  maximumFractionDigits: 0,
-});
-
-/** How much video is kept, as it reads beside the row: "6 MIN · 310 MB". */
-const keptReadout = (kept: readonly RecordedSegment[]): string => {
-  const durationMs = kept.reduce((sum, clip) => sum + clip.durationMs, 0);
-  const bytes = kept.reduce((sum, clip) => sum + clip.bytes, 0);
-  const minutes = Math.max(1, Math.round(durationMs / MS_PER_MINUTE));
-  return `${minutes} MIN · ${megabytes.format(bytes / BYTES_PER_MEGABYTE).toUpperCase()}`;
-};
-
 const ACTION_CLASS =
-  "flex h-14 flex-1 items-center justify-center rounded-xl border border-white/25 px-5 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] disabled:opacity-30 motion-reduce:transition-none sm:flex-none";
+  "flex h-14 flex-1 items-center justify-center rounded-xl border border-white/25 px-5 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] disabled:opacity-30 motion-reduce:transition-none";
 
 type RecordingScreenProps = {
   onClose: () => void;
+  /**
+   * Lists the kept video above the settings. Set when the screen was opened
+   * from the REC pill, by someone who came for the video and would otherwise
+   * have to scroll past the settings to reach it.
+   */
+  videoFirst?: boolean;
 };
 
 /**
@@ -44,7 +38,10 @@ type RecordingScreenProps = {
  * kept stays reachable with the switch off, or turning recording off after an
  * incident would hide the footage of it.
  */
-export const RecordingScreen = ({ onClose }: RecordingScreenProps) => {
+export const RecordingScreen = ({
+  onClose,
+  videoFirst = false,
+}: RecordingScreenProps) => {
   const { recording, toggleRecording, recordingMinutes, setRecordingMinutes } =
     useSettings();
   const recorder = useRecording();
@@ -52,6 +49,9 @@ export const RecordingScreen = ({ onClose }: RecordingScreenProps) => {
   const status = recorder?.status;
   const [kept, setKept] = useState<readonly RecordedSegment[]>([]);
   const [saving, setSaving] = useState(false);
+  /** How many files the last SAVE ALL sent to downloads. */
+  const [savedCount, setSavedCount] = useState(0);
+  const [openId, setOpenId] = useState<number>();
 
   // Bumped to read the kept video again after it has been erased.
   const [revision, setRevision] = useState(0);
@@ -82,6 +82,10 @@ export const RecordingScreen = ({ onClose }: RecordingScreenProps) => {
   }, [listKept, status, revision]);
 
   const problem = recorder && recordingProblem(recorder);
+  const newestFirst = [...kept].reverse();
+  const openClip = kept.find(({ id }) => id === openId);
+  const totalMs = kept.reduce((sum, clip) => sum + clip.durationMs, 0);
+  const totalBytes = kept.reduce((sum, clip) => sum + clip.bytes, 0);
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-surface">
@@ -100,7 +104,7 @@ export const RecordingScreen = ({ onClose }: RecordingScreenProps) => {
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="flex flex-1 flex-col overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex w-full max-w-2xl flex-col divide-y divide-white/10">
           <ToggleRow
             label="Record video"
@@ -148,62 +152,110 @@ export const RecordingScreen = ({ onClose }: RecordingScreenProps) => {
               </div>
             </div>
           )}
-
-          {recorder && kept.length > 0 && (
-            <div className="flex min-h-16 animate-rise-in flex-col gap-3 py-4 motion-reduce:animate-none sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-              <span className="flex flex-col gap-1">
-                <span className="flex items-baseline gap-3">
-                  <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
-                    Saved video
-                  </span>
-                  <span
-                    data-testid="recording-kept"
-                    className="text-base font-semibold tabular-nums tracking-[0.12em] text-white/60"
-                  >
-                    {keptReadout(kept)}
-                  </span>
-                </span>
-                <span className="text-sm font-medium text-white/45">
-                  Downloads the video kept on this phone.
-                </span>
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  data-testid="recording-save"
-                  disabled={saving}
-                  onClick={() => {
-                    setSaving(true);
-                    void recorder
-                      .saveKept()
-                      .catch(() => undefined)
-                      .finally(() => setSaving(false));
-                  }}
-                  className={ACTION_CLASS}
-                >
-                  SAVE
-                </button>
-                <button
-                  type="button"
-                  data-testid="recording-erase"
-                  onClick={() => {
-                    if (!window.confirm(ERASE_CONFIRM_MESSAGE)) {
-                      return;
-                    }
-                    void recorder
-                      .eraseKept()
-                      .catch(() => undefined)
-                      .finally(() => setRevision((previous) => previous + 1));
-                  }}
-                  className={ACTION_CLASS}
-                >
-                  ERASE
-                </button>
-              </div>
-            </div>
-          )}
         </div>
+
+        {recorder && kept.length > 0 && (
+          <section
+            className={`mx-auto flex w-full max-w-2xl flex-col ${
+              videoFirst ? "order-first pb-6" : "pt-8"
+            }`}
+          >
+            <h2 className="flex animate-rise-in items-baseline justify-between pb-1 text-sm font-semibold tracking-[0.24em] text-hud-amber/80 motion-reduce:animate-none">
+              SAVED VIDEO
+              <span
+                data-testid="recording-kept"
+                className="tabular-nums tracking-[0.12em] text-white/60"
+              >
+                {recordingAmount(totalMs, totalBytes).toUpperCase()}
+              </span>
+            </h2>
+            <div className="flex flex-col divide-y divide-white/10 border-t border-white/10">
+              {newestFirst.map((clip, index) => (
+                <button
+                  key={clip.id}
+                  type="button"
+                  data-testid="recording-clip"
+                  onClick={() => setOpenId(clip.id)}
+                  style={{
+                    animationDelay: `${(index + 1) * CLIP_ENTER_STAGGER_MS}ms`,
+                  }}
+                  className="flex min-h-16 animate-rise-in items-center gap-4 py-4 text-left motion-reduce:animate-none"
+                >
+                  <Play
+                    className="h-6 w-6 shrink-0 text-hud-amber"
+                    strokeWidth={2}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+                      {recordingStarted(clip)}
+                    </span>
+                    <span className="text-sm font-medium text-white/45">
+                      {status === "recording" && index === 0
+                        ? "Recording now."
+                        : recordingAmount(clip.durationMs, clip.bytes)}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    className="h-5 w-5 shrink-0 text-white/60"
+                    strokeWidth={2}
+                  />
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2 pt-4">
+              <button
+                type="button"
+                data-testid="recording-save"
+                disabled={saving}
+                onClick={() => {
+                  setSaving(true);
+                  void recorder
+                    .saveKept()
+                    .then(setSavedCount, () => undefined)
+                    .finally(() => setSaving(false));
+                }}
+                className={ACTION_CLASS}
+              >
+                SAVE ALL
+              </button>
+              <button
+                type="button"
+                data-testid="recording-erase"
+                onClick={() => {
+                  if (!window.confirm(ERASE_CONFIRM_MESSAGE)) {
+                    return;
+                  }
+                  setSavedCount(0);
+                  void recorder
+                    .eraseKept()
+                    .catch(() => undefined)
+                    .finally(() => setRevision((previous) => previous + 1));
+                }}
+                className={ACTION_CLASS}
+              >
+                ERASE ALL
+              </button>
+            </div>
+            {savedCount > 0 && (
+              <p
+                data-testid="recording-saved-notice"
+                className="animate-swap-in pt-3 text-sm font-semibold tracking-[0.06em] text-hud-amber motion-reduce:animate-none"
+              >
+                {savedNotice(savedCount)}
+              </p>
+            )}
+          </section>
+        )}
       </div>
+
+      {recorder && openClip && (
+        <ClipPlayer
+          clip={openClip}
+          read={recorder.readKept}
+          save={recorder.saveKept}
+          onClose={() => setOpenId(undefined)}
+        />
+      )}
     </div>
   );
 };

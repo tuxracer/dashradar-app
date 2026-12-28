@@ -27,6 +27,7 @@ type SubScreen = "model" | "developer" | "uploadLog" | "recording";
 export const SettingsScreen = () => {
   const {
     settingsOpen,
+    settingsEntry,
     closeSettings,
     developerOptions,
     radarAudio,
@@ -37,7 +38,9 @@ export const SettingsScreen = () => {
     recordingMinutes,
   } = useSettings();
   const [stack, setStack] = useState<readonly SubScreen[]>([]);
-  const top = stack[stack.length - 1];
+  // Opened straight onto a screen, that screen stands in for the panel: there
+  // is nothing under it, so backing out of it closes settings.
+  const top = stack[stack.length - 1] ?? settingsEntry;
 
   useEffect(() => {
     if (!settingsOpen) {
@@ -75,7 +78,12 @@ export const SettingsScreen = () => {
     return <UploadLogScreen onClose={pop} />;
   }
   if (top === "recording") {
-    return <RecordingScreen onClose={pop} />;
+    return (
+      <RecordingScreen
+        onClose={stack.length > 0 ? pop : closeSettings}
+        videoFirst={stack.length === 0}
+      />
+    );
   }
   if (top === "developer") {
     return (

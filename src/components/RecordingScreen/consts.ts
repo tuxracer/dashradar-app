@@ -2,10 +2,22 @@ import type { RecorderSnapshot } from "@/lib/driveRecorder";
 
 /** Asked before the kept video is deleted, since nothing brings it back. */
 export const ERASE_CONFIRM_MESSAGE =
-  "Erase the saved video? This cannot be undone.";
+  "Erase all saved video? This cannot be undone.";
 
-/** Bytes in the unit the kept video's size is shown in. */
-export const BYTES_PER_MEGABYTE = 1_000_000;
+/**
+ * Gap between one clip row's entrance and the next, matching the developer
+ * screen's list.
+ */
+export const CLIP_ENTER_STAGGER_MS = 45;
+
+/**
+ * Where a download went, said out loud because the browser only says it in a
+ * notification that is easy to miss from the driver's seat.
+ */
+export const savedNotice = (count: number): string =>
+  count === 1
+    ? "Video saved to your Downloads folder."
+    : `${count} videos saved to your Downloads folder.`;
 
 /**
  * Why recording is switched on and not happening, in a driver's words, or

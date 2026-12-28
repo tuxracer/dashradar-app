@@ -38,3 +38,9 @@ export const MS_PER_MINUTE = 60_000;
 
 /** How long a download's object URL is kept before it is revoked. */
 export const RECORDING_DOWNLOAD_URL_LIFETIME_MS = 60_000;
+
+/** Bytes in the unit a clip's size is shown in. */
+export const BYTES_PER_MEGABYTE = 1_000_000;
+
+/** Milliseconds in a second, the unit a clip under a minute is shown in. */
+export const MS_PER_SECOND = 1_000;

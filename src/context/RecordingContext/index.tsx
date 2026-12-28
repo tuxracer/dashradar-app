@@ -18,6 +18,7 @@ export type RecordingContextValue = RecorderSnapshot & {
   /** Hands over the camera stream to record, or undefined when it is gone. */
   attachStream: DriveRecorder["setStream"];
   listKept: DriveRecorder["list"];
+  readKept: DriveRecorder["read"];
   saveKept: DriveRecorder["save"];
   eraseKept: DriveRecorder["erase"];
 };
@@ -74,6 +75,7 @@ export const RecordingProvider = ({
       ...snapshot,
       attachStream: recorder.setStream,
       listKept: recorder.list,
+      readKept: recorder.read,
       saveKept: recorder.save,
       eraseKept: recorder.erase,
     }),
