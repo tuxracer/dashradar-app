@@ -116,7 +116,7 @@ describe("simulateDrive", () => {
       arm: CENTERED_ARM,
       device: { roundTripMs: 300, skipRoundTripMs: 50 },
       scan: stillScan,
-      infer: async () => [detection(0.9)],
+      infer: async () => [detection(0.95)],
     });
     expect(timeline[0].ran).toBe(true);
     expect(timeline[1].ran).toBe(false);

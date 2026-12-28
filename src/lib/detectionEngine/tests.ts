@@ -858,7 +858,7 @@ describe("contact", () => {
     const first = new FakeImageBitmap();
     worker.emit({
       type: "detections",
-      detections: [policeDetection(0.85, 0.15, 0.25)],
+      detections: [policeDetection(0.95, 0.15, 0.25)],
       timing,
       crop: { image: first as unknown as ImageBitmap, detectionIndex: 0 },
     });
@@ -879,7 +879,7 @@ describe("contact", () => {
     const { engine, worker } = withContact();
     worker.emit({
       type: "detections",
-      detections: [policeDetection(0.85, 0.15, 0.25)],
+      detections: [policeDetection(0.95, 0.15, 0.25)],
       timing,
       crop: {
         image: new FakeImageBitmap() as unknown as ImageBitmap,
@@ -895,7 +895,7 @@ describe("contact", () => {
     const orphan = new FakeImageBitmap();
     worker.emit({
       type: "detections",
-      detections: [policeDetection(0.85, 0.15, 0.25)],
+      detections: [policeDetection(0.95, 0.15, 0.25)],
       timing,
       crop: { image: orphan as unknown as ImageBitmap, detectionIndex: 5 },
     });
@@ -908,7 +908,7 @@ describe("contact", () => {
     const image = new FakeImageBitmap();
     worker.emit({
       type: "detections",
-      detections: [policeDetection(0.85, 0.15, 0.25)],
+      detections: [policeDetection(0.95, 0.15, 0.25)],
       timing,
       crop: { image: image as unknown as ImageBitmap, detectionIndex: 0 },
     });
@@ -922,7 +922,7 @@ describe("contact", () => {
     const image = new FakeImageBitmap();
     worker.emit({
       type: "detections",
-      detections: [policeDetection(0.85, 0.15, 0.25)],
+      detections: [policeDetection(0.95, 0.15, 0.25)],
       timing,
       crop: { image: image as unknown as ImageBitmap, detectionIndex: 0 },
     });
@@ -939,7 +939,7 @@ describe("contact", () => {
     const late = new FakeImageBitmap();
     worker.emit({
       type: "detections",
-      detections: [policeDetection(0.85, 0.15, 0.25)],
+      detections: [policeDetection(0.95, 0.15, 0.25)],
       timing,
       crop: { image: late as unknown as ImageBitmap, detectionIndex: 0 },
     });
@@ -955,7 +955,7 @@ describe("contact", () => {
     const image = new FakeImageBitmap();
     worker.emit({
       type: "detections",
-      detections: [policeDetection(0.85, 0.15, 0.25)],
+      detections: [policeDetection(0.95, 0.15, 0.25)],
       timing,
       crop: { image: image as unknown as ImageBitmap, detectionIndex: 0 },
     });
@@ -972,7 +972,7 @@ describe("contact", () => {
     const image = new FakeImageBitmap();
     worker.emit({
       type: "detections",
-      detections: [policeDetection(0.85, 0.15, 0.25)],
+      detections: [policeDetection(0.95, 0.15, 0.25)],
       timing,
       crop: { image: image as unknown as ImageBitmap, detectionIndex: 0 },
     });
@@ -1590,8 +1590,8 @@ describe("the frame pump", () => {
     worker.emit({
       type: "detections",
       detections: [
-        { ...car, score: 0.9 },
-        { label: "truck", score: 0.7, box: truckBox },
+        { ...car, score: 0.97 },
+        { label: "truck", score: 0.92, box: truckBox },
       ],
       timing,
     });
@@ -1601,7 +1601,7 @@ describe("the frame pump", () => {
     // The next frame settles on truck alone; it must still be the same object.
     worker.emit({
       type: "detections",
-      detections: [{ label: "truck", score: 0.8, box: truckBox }],
+      detections: [{ label: "truck", score: 0.95, box: truckBox }],
       timing,
     });
     const tracks = engine.getSnapshot().scan?.tracks ?? [];

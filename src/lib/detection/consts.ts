@@ -9,7 +9,7 @@ import { MATCH_THRESHOLD } from "@/lib/detectionTracker";
  * score distribution, so a swap means moving this to the new recommended
  * threshold.
  */
-export const CONFIDENCE_THRESHOLD = 0.7;
+export const CONFIDENCE_THRESHOLD = 0.9;
 
 /**
  * Weakest score that counts as a faint sighting: something the model half

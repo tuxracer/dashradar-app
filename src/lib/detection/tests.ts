@@ -140,14 +140,14 @@ describe("enrichDetections", () => {
 
   it("collapses overlapping same-class boxes to the strongest, with its raw word", () => {
     const result = enrich([
-      { label: "truck", score: 0.88, box: box(0.42, 0.52, 0.62, 0.82) },
-      { label: "car", score: 0.9, box: box(0.4, 0.5, 0.6, 0.8) },
+      { label: "truck", score: 0.93, box: box(0.42, 0.52, 0.62, 0.82) },
+      { label: "car", score: 0.96, box: box(0.4, 0.5, 0.6, 0.8) },
     ]);
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
       label: "vehicle",
       rawLabel: "car",
-      score: 0.9,
+      score: 0.96,
     });
   });
 
@@ -156,8 +156,8 @@ describe("enrichDetections", () => {
     // overlap above the tracker's cross-frame match floor, so the dedupe floor
     // has to sit exactly there, not at a higher round number.
     const result = enrich([
-      { label: "car", score: 0.9, box: box(0.4, 0.5, 0.6, 0.8) },
-      { label: "truck", score: 0.88, box: box(0.47, 0.52, 0.67, 0.82) },
+      { label: "car", score: 0.96, box: box(0.4, 0.5, 0.6, 0.8) },
+      { label: "truck", score: 0.93, box: box(0.47, 0.52, 0.67, 0.82) },
     ]);
     expect(result).toHaveLength(1);
   });
@@ -166,8 +166,8 @@ describe("enrichDetections", () => {
     // Two real cars side by side overlap a little; only near-coincident boxes
     // are the double-fired pair the dedupe exists for.
     const result = enrich([
-      { label: "car", score: 0.9, box: box(0.2, 0.5, 0.45, 0.8) },
-      { label: "car", score: 0.88, box: box(0.4, 0.5, 0.65, 0.8) },
+      { label: "car", score: 0.96, box: box(0.2, 0.5, 0.45, 0.8) },
+      { label: "car", score: 0.93, box: box(0.4, 0.5, 0.65, 0.8) },
     ]);
     expect(result).toHaveLength(2);
   });
@@ -175,8 +175,8 @@ describe("enrichDetections", () => {
   it("keeps overlapping boxes of different classes", () => {
     // A person standing in front of a vehicle is two objects, not a duplicate.
     const result = enrich([
-      { label: "car", score: 0.9, box: box(0.4, 0.5, 0.6, 0.8) },
-      { label: "person", score: 0.88, box: box(0.42, 0.52, 0.62, 0.82) },
+      { label: "car", score: 0.96, box: box(0.4, 0.5, 0.6, 0.8) },
+      { label: "person", score: 0.93, box: box(0.42, 0.52, 0.62, 0.82) },
     ]);
     expect(result).toHaveLength(2);
   });
