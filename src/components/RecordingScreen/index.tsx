@@ -70,12 +70,6 @@ const OptionRow = ({
 
 type RecordingScreenProps = {
   onClose: () => void;
-  /**
-   * Lists the kept video above the settings. Set when the screen was opened
-   * from the REC pill, by someone who came for the video and would otherwise
-   * have to scroll past the settings to reach it.
-   */
-  videoFirst?: boolean;
 };
 
 /**
@@ -83,12 +77,11 @@ type RecordingScreenProps = {
  * The switch is the top row and the only setting until it is on, so someone who
  * does not record is never shown choices that would do nothing. Video already
  * kept stays reachable with the switch off, or turning recording off after an
- * incident would hide the footage of it.
+ * incident would hide the footage of it. The layout is the same however the
+ * screen was reached: a screen that rearranges itself by entry point has to be
+ * learned twice.
  */
-export const RecordingScreen = ({
-  onClose,
-  videoFirst = false,
-}: RecordingScreenProps) => {
+export const RecordingScreen = ({ onClose }: RecordingScreenProps) => {
   const {
     recording,
     toggleRecording,
@@ -199,11 +192,7 @@ export const RecordingScreen = ({
         </div>
 
         {recorder && kept.length > 0 && (
-          <section
-            className={`mx-auto flex w-full max-w-2xl flex-col ${
-              videoFirst ? "order-first pb-6" : "pt-8"
-            }`}
-          >
+          <section className="mx-auto flex w-full max-w-2xl flex-col pt-8">
             <h2 className="flex animate-rise-in items-baseline justify-between pb-1 text-sm font-semibold tracking-[0.24em] text-hud-amber/80 motion-reduce:animate-none">
               SAVED VIDEO
               <span

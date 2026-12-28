@@ -78,12 +78,7 @@ export const SettingsScreen = () => {
     return <UploadLogScreen onClose={pop} />;
   }
   if (top === "recording") {
-    return (
-      <RecordingScreen
-        onClose={stack.length > 0 ? pop : closeSettings}
-        videoFirst={stack.length === 0}
-      />
-    );
+    return <RecordingScreen onClose={stack.length > 0 ? pop : closeSettings} />;
   }
   if (top === "developer") {
     return (
