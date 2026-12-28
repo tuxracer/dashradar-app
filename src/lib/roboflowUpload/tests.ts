@@ -436,6 +436,48 @@ describe("createRoboflowUploader", () => {
     expect(log.entries).toMatchObject([{ name: "hand.jpg", outcome: "held" }]);
   });
 
+  it("asks about hand-saved frames one at a time, oldest first", async () => {
+    const { uploader, calls, log } = harness(ok);
+    uploader.setTarget(TARGET);
+    const left = saved("hand-1.jpg", "manual");
+    const right = saved("hand-2.jpg", "manual");
+    uploader.accept(left);
+    uploader.accept(right);
+    expect(uploader.getSnapshot().offered).toBe(left.capture);
+    uploader.resolve("correct");
+    // The answer covered the first alone, and the second is now asked about.
+    expect(uploader.getSnapshot()).toMatchObject({
+      awaitingVerdict: 1,
+      offered: right.capture,
+    });
+    uploader.discard();
+    await settle();
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    expect(log.entries.map(({ name }) => name)).toEqual(["hand-1.jpg"]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("gives each hand-saved question its own full time to answer", async () => {
+    const { uploader } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("hand-1.jpg", "manual"));
+    uploader.accept(saved("hand-2.jpg", "manual"));
+    await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS - 1);
+    uploader.resolve("correct");
+    await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS - 1);
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(1);
+  });
+
+  it("holds every hand-saved frame still waiting once nobody answers", async () => {
+    const { uploader, log } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("hand-1.jpg", "manual"));
+    uploader.accept(saved("hand-2.jpg", "manual"));
+    await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS);
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    expect(log.entries.map(({ outcome }) => outcome)).toEqual(["held", "held"]);
+  });
+
   it("marks a hand-saved frame as holding nothing on a thumbs down", async () => {
     const { uploader, calls } = harness(ok);
     uploader.setTarget(TARGET);

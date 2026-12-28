@@ -1204,29 +1204,72 @@ export const createRoboflowUploader = ({
     }
   };
 
-  const takePending = (): SavedCapture[] => {
+  const isByHand = ({ capture }: SavedCapture) => capture.trigger === "manual";
+
+  /**
+   * The frame the question is about. A hand-saved frame is asked about on its
+   * own, oldest first, since each is a different picture; waiting detections
+   * are one sighting, so the newest stands for them all.
+   */
+  const offeredOf = () => pending.find(isByHand) ?? pending.at(-1);
+
+  /** Puts the question for whatever is waiting, or takes it down. */
+  const offer = () => {
     window.clearTimeout(offerTimer);
+    const shown = offeredOf();
+    if (!shown) {
+      if (snapshot.awaitingVerdict > 0) {
+        publish({
+          awaitingVerdict: 0,
+          offered: undefined,
+          offerEndsAt: undefined,
+        });
+      }
+      return;
+    }
+    // Silence is an answer too, for everything waiting, so a run of questions
+    // nobody answers closes at once. The glass counts it down.
+    offerTimer = window.setTimeout(() => {
+      settle(takePending(), undefined);
+    }, VERDICT_OFFER_MS);
+    publish({
+      awaitingVerdict: pending.length,
+      offered: shown.capture,
+      offerEndsAt: Date.now() + VERDICT_OFFER_MS,
+    });
+  };
+
+  const takePending = (): SavedCapture[] => {
     const taken = pending;
     pending = [];
-    if (taken.length > 0) {
-      publish({
-        awaitingVerdict: 0,
-        offered: undefined,
-        offerEndsAt: undefined,
-      });
-    }
+    offer();
+    return taken;
+  };
+
+  /** Takes what one answer covers, leaving the rest to be asked about next. */
+  const takeAnswered = (): SavedCapture[] => {
+    const shown = offeredOf();
+    const taken =
+      shown && isByHand(shown)
+        ? [shown]
+        : pending.filter((saved) => !isByHand(saved));
+    pending = pending.filter((saved) => !taken.includes(saved));
+    offer();
     return taken;
   };
 
   /**
-   * Answers every waiting frame, or with no answer gives each its default. A
+   * Answers the given frames, or with no answer gives each its default. A
    * frame with nothing detected has no boxes to be right about, so its other
    * answer is to hold it for its boxes to be drawn, and that is its default:
    * it was saved by hand for something the detector missed, and silence must
    * not mark it as holding nothing.
    */
-  const settlePending = (answer: Verdict | undefined) => {
-    for (const saved of takePending()) {
+  const settle = (
+    frames: readonly SavedCapture[],
+    answer: Verdict | undefined,
+  ) => {
+    for (const saved of frames) {
       const bare = saved.capture.detections.length === 0;
       const verdict = answer ?? (bare ? "correct" : "wrong");
       void (bare && verdict === "correct"
@@ -1330,25 +1373,17 @@ export const createRoboflowUploader = ({
       // nothing here depends on the view. A full question drops its oldest
       // waiting frame to make room.
       pending = [...pending, saved].slice(-VERDICT_PENDING_MAX);
-      window.clearTimeout(offerTimer);
-      // Silence is an answer too; the glass counts it down so it is never a
-      // surprise.
-      offerTimer = window.setTimeout(() => {
-        settlePending(undefined);
-      }, VERDICT_OFFER_MS);
-      publish({
-        awaitingVerdict: pending.length,
-        offered: saved.capture,
-        offerEndsAt: Date.now() + VERDICT_OFFER_MS,
-      });
+      offer();
       return true;
     },
     setAsking: (next) => {
       asking = next;
     },
-    resolve: settlePending,
+    resolve: (verdict) => {
+      settle(takeAnswered(), verdict);
+    },
     discard: () => {
-      takePending();
+      takeAnswered();
     },
     flush: () => {
       void drain();

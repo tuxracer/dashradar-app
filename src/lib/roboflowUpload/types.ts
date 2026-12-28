@@ -343,11 +343,12 @@ export type ProjectPage =
 
 /** What the uploader publishes for the UI. Replaced wholesale on change. */
 export type UploadSnapshot = {
-  /** Detections on the glass waiting for a thumbs up or down. */
+  /** Frames waiting for an answer to the question on the glass. */
   awaitingVerdict: number;
   /**
-   * The newest of those detections, for showing what the question is about.
-   * Present exactly while awaitingVerdict is above zero.
+   * The frame the question is about: the oldest hand-saved one waiting, or
+   * else the newest detection. Present exactly while awaitingVerdict is above
+   * zero.
    */
   offered?: DetectionCapture;
   /**
@@ -385,9 +386,12 @@ export type RoboflowUploader = {
    * either way.
    */
   setAsking: (asking: boolean) => void;
-  /** Label every detection waiting for a verdict and queue it. */
+  /**
+   * Answer the question on the glass: every waiting detection at once, or the
+   * one hand-saved frame it is showing, with the next asked about after it.
+   */
   resolve: (verdict: Verdict) => void;
-  /** Throw away every frame waiting for a verdict: none is sent or kept. */
+  /** Throw away what the question covers: none of it is sent or kept. */
   discard: () => void;
   /** Try the queue now, for when the connection is known to be back. */
   flush: () => void;

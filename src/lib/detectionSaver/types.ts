@@ -41,7 +41,10 @@ export type DetectionSaver = {
   save: (capture: DetectionCapture) => void;
   /**
    * Save a capture whatever was saved before it and whether or not it holds a
-   * detection, for a frame someone asked for by hand.
+   * detection, for a frame someone asked for by hand. Given the squares a
+   * sweep reads, an uploader is offered the frame once per square, so the
+   * whole view is covered whichever square the detector was on. A download is
+   * always the one whole frame, which holds every square already.
    */
-  saveNow: (capture: DetectionCapture) => void;
+  saveNow: (capture: DetectionCapture, centers?: readonly FramePoint[]) => void;
 };

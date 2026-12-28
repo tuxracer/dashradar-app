@@ -10,7 +10,7 @@ import {
   embedXmp,
   savedFileName,
 } from "./index";
-import type { DetectionCapture } from "./types";
+import type { SavedCapture, DetectionCapture } from "./types";
 
 const SOI = [0xff, 0xd8];
 /** A JFIF header segment: marker, a length of 16, and 14 bytes of body. */
@@ -143,6 +143,35 @@ describe("createDetectionSaver", () => {
     save(capture());
     await vi.waitFor(() => {
       expect(download).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  const SQUARES = [
+    { x: 0.28, y: 0.5 },
+    { x: 0.72, y: 0.5 },
+  ];
+
+  it("offers a hand-saved frame to the uploader once per square of the sweep", async () => {
+    const download = vi.fn<(blob: Blob, name: string) => void>();
+    const upload = vi.fn<(saved: SavedCapture) => boolean>(() => true);
+    const { saveNow } = createDetectionSaver({ download, upload });
+    saveNow({ ...capture([]), trigger: "manual" }, SQUARES);
+    await vi.waitFor(() => {
+      expect(upload).toHaveBeenCalledTimes(2);
+    });
+    const offered = upload.mock.calls.map(([saved]) => saved);
+    expect(offered.map(({ capture: { center } }) => center)).toEqual(SQUARES);
+    // Told apart by name, since both come from one instant.
+    expect(new Set(offered.map(({ name }) => name)).size).toBe(2);
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it("downloads a hand-saved frame once, whole, when no uploader takes it", async () => {
+    const download = vi.fn<(blob: Blob, name: string) => void>();
+    const { saveNow } = createDetectionSaver({ download, upload: () => false });
+    saveNow({ ...capture([]), trigger: "manual" }, SQUARES);
+    await vi.waitFor(() => {
+      expect(download).toHaveBeenCalledTimes(1);
     });
   });
 

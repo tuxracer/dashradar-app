@@ -14,6 +14,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { createDetectionEngine } from "@/lib/detectionEngine";
 import type { DetectionWorkerLike } from "@/lib/detectionEngine";
 import { reportableModelName, resolveModels } from "@/lib/detectionModels";
+import { sweepViews } from "@/lib/scanPlanner";
 import { createDetectionSaver, encodeVideoFrame } from "@/lib/detectionSaver";
 import { createDetectionTelemetry } from "@/lib/detectionTelemetry";
 import type { DetectionContextValue } from "./types";
@@ -210,21 +211,34 @@ export const DetectionProvider = ({
 
   const saveCurrentFrame = useCallback(async () => {
     const video = videoRef.current;
-    const image = video && (await encodeVideoFrame(video));
+    if (!video) {
+      return false;
+    }
+    const image = await encodeVideoFrame(video);
     if (!image) {
       return false;
     }
-    detectionSaver.saveNow({
-      trigger: "manual",
-      image,
-      confidenceThreshold,
-      model: reportableModelName(activeModel),
-      // None on purpose: the frame is saved because the detector missed
-      // something, and a later scan's boxes would describe a different frame.
-      detections: [],
-    });
+    detectionSaver.saveNow(
+      {
+        trigger: "manual",
+        image,
+        confidenceThreshold,
+        model: reportableModelName(activeModel),
+        // None on purpose: the frame is saved because the detector missed
+        // something, and a later scan's boxes would describe a different frame.
+        detections: [],
+      },
+      // Every square of the sweep at once, from this one frame: what the tap
+      // was for may be in a square the detector is not on right now.
+      sweepScan
+        ? sweepViews({
+            width: video.videoWidth,
+            height: video.videoHeight,
+          }).map(({ center }) => center)
+        : undefined,
+    );
     return true;
-  }, [detectionSaver, confidenceThreshold, activeModel]);
+  }, [detectionSaver, confidenceThreshold, activeModel, sweepScan]);
 
   // Gated here rather than in the consumer, so turning the setting off drops the
   // card already on screen the same instant it stops new cutouts, and every

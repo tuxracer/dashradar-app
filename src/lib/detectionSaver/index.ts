@@ -21,13 +21,18 @@ const pad = (value: number, length = 2) => String(value).padStart(length, "0");
  * A saved image's name, from the local time it was taken, so names sort. A
  * frame saved by hand says so, since those are the ones to label from scratch,
  * and so does one a second look produced, since its detections were made on a
- * closer picture than the full view's.
+ * closer picture than the full view's. `part` tells apart the squares one
+ * hand-saved frame was split into, which share an instant.
  */
-export const savedFileName = (at: Date, capture: DetectionCapture): string =>
+export const savedFileName = (
+  at: Date,
+  capture: DetectionCapture,
+  part?: number,
+): string =>
   `${SAVED_FILE_PREFIX}-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}` +
   `-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}` +
   `-${pad(at.getMilliseconds(), 3)}${capture.trigger === "manual" ? "-manual" : ""}` +
-  `${capture.side === undefined ? "" : "-zoomed"}.jpg`;
+  `${capture.side === undefined ? "" : "-zoomed"}${part === undefined ? "" : `-${part}`}.jpg`;
 
 /**
  * A number as XMP text. Rounded because a box edge computed by subtraction picks
@@ -231,6 +236,26 @@ export const createDetectionSaver = ({
     },
     // Leaves the interval alone: a frame taken by hand is no reason to hold
     // back the next one the detector finds.
-    saveNow: write,
+    saveNow: (capture, centers = []) => {
+      if (centers.length < 2) {
+        write({ ...capture, center: centers[0] ?? capture.center });
+        return;
+      }
+      const at = new Date();
+      void embedXmp(capture.image, buildXmpPacket(capture, at))
+        .catch(() => capture.image)
+        .then((image) => {
+          const taken = centers.map((center, index) =>
+            upload?.({
+              capture: { ...capture, center },
+              image,
+              name: savedFileName(at, capture, index + 1),
+            }),
+          );
+          if (!taken.some(Boolean)) {
+            download(image, savedFileName(at, capture));
+          }
+        });
+    },
   };
 };
