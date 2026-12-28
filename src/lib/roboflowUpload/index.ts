@@ -7,6 +7,7 @@ import {
   isString,
 } from "remeda";
 import { escapeXml } from "@/lib/detectionSaver";
+import { lookFor } from "@/lib/scanPlanner";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import type { Detection, NormalizedBox } from "@/types";
 import { SAVED_FRAME_JPEG_QUALITY } from "@/workers/detection/consts";
@@ -35,6 +36,8 @@ import {
   UPLOAD_QUEUE_STORE_NAME,
   UPLOAD_RETRY_DELAY_MS,
   VERDICT_OFFER_MS,
+  LOOK_BOX_MIN_VISIBLE,
+  ROBOFLOW_LOOK_TAG,
   VERDICT_PENDING_MAX,
 } from "./consts";
 import type {
@@ -217,6 +220,77 @@ const buildDrawnAnnotation = (
       ymax: along(box.ymax, size.height),
     })),
   );
+};
+
+/** A close-up of a hand-labeled picture, and the boxes that fall in it. */
+export type DrawnLook = {
+  center: FramePoint;
+  /** Edge of the square, in the picture's pixels. */
+  side: number;
+  /** The drawn boxes it shows, as fractions of the square. */
+  boxes: NormalizedBox[];
+};
+
+/**
+ * The close-ups a second look would have taken of boxes drawn by hand: one
+ * square of the picture's own pixels around each box, sized by the planner's
+ * own rule so the training picture matches what a look hands the model. A box
+ * an earlier close-up already holds whole gets none of its own, and a box too
+ * large for a look to enlarge gets none either.
+ */
+export const drawnLooks = (
+  boxes: readonly NormalizedBox[],
+  size: { width: number; height: number },
+): DrawnLook[] => {
+  const looks: (DrawnLook & { sx: number; sy: number })[] = [];
+  for (const box of boxes) {
+    const within = ({
+      sx,
+      sy,
+      side,
+    }: {
+      sx: number;
+      sy: number;
+      side: number;
+    }) =>
+      box.xmin * size.width >= sx &&
+      box.xmax * size.width <= sx + side &&
+      box.ymin * size.height >= sy &&
+      box.ymax * size.height <= sy + side;
+    const look = looks.some(within) ? undefined : lookFor(box, size);
+    if (!look) {
+      continue;
+    }
+    const region = centerCropRegion(
+      size.width,
+      size.height,
+      look.center,
+      look.side,
+    );
+    const across = (fraction: number, extent: number, origin: number) =>
+      clamp((fraction * extent - origin) / region.side, { min: 0, max: 1 });
+    const shown = boxes.flatMap((each) => {
+      const cut = {
+        xmin: across(each.xmin, size.width, region.sx),
+        xmax: across(each.xmax, size.width, region.sx),
+        ymin: across(each.ymin, size.height, region.sy),
+        ymax: across(each.ymax, size.height, region.sy),
+      };
+      const whole =
+        (each.xmax - each.xmin) *
+        size.width *
+        ((each.ymax - each.ymin) * size.height);
+      const visible =
+        (cut.xmax - cut.xmin) * (cut.ymax - cut.ymin) * region.side ** 2;
+      return whole > 0 && visible / whole >= LOOK_BOX_MIN_VISIBLE ? [cut] : [];
+    });
+    looks.push({ ...look, ...region, boxes: shown });
+  }
+  return looks.map(({ center, side, boxes: shown }) => ({
+    center,
+    side,
+    boxes: shown,
+  }));
 };
 
 const HTTP_UNAUTHORIZED = 401;
@@ -1266,22 +1340,58 @@ export const createRoboflowUploader = ({
         if (!original) {
           return "rejected";
         }
-        const annotation = buildDrawnAnnotation(
-          entry.name,
-          await measure(original.image),
-          boxes,
-        );
+        const size = await measure(original.image);
+        const annotation = buildDrawnAnnotation(entry.name, size, boxes);
+        /**
+         * Queues a close-up of each drawn box beside the frame itself, so the
+         * dataset holds the vehicle both as a full view shows it and as a
+         * second look would. A close-up that cannot be cut is left out.
+         */
+        const queueLooks = async () => {
+          const stem = entry.name.replace(/\.[^.]+$/, "");
+          const looks = drawnLooks(boxes, size);
+          for (const [index, look] of looks.entries()) {
+            try {
+              const cut = await crop(original.image, look.center, look.side);
+              const id = `${stem}-look${index + 1}.jpg`;
+              const side = Math.round(cut.region.side);
+              await store.put({
+                id,
+                image: cut.image,
+                tags: [...original.tags, "drawn", ROBOFLOW_LOOK_TAG],
+                annotation: buildDrawnAnnotation(
+                  id,
+                  { width: side, height: side },
+                  look.boxes,
+                ),
+                drawn: look.boxes,
+              });
+            } catch {
+              // The frame itself is already on its way.
+            }
+          }
+          if (looks.length > 0) {
+            publish({
+              queued: await store.count().catch(() => snapshot.queued),
+            });
+            void drain();
+          }
+        };
         // Nothing drawn, or nothing with any area, would mark the frame as
         // holding nothing, which is the wrong verdict's job.
         if (!annotation.includes("<object>")) {
           return "rejected";
         }
         if (entry.outcome !== "held") {
-          return await relabel(entry, {
+          const outcome = await relabel(entry, {
             rating: "drawn",
             annotation,
             drawn: boxes,
           });
+          if (outcome === "rated" || outcome === "requeued") {
+            await queueLooks();
+          }
+          return outcome;
         }
         if (!target) {
           return "rejected";
@@ -1294,6 +1404,7 @@ export const createRoboflowUploader = ({
           annotation,
           drawn: boxes,
         });
+        await queueLooks();
         // The upload writes its own entry when it lands.
         await log.remove(entry.seq).catch(() => undefined);
         publish({ queued: await store.count().catch(() => snapshot.queued) });

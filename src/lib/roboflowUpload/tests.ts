@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import {
+  drawnLooks,
   isMissing,
   buildVocAnnotation,
   createRoboflowUploader,
@@ -132,6 +133,8 @@ const memoryLog = (): UploadLog & {
 const harness = (
   respond: (url: URL, init: RequestInit) => Response,
   brokenLog?: UploadLog,
+  /** The kept picture's size in pixels, for tests of what is cut from it. */
+  pictureSide = 100,
 ) => {
   const log = memoryLog();
   const store = memoryStore();
@@ -151,7 +154,7 @@ const harness = (
       region: { sx: 50, sy: 0, side: 100 },
     }),
     thumbnail: async () => new Blob(["thumb"], { type: "image/jpeg" }),
-    measure: async () => ({ width: 100, height: 100 }),
+    measure: async () => ({ width: pictureSide, height: pictureSide }),
   });
   uploader.setAsking(true);
   return { store, calls, uploader, log };
@@ -871,6 +874,42 @@ describe("createRoboflowUploader", () => {
     });
   });
 
+  it("sends a close-up of a box drawn small on a large picture, beside the frame itself", async () => {
+    const built = harness(ok, undefined, 2_000);
+    built.uploader.setTarget(TARGET);
+    built.uploader.setAsking(false);
+    built.uploader.accept(saved("hand.jpg", "manual"));
+    await settle();
+    const [entry] = (await built.uploader.readLog(1)).entries;
+    // 100px wide in the 2000px picture: a look of the model's 512px.
+    const small = [{ xmin: 0.5, ymin: 0.5, xmax: 0.55, ymax: 0.54 }];
+    expect(await built.uploader.annotate(entry, small)).toBe("requeued");
+    await settle();
+    const uploads = built.calls.filter(({ url }) =>
+      url.pathname.endsWith("/upload"),
+    );
+    expect(
+      uploads.map(({ init }) => (init.body as FormData).get("name")),
+    ).toEqual(["hand.jpg", "hand-look1.jpg"]);
+    expect(uploads[1].url.searchParams.getAll("tag")).toEqual(
+      expect.arrayContaining(["drawn", "look"]),
+    );
+    const { entries } = await built.uploader.readLog(10);
+    expect(entries.map(({ name, rating }) => [name, rating])).toEqual([
+      ["hand-look1.jpg", "drawn"],
+      ["hand.jpg", "drawn"],
+    ]);
+  });
+
+  it("sends no close-up for a box the full picture already shows large", async () => {
+    const { uploader, calls, entry } = await holdByHand();
+    await uploader.annotate(entry, DRAWN);
+    await settle();
+    expect(
+      calls.filter(({ url }) => url.pathname.endsWith("/upload")),
+    ).toHaveLength(1);
+  });
+
   it("keeps a held frame, unsent, when nothing is drawn on it", async () => {
     const { uploader, calls, entry, log } = await holdByHand();
     expect(await uploader.annotate(entry, [])).toBe("rejected");
@@ -1029,6 +1068,74 @@ describe("createRoboflowUploader", () => {
     expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
     expect(store.samples.size).toBe(0);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("drawnLooks", () => {
+  const PICTURE = { width: 2_000, height: 2_000 };
+
+  it("cuts the model's input size around a small box, with the box placed in it", () => {
+    const [look, ...rest] = drawnLooks(
+      [{ xmin: 0.5, ymin: 0.5, xmax: 0.55, ymax: 0.54 }],
+      PICTURE,
+    );
+    expect(rest).toHaveLength(0);
+    expect(look.side).toBe(512);
+    // 100px wide and centered: from 206px to 306px of the 512px square.
+    expect(look.boxes[0].xmin).toBeCloseTo(206 / 512);
+    expect(look.boxes[0].xmax).toBeCloseTo(306 / 512);
+  });
+
+  it("gives a box near the edge a square that stays inside the picture", () => {
+    const [look] = drawnLooks(
+      [{ xmin: 0.97, ymin: 0, xmax: 1, ymax: 0.02 }],
+      PICTURE,
+    );
+    // The square is pushed in from the corner, so the box sits at its edge.
+    expect(look.boxes[0].xmax).toBeCloseTo(1);
+    expect(look.boxes[0].ymin).toBeCloseTo(0);
+    expect(look.boxes[0].xmin).toBeCloseTo(1 - 60 / 512);
+  });
+
+  it("takes one close-up for two boxes that fit in the same square", () => {
+    const looks = drawnLooks(
+      [
+        { xmin: 0.5, ymin: 0.5, xmax: 0.55, ymax: 0.54 },
+        { xmin: 0.56, ymin: 0.5, xmax: 0.6, ymax: 0.54 },
+      ],
+      PICTURE,
+    );
+    expect(looks).toHaveLength(1);
+    expect(looks[0].boxes).toHaveLength(2);
+  });
+
+  it("takes a close-up each for boxes far apart, without the other's box", () => {
+    const looks = drawnLooks(
+      [
+        { xmin: 0.1, ymin: 0.1, xmax: 0.15, ymax: 0.14 },
+        { xmin: 0.8, ymin: 0.8, xmax: 0.85, ymax: 0.84 },
+      ],
+      PICTURE,
+    );
+    expect(looks.map(({ boxes }) => boxes.length)).toEqual([1, 1]);
+  });
+
+  it("leaves out a neighbor that is mostly cut off by the square's edge", () => {
+    const [look] = drawnLooks(
+      [
+        { xmin: 0.5, ymin: 0.5, xmax: 0.55, ymax: 0.54 },
+        // Starts 30px inside the square's right edge and runs 100px past it.
+        { xmin: 0.638, ymin: 0.5, xmax: 0.703, ymax: 0.54 },
+      ],
+      PICTURE,
+    );
+    expect(look.boxes).toHaveLength(1);
+  });
+
+  it("takes none of a box too large for a look to enlarge", () => {
+    expect(
+      drawnLooks([{ xmin: 0.1, ymin: 0.1, xmax: 0.6, ymax: 0.5 }], PICTURE),
+    ).toEqual([]);
   });
 });
 

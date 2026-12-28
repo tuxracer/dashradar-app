@@ -34,6 +34,18 @@ export const ROBOFLOW_BATCH_NAME = "dashradar";
 export const ROBOFLOW_SOURCE_TAG = "dashradar";
 
 /**
+ * Tag on a close-up cut from a hand-labeled frame, the way a second look
+ * would have read it, so those can be told from whole frames.
+ */
+export const ROBOFLOW_LOOK_TAG = "look";
+
+/**
+ * Least of a drawn box a close-up must show to carry it as a label. A sliver
+ * at the edge would teach the model that a bumper is a patrol vehicle.
+ */
+export const LOOK_BOX_MIN_VISIBLE = 0.5;
+
+/**
  * The class a box drawn by hand is given. Drawing is for the patrol vehicle
  * the detector missed, and this is the dataset's name for one.
  */
