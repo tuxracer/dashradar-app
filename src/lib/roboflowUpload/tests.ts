@@ -306,6 +306,20 @@ describe("createRoboflowUploader", () => {
     expect(uploader.getSnapshot().offered).toBeUndefined();
   });
 
+  it("sends nothing for a question that is cancelled, then or when its time would have run out", async () => {
+    const { uploader, store, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.accept(saved("b.jpg"));
+    uploader.discard();
+    expect(uploader.getSnapshot()).toMatchObject({ awaitingVerdict: 0 });
+    expect(uploader.getSnapshot().offered).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(VERDICT_OFFER_MS);
+    await settle();
+    expect(store.samples.size).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
   it("stops offering a picture once the offer runs out", async () => {
     const { uploader } = harness(ok);
     uploader.setTarget(TARGET);

@@ -25,6 +25,8 @@ export type SampleUploadContextValue = UploadSnapshot & {
   /** Whether uploads are switched on and fully configured. */
   active: boolean;
   resolveVerdict: (verdict: Verdict) => void;
+  /** Closes the question with nothing sent. */
+  discardVerdict: RoboflowUploader["discard"];
   /** Offered to the detection saver, which downloads whatever it declines. */
   accept: RoboflowUploader["accept"];
   readLog: RoboflowUploader["readLog"];
@@ -115,6 +117,7 @@ export const SampleUploadProvider = ({
       ...snapshot,
       active: target !== undefined,
       resolveVerdict: uploader.resolve,
+      discardVerdict: uploader.discard,
       accept: uploader.accept,
       readLog: uploader.readLog,
       readOriginal: uploader.readOriginal,

@@ -377,6 +377,8 @@ export type RoboflowUploader = {
   setAsking: (asking: boolean) => void;
   /** Label every detection waiting for a verdict and queue it. */
   resolve: (verdict: Verdict) => void;
+  /** Throw away every frame waiting for a verdict: none is sent or kept. */
+  discard: () => void;
   /** Try the queue now, for when the connection is known to be back. */
   flush: () => void;
   /**

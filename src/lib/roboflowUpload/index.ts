@@ -1220,6 +1220,9 @@ export const createRoboflowUploader = ({
       asking = next;
     },
     resolve: settlePending,
+    discard: () => {
+      takePending();
+    },
     flush: () => {
       void drain();
     },

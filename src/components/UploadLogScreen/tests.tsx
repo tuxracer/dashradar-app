@@ -49,6 +49,7 @@ const renderLog = (
     setAsking: () => {},
     accept: () => false,
     resolve: () => {},
+    discard: () => {},
     flush: () => {},
     rate: async () => "rated" as const,
     annotate,

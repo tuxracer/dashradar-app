@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { CloudUpload, ThumbsDown, ThumbsUp } from "lucide-react";
+import { CloudUpload, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
 import { offerCutoutRegion, VERDICT_OFFER_MS } from "@/lib/roboflowUpload";
 import type { Verdict } from "@/lib/roboflowUpload";
 import {
+  CANCEL_WORD,
   UPLOAD_WORD,
   VERDICT_CONFIRM_MS,
   VERDICT_PICTURE_MAX_SIDE_PX,
@@ -83,7 +84,9 @@ const CountdownFill = ({
  * detected, saved by hand, turns the right half into UPLOAD, which sends it as
  * it is and is what no tap is taken as. Half a screen is a target a
  * hand finds without a look. Between them sits the picture being asked about,
- * which lets taps through to the half under it. The question sits on an
+ * which lets taps through to the half under it. Cancel, at the bottom where
+ * the halves meet, throws the waiting frames away unsent; it is kept small
+ * and dim next to the halves because it is rarely the answer. The question sits on an
  * opaque backdrop over the whole glass, status bar included: whatever view is
  * behind it carries on, but none of it may show around the edges, and the
  * settings gear is back the moment the question closes.
@@ -200,6 +203,17 @@ export const VerdictButtons = () => {
           </button>
         );
       })}
+      {!chosen && (
+        <button
+          type="button"
+          data-testid="verdict-cancel"
+          onClick={upload.discardVerdict}
+          className="fixed bottom-[max(3vh,env(safe-area-inset-bottom))] left-1/2 z-40 flex min-h-14 -translate-x-1/2 animate-swap-in items-center gap-2 rounded-full border border-white/25 bg-surface px-6 text-base font-semibold tracking-[0.14em] text-white/60 transition active:scale-[0.97] motion-reduce:animate-none motion-reduce:transition-none"
+        >
+          <X className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+          {CANCEL_WORD}
+        </button>
+      )}
       <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center portrait:items-start portrait:pt-[max(10vh,env(safe-area-inset-top))]">
         <div className="relative">
           <canvas
