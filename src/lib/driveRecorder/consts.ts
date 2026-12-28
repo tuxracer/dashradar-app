@@ -44,3 +44,12 @@ export const BYTES_PER_MEGABYTE = 1_000_000;
 
 /** Milliseconds in a second, the unit a clip under a minute is shown in. */
 export const MS_PER_SECOND = 1_000;
+
+/**
+ * The id of the box an MP4 carries its XMP packet in, as the XMP
+ * specification assigns it (part 3, storage in files).
+ */
+export const XMP_BOX_UUID = [
+  0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91,
+  0xe3, 0xaf, 0xac,
+] as const;

@@ -182,6 +182,8 @@ The recorder is derived from its inputs like the pump is: it records while the s
 
 The status bar shows REC while video is being written, and NOT RECORDING when the switch is on and the browser or the disk refused. That pill is also the way from the glass to the video: tapping it opens the Recording screen with nothing under it and the clips listed first, so backing out lands on the road view. The screen offers the video length and the number of videos saved only while the switch is on, and lists the kept clips whenever there are any, switch on or off. A clip opens in a player inside the app (`ClipPlayer`), so finding a moment does not mean downloading everything first. Saving one clip or all of them is a browser download, since the share sheet caps what it will carry far below a few minutes of video, and the screen then says the file went to the Downloads folder, because the browser's own notice is easy to miss.
 
+A saved MP4 says what recorded it. `stampRecording` adds an XMP packet in the `uuid` box the XMP specification defines for MP4, carrying the build as `xmp:CreatorTool`, the start time, and the app's address as the IPTC contact URL, the same fields a saved frame carries. The packet is added on the way out, so the stored clip is untouched, and it goes at the end of the file, or just ahead of the fragment index when there is one, so no byte a player has an offset to moves. A WebM clip, which only a browser without an MP4 encoder produces, is saved unstamped.
+
 Continuous encoding is a new always-on load, and its heat on a dash-mounted phone has not been measured. `RECORDING_BITS_PER_SECOND` bounds storage whatever size the camera grants; it does not bound the encoder's work, which follows the frame size.
 
 ## 11. Offline and PWA

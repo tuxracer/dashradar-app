@@ -7,6 +7,7 @@ import {
   RECORDING_TIMESLICE_MS,
   recordingFileName,
   segmentsToPrune,
+  stampRecording,
 } from "@/lib/driveRecorder";
 import type { RecorderLike } from "@/lib/driveRecorder";
 import type { RecordedSegment, RecordingStore } from "@/lib/recordingStore";
@@ -175,6 +176,77 @@ describe("recordingFileName", () => {
       "dashradar-2026-12-27-090507.mp4",
     );
     expect(recordingFileName(startedAt, "video/webm")).toMatch(/\.webm$/);
+  });
+});
+
+describe("stampRecording", () => {
+  const box = (type: string, payload: number[] = []) => {
+    const bytes = new Uint8Array(8 + payload.length);
+    new DataView(bytes.buffer).setUint32(0, bytes.length);
+    bytes.set(
+      [...type].map((letter) => letter.charCodeAt(0)),
+      4,
+    );
+    bytes.set(payload, 8);
+    return bytes;
+  };
+  /** The top-level boxes of a file, as [type, offset, size]. */
+  const boxes = async (file: Blob) => {
+    const view = new DataView(await file.arrayBuffer());
+    const found: [string, number, number][] = [];
+    for (let at = 0; at < view.byteLength; at += view.getUint32(at)) {
+      const type = String.fromCharCode(
+        ...[4, 5, 6, 7].map((index) => view.getUint8(at + index)),
+      );
+      found.push([type, at, view.getUint32(at)]);
+    }
+    return found;
+  };
+  const startedAt = new Date(2026, 11, 27, 9, 5, 7);
+
+  it("adds the packet as a box of its own and leaves the video's bytes alone", async () => {
+    const video = new Blob(
+      [box("ftyp", [1, 2]), box("moov", [3]), box("mdat")],
+      {
+        type: "video/mp4",
+      },
+    );
+    const stamped = await stampRecording(video, "video/mp4", startedAt);
+    const found = await boxes(stamped);
+    expect(found.map(([type]) => type)).toEqual([
+      "ftyp",
+      "moov",
+      "mdat",
+      "uuid",
+    ]);
+    expect(
+      new Uint8Array(await stamped.slice(0, video.size).arrayBuffer()),
+    ).toEqual(new Uint8Array(await video.arrayBuffer()));
+    expect(await stamped.text()).toContain("https://dashradar.app");
+    expect(stamped.type).toBe("video/mp4");
+  });
+
+  // A player finds the fragment index through the file's last four bytes,
+  // so the index has to stay last, and nothing ahead of it may move.
+  it("goes ahead of a fragment index rather than after it", async () => {
+    // The index ends with its own size, which is what the last bytes hold.
+    const index = box("mfra", [0, 0, 0, 12]);
+    const video = new Blob([box("ftyp"), box("moof"), box("mdat"), index]);
+    const stamped = await stampRecording(video, "video/mp4", startedAt);
+    const found = await boxes(stamped);
+    expect(found.map(([type]) => type)).toEqual([
+      "ftyp",
+      "moof",
+      "mdat",
+      "uuid",
+      "mfra",
+    ]);
+    expect(found.slice(0, 3)).toEqual((await boxes(video)).slice(0, 3));
+  });
+
+  it("leaves a WebM clip as it is", async () => {
+    const video = new Blob([new Uint8Array([1, 2, 3])]);
+    expect(await stampRecording(video, "video/webm", startedAt)).toBe(video);
   });
 });
 

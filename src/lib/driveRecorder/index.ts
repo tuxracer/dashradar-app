@@ -17,6 +17,9 @@ import {
   take,
   throwError,
 } from "rxjs";
+import { APP_RELEASE } from "@/lib/appRelease";
+import { APP_URL } from "@/lib/branding";
+import { escapeXml } from "@/lib/detectionSaver";
 import type { RecordedSegment } from "@/lib/recordingStore";
 import {
   BYTES_PER_MEGABYTE,
@@ -27,6 +30,7 @@ import {
   RECORDING_MAX_PIECE_MS,
   RECORDING_MIME_TYPES,
   RECORDING_TIMESLICE_MS,
+  XMP_BOX_UUID,
 } from "./consts";
 import type {
   DriveRecorder,
@@ -84,6 +88,91 @@ export const recordingFileName = (
   ].join("");
   const extension = mimeType.startsWith("video/mp4") ? "mp4" : "webm";
   return `dashradar-${date}-${time}.${extension}`;
+};
+
+/** Bytes in an MP4 box's header: its size, then its four-letter type. */
+const BOX_HEADER_BYTES = 8;
+
+const boxType = (view: DataView, offset: number): string =>
+  String.fromCharCode(
+    ...[0, 1, 2, 3].map((index) => view.getUint8(offset + 4 + index)),
+  );
+
+/**
+ * The XMP packet saying what recorded a clip and when: the build as the
+ * creator tool and the app's address as its contact, the same fields the
+ * saved frames carry.
+ */
+export const recordingXmpPacket = (startedAt: Date): string =>
+  [
+    `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>`,
+    `<x:xmpmeta xmlns:x="adobe:ns:meta/">`,
+    `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">`,
+    `<rdf:Description rdf:about=""`,
+    ` xmlns:xmp="http://ns.adobe.com/xap/1.0/"`,
+    ` xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/"`,
+    // A full instant rather than a date, so UTC is the unambiguous form.
+    ` xmp:CreateDate="${startedAt.toISOString()}"`,
+    ` xmp:CreatorTool="${escapeXml(APP_RELEASE)}">`,
+    `<Iptc4xmpCore:CreatorContactInfo rdf:parseType="Resource">`,
+    `<Iptc4xmpCore:CiUrlWork>${escapeXml(APP_URL)}</Iptc4xmpCore:CiUrlWork>`,
+    `</Iptc4xmpCore:CreatorContactInfo>`,
+    `</rdf:Description></rdf:RDF></x:xmpmeta>`,
+    `<?xpacket end="w"?>`,
+  ].join("");
+
+/**
+ * Where a new box goes in an MP4: ahead of the index of fragments when the
+ * file ends in one, otherwise at the end. That index has to stay the last
+ * thing in the file, because a player finds it by reading the final four
+ * bytes, and it holds positions of everything before it, so nothing may be
+ * inserted earlier either.
+ */
+const xmpBoxOffset = async (video: Blob): Promise<number> => {
+  const tail = new DataView(await video.slice(-4).arrayBuffer());
+  if (tail.byteLength < 4) {
+    return video.size;
+  }
+  const start = video.size - tail.getUint32(0);
+  if (start < 0 || start > video.size - BOX_HEADER_BYTES) {
+    return video.size;
+  }
+  const head = new DataView(
+    await video.slice(start, start + BOX_HEADER_BYTES).arrayBuffer(),
+  );
+  return boxType(head, 0) === "mfra" ? start : video.size;
+};
+
+/**
+ * A copy of a clip that says it was recorded by this app, as an XMP packet in
+ * the box the XMP specification defines for MP4. The video is not re-encoded
+ * and no existing byte moves ahead of the packet. A WebM clip is returned as
+ * it is: its metadata sits inside a structure that cannot be added to without
+ * rewriting the file.
+ */
+export const stampRecording = async (
+  video: Blob,
+  mimeType: string,
+  startedAt: Date,
+): Promise<Blob> => {
+  if (!mimeType.startsWith("video/mp4")) {
+    return video;
+  }
+  const packet = new TextEncoder().encode(recordingXmpPacket(startedAt));
+  const lead = new DataView(
+    new ArrayBuffer(BOX_HEADER_BYTES + XMP_BOX_UUID.length),
+  );
+  lead.setUint32(0, lead.byteLength + packet.byteLength);
+  [..."uuid"].forEach((letter, index) => {
+    lead.setUint8(4 + index, letter.charCodeAt(0));
+  });
+  XMP_BOX_UUID.forEach((byte, index) => {
+    lead.setUint8(BOX_HEADER_BYTES + index, byte);
+  });
+  const offset = await xmpBoxOffset(video);
+  return new Blob([video.slice(0, offset), lead, packet, video.slice(offset)], {
+    type: video.type,
+  });
 };
 
 /** The size of the frames a stream is delivering right now, as one value. */
@@ -359,7 +448,11 @@ export const createDriveRecorder = ({
       for (const { id, mimeType } of kept) {
         const video = await store.read(id);
         if (video) {
-          download(video, recordingFileName(new Date(id), mimeType));
+          const startedAt = new Date(id);
+          download(
+            await stampRecording(video, mimeType, startedAt),
+            recordingFileName(startedAt, mimeType),
+          );
           saved += 1;
         }
       }
