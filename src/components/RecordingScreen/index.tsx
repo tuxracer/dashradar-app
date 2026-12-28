@@ -297,6 +297,11 @@ export const RecordingScreen = ({
           clip={openClip}
           read={recorder.readKept}
           save={recorder.saveKept}
+          erase={recorder.eraseKept}
+          onErased={() => {
+            setOpenId(undefined);
+            setRevision((previous) => previous + 1);
+          }}
           onClose={() => setOpenId(undefined)}
         />
       )}

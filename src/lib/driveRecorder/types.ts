@@ -78,7 +78,10 @@ export type DriveRecorder = {
    * by this app, resolving to how many files went to the browser's downloads.
    */
   save: (id?: number) => Promise<number>;
-  /** Deletes every kept clip. A recording in progress starts a fresh one. */
-  erase: () => Promise<void>;
+  /**
+   * Deletes the kept clips, or only the one named. A recording in progress
+   * starts a fresh clip when its own is among them.
+   */
+  erase: (id?: number) => Promise<void>;
   destroy: () => void;
 };

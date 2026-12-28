@@ -5,7 +5,7 @@ import { RecordingScreen } from "@/components/RecordingScreen";
 import { RecordingProvider } from "@/context/RecordingContext";
 import { SettingsProvider, STORAGE_KEY } from "@/context/SettingsContext";
 import type { DriveRecorder, RecorderSnapshot } from "@/lib/driveRecorder";
-import { MS_PER_MINUTE } from "@/lib/driveRecorder";
+import { MS_PER_MINUTE, recordingAmount } from "@/lib/driveRecorder";
 import type { RecordedSegment } from "@/lib/recordingStore";
 
 beforeEach(() => {
@@ -42,8 +42,8 @@ const fakeRecorder = (
     list: vi.fn(async () => clips),
     read: vi.fn(async () => new Blob(["video"])),
     save: vi.fn(async () => clips.length),
-    erase: vi.fn(async () => {
-      clips = [];
+    erase: vi.fn(async (only?: number) => {
+      clips = clips.filter(({ id }) => only !== undefined && id !== only);
     }),
     destroy: vi.fn(),
   };
@@ -110,6 +110,26 @@ describe("RecordingScreen", () => {
     expect(recorder.read).toHaveBeenCalledWith(CLIP.id);
     await user.click(screen.getByTestId("clip-save"));
     expect(recorder.save).toHaveBeenCalledWith(CLIP.id);
+  });
+
+  it("deletes the clip in view only after a confirm that says how big it is", async () => {
+    const recorder = fakeRecorder([CLIP, { ...CLIP, id: 2 }]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = renderScreen(recorder);
+    // Newest first, so the second row is the older clip.
+    await user.click((await screen.findAllByTestId("recording-clip"))[1]);
+    await user.click(await screen.findByTestId("clip-delete"));
+    expect(recorder.erase).not.toHaveBeenCalled();
+    expect(confirm.mock.calls[0][0]).toContain(
+      recordingAmount(CLIP.durationMs, CLIP.bytes),
+    );
+    confirm.mockReturnValue(true);
+    await user.click(screen.getByTestId("clip-delete"));
+    expect(recorder.erase).toHaveBeenCalledWith(CLIP.id);
+    await vi.waitFor(() =>
+      expect(screen.getAllByTestId("recording-clip")).toHaveLength(1),
+    );
+    expect(screen.queryByTestId("clip-delete")).toBeNull();
   });
 
   it("releases the clip's object URL when the player closes", async () => {

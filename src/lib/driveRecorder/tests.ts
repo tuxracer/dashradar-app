@@ -482,4 +482,36 @@ describe("createDriveRecorder", () => {
     const [fresh] = [...segments.keys()];
     expect(chunks.get(fresh)).toHaveLength(1);
   });
+
+  it("deletes one finished clip without disturbing the one being recorded", async () => {
+    const { recorder, recorders, piece, segments } = mount(1, 3);
+    recorder.setEnabled(true);
+    recorder.setStream(fakeStream().stream);
+    for (let index = 0; index < PIECES_PER_MINUTE + 1; index += 1) {
+      piece();
+    }
+    await settle();
+    const [finished, current] = [...segments.keys()].sort((a, b) => a - b);
+    await recorder.erase(finished);
+    expect([...segments.keys()]).toEqual([current]);
+    expect(recorders).toHaveLength(2);
+    expect(recorder.getSnapshot().status).toBe("recording");
+  });
+
+  // Same hazard as erasing everything: pieces handed to a clip that is gone
+  // are dropped, so nothing would be kept until its length ran out.
+  it("starts a fresh clip when the one deleted is the one being recorded", async () => {
+    const { recorder, recorders, piece, segments, chunks } = mount(1);
+    recorder.setEnabled(true);
+    recorder.setStream(fakeStream().stream);
+    piece();
+    await settle();
+    const [current] = [...segments.keys()];
+    await recorder.erase(current);
+    expect(recorders).toHaveLength(2);
+    piece();
+    await settle();
+    expect(segments.has(current)).toBe(false);
+    expect([...chunks.values()].flat()).toHaveLength(1);
+  });
 });

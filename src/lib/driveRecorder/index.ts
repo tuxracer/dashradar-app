@@ -458,11 +458,17 @@ export const createDriveRecorder = ({
       }
       return saved;
     },
-    erase: async () => {
+    erase: async (only) => {
       // Listed before the restart, so the clip the restart begins is not
       // among the ones deleted.
-      const kept = await store.list();
-      restart$.next(restart$.value + 1);
+      const kept = (await store.list()).filter(
+        ({ id }) => only === undefined || id === only,
+      );
+      // A clip still being written is abandoned for a fresh one, or the
+      // recorder would go on handing pieces to a clip that is gone.
+      if (kept.some(({ id }) => id === lastSegmentId)) {
+        restart$.next(restart$.value + 1);
+      }
       await Promise.all(kept.map(({ id }) => store.remove(id)));
     },
     destroy: () => {

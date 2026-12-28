@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, Download } from "lucide-react";
+import { ChevronLeft, Download, Trash2 } from "lucide-react";
 import { recordingAmount, recordingStarted } from "@/lib/driveRecorder";
 import type { RecordedSegment } from "@/lib/recordingStore";
+import { clipDeleteConfirm } from "./consts";
+
+export * from "./consts";
 
 type ClipPlayerProps = {
   clip: RecordedSegment;
@@ -9,15 +12,27 @@ type ClipPlayerProps = {
   read: (id: number) => Promise<Blob | undefined>;
   /** Downloads the clip, resolving to how many files that was. */
   save: (id: number) => Promise<number>;
+  /** Deletes the clip from the device. */
+  erase: (id: number) => Promise<void>;
+  /** Called once the clip is gone, in place of onClose. */
+  onErased: () => void;
   onClose: () => void;
 };
 
 /**
  * Plays one kept clip full screen, so finding the moment that matters does not
  * mean downloading everything and hunting through a files app. Saving is one
- * button from here, and the screen says where the file went.
+ * button from here, and the screen says where the file went. Deleting is the
+ * other, behind a confirm.
  */
-export const ClipPlayer = ({ clip, read, save, onClose }: ClipPlayerProps) => {
+export const ClipPlayer = ({
+  clip,
+  read,
+  save,
+  erase,
+  onErased,
+  onClose,
+}: ClipPlayerProps) => {
   // undefined while the video is being read, null once it turns out to be gone.
   const [src, setSrc] = useState<string | null>();
   const [saved, setSaved] = useState(false);
@@ -90,6 +105,23 @@ export const ClipPlayer = ({ clip, read, save, onClose }: ClipPlayerProps) => {
               : recordingAmount(clip.durationMs, clip.bytes)}
           </span>
         </span>
+        <button
+          type="button"
+          data-testid="clip-delete"
+          aria-label="Delete"
+          onClick={() => {
+            if (!window.confirm(clipDeleteConfirm(clip))) {
+              return;
+            }
+            // A failed delete leaves the video on screen, still kept.
+            void erase(clip.id).then(onErased, () => undefined);
+          }}
+          className="flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border border-white/25 px-4 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none sm:px-6"
+        >
+          <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2} />
+          {/* The label would crowd the clip's name off a portrait phone. */}
+          <span className="hidden sm:inline">DELETE</span>
+        </button>
         <button
           type="button"
           data-testid="clip-save"
