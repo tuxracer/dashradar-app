@@ -46,6 +46,8 @@ export const SettingsProvider = ({ children }: SettingsProviderProps) => {
       toggleShowDebug: () => store.toggle("showDebug"),
       toggleRadarAudio: () => store.toggle("radarAudio"),
       toggleDetectionImage: () => store.toggle("detectionImage"),
+      toggleRecording: () => store.toggle("recording"),
+      setRecordingMinutes: store.setRecordingMinutes,
       toggleThrottleInference: () => store.toggle("throttleInference"),
       toggleSceneChangeGate: () => store.toggle("sceneChangeGate"),
       setViewMode: (mode) => store.setViewMode(mode),

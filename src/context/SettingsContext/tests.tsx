@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CONFIDENCE_LEVELS,
+  DEFAULT_SETTINGS,
   DEVELOPER_OPTIONS_OFF,
   SETTINGS_VERSION,
   SettingsProvider,
@@ -202,6 +203,8 @@ describe("SettingsContext", () => {
       radarAudio: true,
       viewMode: "radar",
       detectionImage: false,
+      recording: false,
+      recordingMinutes: DEFAULT_SETTINGS.recordingMinutes,
       throttleInference: true,
       sceneChangeGate: true,
       confidenceThreshold: DEVELOPER_OPTIONS_OFF.confidenceThreshold,

@@ -213,6 +213,38 @@ describe("SettingsScreen", () => {
     expect(screen.getByText("Enable developer options")).toBeInTheDocument();
   });
 
+  // The length is a choice about a recording, so it must not be offered, or
+  // written, while there is none.
+  it("shows the video length only while recording is on", async () => {
+    const user = await renderOpenSettings();
+    await user.click(screen.getByTestId("open-recording-screen"));
+    expect(screen.queryByText("Video length")).not.toBeInTheDocument();
+    await user.click(screen.getByText("Record video"));
+    expect(stored("recording")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "10 MIN" }));
+    expect(stored("recordingMinutes")).toBe(10);
+    await user.click(screen.getByText("Record video"));
+    expect(screen.queryByText("Video length")).not.toBeInTheDocument();
+  });
+
+  it("reads the recording state back on the panel's row", async () => {
+    const user = await renderOpenSettings();
+    expect(screen.getByTestId("recording-readout")).toHaveTextContent("OFF");
+    await user.click(screen.getByTestId("open-recording-screen"));
+    await user.click(screen.getByText("Record video"));
+    await user.click(screen.getByRole("button", { name: "3 MIN" }));
+    await user.click(screen.getByTestId("recording-back"));
+    expect(screen.getByTestId("recording-readout")).toHaveTextContent("3 MIN");
+  });
+
+  it("backs out of the recording screen on Escape before closing the panel", async () => {
+    const user = await renderOpenSettings();
+    await user.click(screen.getByTestId("open-recording-screen"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("recording-back")).toBeNull();
+    expect(screen.getByText("Audio alerts")).toBeInTheDocument();
+  });
+
   it("returns to the panel from the developer screen", async () => {
     const user = await renderOpenSettings();
     await user.click(screen.getByTestId("open-developer-screen"));

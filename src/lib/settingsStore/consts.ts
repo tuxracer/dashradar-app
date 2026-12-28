@@ -27,6 +27,12 @@ export const CONFIDENCE_LEVELS = [
   0.8, 0.85, 0.9,
 ] as const;
 
+/** The video lengths the recording screen offers, in minutes. */
+export const RECORDING_MINUTES_OPTIONS = [1, 3, 5, 10] as const;
+
+/** How much video is kept until someone picks another length. */
+export const RECORDING_MINUTES_DEFAULT = 5;
+
 /**
  * What the developer options report while the master switch is off: nothing extra
  * on the glass, every safeguard in place, and the scan sweeping the whole frame. The confidence floor is
@@ -71,6 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
   developerOptions: false,
   radarAudio: true,
   detectionImage: false,
+  recording: false,
+  recordingMinutes: RECORDING_MINUTES_DEFAULT,
   modelIds: [DEFAULT_MODEL.id],
   ...DEVELOPER_OPTIONS_OFF,
 };

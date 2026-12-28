@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { DeveloperScreen } from "@/components/DeveloperScreen";
 import { ModelScreen } from "@/components/ModelScreen";
+import { RecordingScreen } from "@/components/RecordingScreen";
 import { ShareCard } from "@/components/ShareCard";
 import { ToggleRow } from "@/components/ToggleRow";
 import { UploadLogScreen } from "@/components/UploadLogScreen";
@@ -15,7 +16,7 @@ export * from "./consts";
  * value, because the picker is reached through the developer screen and backing out
  * of it has to land there rather than here.
  */
-type SubScreen = "model" | "developer" | "uploadLog";
+type SubScreen = "model" | "developer" | "uploadLog" | "recording";
 
 /**
  * Full-screen settings panel, built for a dash mount in landscape: large rows
@@ -32,6 +33,8 @@ export const SettingsScreen = () => {
     toggleRadarAudio,
     detectionImage,
     toggleDetectionImage,
+    recording,
+    recordingMinutes,
   } = useSettings();
   const [stack, setStack] = useState<readonly SubScreen[]>([]);
   const top = stack[stack.length - 1];
@@ -71,6 +74,9 @@ export const SettingsScreen = () => {
   if (top === "uploadLog") {
     return <UploadLogScreen onClose={pop} />;
   }
+  if (top === "recording") {
+    return <RecordingScreen onClose={pop} />;
+  }
   if (top === "developer") {
     return (
       <DeveloperScreen
@@ -100,6 +106,36 @@ export const SettingsScreen = () => {
 
       <div className="flex-1 overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex w-full max-w-2xl flex-col divide-y divide-white/10">
+          <button
+            type="button"
+            data-testid="open-recording-screen"
+            onClick={() => setStack(["recording"])}
+            className="flex min-h-16 items-center justify-between gap-6 py-4 text-left"
+          >
+            <span className="flex flex-col gap-1">
+              <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+                Recording
+              </span>
+              <span className="text-sm font-medium text-white/45">
+                Keeps the last few minutes of your drive.
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-3">
+              <span
+                data-testid="recording-readout"
+                className={`text-base font-semibold tracking-[0.12em] ${
+                  recording ? "text-hud-amber" : "text-white/60"
+                }`}
+              >
+                {recording ? `${recordingMinutes} MIN` : "OFF"}
+              </span>
+              <ChevronRight
+                className="h-5 w-5 shrink-0 text-white/60"
+                strokeWidth={2}
+              />
+            </span>
+          </button>
+
           <ToggleRow
             label="Audio alerts"
             description="Beeps faster as the signal climbs."

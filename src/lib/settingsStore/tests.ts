@@ -7,8 +7,11 @@ import {
 } from "@/lib/scenePlacement";
 import {
   createSettingsStore,
+  RECORDING_MINUTES_DEFAULT,
+  RECORDING_MINUTES_OPTIONS,
   SETTINGS_VERSION,
   SETTINGS_VERSION_SWEEP_ON,
+  snapRecordingMinutes,
   snapSceneFov,
   STORAGE_KEY,
 } from "@/lib/settingsStore";
@@ -225,5 +228,35 @@ describe("sweep", () => {
       showDebug: true,
     });
     expect(store.getSnapshot().showDebug).toBe(true);
+  });
+});
+
+describe("snapRecordingMinutes", () => {
+  it("resolves a non-finite value to the default", () => {
+    expect(snapRecordingMinutes(NaN)).toBe(RECORDING_MINUTES_DEFAULT);
+    expect(snapRecordingMinutes(Infinity)).toBe(RECORDING_MINUTES_DEFAULT);
+  });
+
+  it("snaps a length that is not offered to the nearest one that is", () => {
+    for (const minutes of [-4, 0, 2.4, 7, 600]) {
+      expect(RECORDING_MINUTES_OPTIONS).toContain(
+        snapRecordingMinutes(minutes),
+      );
+    }
+    expect(snapRecordingMinutes(600)).toBe(
+      Math.max(...RECORDING_MINUTES_OPTIONS),
+    );
+    expect(snapRecordingMinutes(-4)).toBe(
+      Math.min(...RECORDING_MINUTES_OPTIONS),
+    );
+  });
+
+  // A hand-edited or corrupt blob must not reach the recorder as a length
+  // nobody could have picked.
+  it("snaps a stored length on load", () => {
+    const store = mountStore({ recording: true, recordingMinutes: 9_000 });
+    expect(RECORDING_MINUTES_OPTIONS).toContain(
+      store.getSnapshot().recordingMinutes,
+    );
   });
 });

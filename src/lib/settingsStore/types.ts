@@ -13,7 +13,11 @@ import {
   SCENE_FOV_DEG_MAX,
   SCENE_FOV_DEG_MIN,
 } from "@/lib/scenePlacement";
-import { CONFIDENCE_LEVELS } from "./consts";
+import {
+  CONFIDENCE_LEVELS,
+  RECORDING_MINUTES_DEFAULT,
+  RECORDING_MINUTES_OPTIONS,
+} from "./consts";
 
 /**
  * What the glass shows. "radar" is the alert meter and the only one outside
@@ -60,6 +64,13 @@ export type Settings = {
    * image of what was detected is ever produced.
    */
   detectionImage: boolean;
+  /**
+   * Whether the drive is kept as a rolling video on this device. Only the
+   * setting exists so far: nothing reads it, and no video is recorded.
+   */
+  recording: boolean;
+  /** Minutes of video kept, constrained to RECORDING_MINUTES_OPTIONS. */
+  recordingMinutes: number;
   /**
    * Which main view is on the glass. Gated, so a stored "scene" shows the radar
    * view once developer options go off, where no control could switch it back.
@@ -238,6 +249,8 @@ export type SettingsSnapshot = DeveloperOptions & {
   developerOptions: boolean;
   radarAudio: boolean;
   detectionImage: boolean;
+  recording: boolean;
+  recordingMinutes: number;
   modelIds: readonly string[];
   /** Whether the full-screen settings panel is open. Ephemeral, not persisted. */
   settingsOpen: boolean;
@@ -260,6 +273,8 @@ export type SettingsStore = {
   setConfidenceThreshold: (level: number) => void;
   /** Sets the scene field of view in degrees, snapped to the allowed range. */
   setSceneFov: (deg: number) => void;
+  /** Sets the video length in minutes, snapping to the nearest one offered. */
+  setRecordingMinutes: (minutes: number) => void;
   setRoboflowProject: (project: string) => void;
   setRoboflowApiKey: (apiKey: string) => void;
   /**
@@ -292,6 +307,8 @@ const FIELD_VALIDATORS: {
   showDebug: isBoolean,
   radarAudio: isBoolean,
   detectionImage: isBoolean,
+  recording: isBoolean,
+  recordingMinutes: isNumber,
   viewMode: isViewMode,
   throttleInference: isBoolean,
   sceneChangeGate: isBoolean,
@@ -357,4 +374,19 @@ export const snapSceneFov = (value: number): number => {
     min: SCENE_FOV_DEG_MIN,
     max: SCENE_FOV_DEG_MAX,
   });
+};
+
+/**
+ * Snaps to the nearest video length on offer. A non-finite input resolves to
+ * the default, so a corrupt stored value cannot ask for an unbounded recording.
+ */
+export const snapRecordingMinutes = (value: number): number => {
+  if (!Number.isFinite(value)) {
+    return RECORDING_MINUTES_DEFAULT;
+  }
+  return RECORDING_MINUTES_OPTIONS.reduce<number>(
+    (best, minutes) =>
+      Math.abs(minutes - value) < Math.abs(best - value) ? minutes : best,
+    RECORDING_MINUTES_DEFAULT,
+  );
 };
