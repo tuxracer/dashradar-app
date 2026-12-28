@@ -108,7 +108,7 @@ export type Settings = {
    */
   showSecondLook: boolean;
   /**
-   * Whether the scan after a weak sighting is spent on a closer look at it, in
+   * Whether the scan after a sighting is spent on a closer look at it, in
    * native camera pixels, so a distant vehicle can clear the alert threshold.
    */
   secondLook: boolean;

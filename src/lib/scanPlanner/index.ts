@@ -126,8 +126,9 @@ export const planView = (
 
 /**
  * Fold one scan's detections into the plan. `detections` is everything at or
- * above LOOK_CANDIDATE_FLOOR; `threshold` separates what the driver is alerted
- * to from what only earns a look. Only the planner reads the weak ones.
+ * above LOOK_CANDIDATE_FLOOR, and every one of them can earn a look;
+ * `threshold` is what a look has to find to be followed. Only the planner
+ * reads the ones below it.
  */
 export const observeScan = (
   state: PlannerState,
@@ -191,21 +192,20 @@ export const observeScan = (
       rejected,
     };
   }
-  // The full view holding a target needs no look, and gets every scan.
-  const candidate = confirmed
-    ? undefined
-    : strongest(
-        detections.filter(
-          (d) =>
-            d.score >= LOOK_CANDIDATE_FLOOR &&
-            lookFor(d.box, frame) !== undefined &&
-            !rejected.some(
-              (spot) =>
-                separation(spot.center, boxCenter(d.box), frame) <
-                REJECTED_LOOK_RADIUS,
-            ),
+  // Whatever it scored: a sighting the full view is already sure of gets its
+  // look too, since the look is the reading at full detail.
+  const candidate = strongest(
+    detections.filter(
+      (d) =>
+        d.score >= LOOK_CANDIDATE_FLOOR &&
+        lookFor(d.box, frame) !== undefined &&
+        !rejected.some(
+          (spot) =>
+            separation(spot.center, boxCenter(d.box), frame) <
+            REJECTED_LOOK_RADIUS,
         ),
-      );
+    ),
+  );
   return {
     turn: state.turn + 1,
     pending: candidate ? lookFor(candidate.box, frame) : undefined,

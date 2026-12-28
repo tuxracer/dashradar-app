@@ -22,14 +22,14 @@ export type Look = { center: FramePoint; side: number };
 export type PlanOptions = {
   /** Step full-view scans across the frame instead of reading its middle. */
   sweep: boolean;
-  /** Spend the scan after a weak sighting on a closer look at it. */
+  /** Spend the scan after a sighting on a closer look at it. */
   secondLook: boolean;
 };
 
 export type PlannerState = {
   /** Full-view scans taken so far, which is the sweep's position. */
   turn: number;
-  /** A weak sighting waiting for its look. */
+  /** A sighting waiting for its look. */
   pending: Look | undefined;
   /**
    * A target a look confirmed and the full view cannot hold yet: where to look,

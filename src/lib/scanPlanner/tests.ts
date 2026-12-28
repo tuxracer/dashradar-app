@@ -143,9 +143,11 @@ describe("second look", () => {
     expect(views[1].kind).toBe("sweep");
   });
 
-  it("spends no look while the full view already holds a target", () => {
+  it("looks at a sighting the full view is already sure of, and at the surest one", () => {
     const views = run([[sighting(STRONG), sighting(WEAK, 60, 0.2, 0.5)], []]);
-    expect(views[1].kind).toBe("sweep");
+    expect(views[1].kind).toBe("look");
+    // Aimed at the strong sighting, not the weak one beside it.
+    expect(views[1].center).toEqual(run([[sighting(STRONG)], []])[1].center);
   });
 
   it("never looks again at what a look already read at full detail", () => {
