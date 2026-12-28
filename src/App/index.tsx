@@ -20,6 +20,7 @@ import { ModelLoadScreen } from "@/components/ModelLoadScreen";
 import { RadarBackdrop } from "@/components/RadarBackdrop";
 import { RadarDetectorScreen } from "@/components/RadarDetectorScreen";
 import { RoundTripIndicator } from "@/components/RoundTripIndicator";
+import { RecordingIndicator } from "@/components/RecordingIndicator";
 import { ResolutionIndicator } from "@/components/ResolutionIndicator";
 import { ScanIntervalIndicator } from "@/components/ScanIntervalIndicator";
 import { TapToSaveFrame } from "@/components/TapToSaveFrame";
@@ -32,6 +33,7 @@ import { VerdictButtons } from "@/components/VerdictButtons";
 import { VideoDropTarget } from "@/components/VideoDropTarget";
 import { VideoFileView } from "@/components/VideoFileView";
 import { DetectionProvider, useDetection } from "@/context/DetectionContext";
+import { RecordingProvider, useRecording } from "@/context/RecordingContext";
 import { SampleUploadProvider } from "@/context/SampleUploadContext";
 import { SettingsProvider, useSettings } from "@/context/SettingsContext";
 import {
@@ -107,6 +109,13 @@ const RadarScreen = () => {
   // the camera. Not checked in the initializers, since both ways to reach a file
   // need the app running first.
   const { source, feedId, clearVideoFile } = useVideoSource();
+  const recorder = useRecording();
+  const attachStream = recorder?.attachStream;
+  const recorderStatus = recorder?.status ?? "off";
+  const recordingShown =
+    recorderStatus === "recording" ||
+    recorderStatus === "failed" ||
+    recorderStatus === "unsupported";
   const [showIntro, setShowIntro] = useState(shouldShowIntro);
   // The in-app permission ask sits between the intro and the first
   // getUserMedia call, so the browser's own prompt never lands unexplained.
@@ -198,9 +207,17 @@ const RadarScreen = () => {
           activations: (previous?.activations ?? 0) + 1,
         }));
         attachVideo(event.video);
+        // Only a camera has a stream to record. A clip reports undefined,
+        // which also ends the recording of the camera it replaced.
+        const stream = event.video.srcObject;
+        attachStream?.(
+          typeof MediaStream !== "undefined" && stream instanceof MediaStream
+            ? stream
+            : undefined,
+        );
       }
     },
-    [attachVideo, feedId, updateVideoSize],
+    [attachStream, attachVideo, feedId, updateVideoSize],
   );
 
   if (introVisible) {
@@ -386,8 +403,12 @@ const RadarScreen = () => {
         )}
       <StatusBar
         center={
-          roundTripIndicator || scanIntervalIndicator || resolutionIndicator ? (
+          recordingShown ||
+          roundTripIndicator ||
+          scanIntervalIndicator ||
+          resolutionIndicator ? (
             <span className="flex items-center gap-2">
+              <RecordingIndicator status={recorderStatus} />
               {roundTripIndicator && (
                 <RoundTripIndicator getDebug={getDebugSnapshot} />
               )}
@@ -429,11 +450,13 @@ const App = () => {
           {/* Inside DetectionProvider, which it consumes: a feed swap detaches
               the engine's video before the element it captured from unmounts. */}
           <VideoSourceProvider>
-            <VideoDropTarget />
-            <TapToSaveFrame />
-            <VerdictButtons />
-            <UploadToast />
-            <RadarScreen />
+            <RecordingProvider>
+              <VideoDropTarget />
+              <TapToSaveFrame />
+              <VerdictButtons />
+              <UploadToast />
+              <RadarScreen />
+            </RecordingProvider>
           </VideoSourceProvider>
         </DetectionProvider>
       </SampleUploadProvider>

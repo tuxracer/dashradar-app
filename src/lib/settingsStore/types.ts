@@ -65,8 +65,8 @@ export type Settings = {
    */
   detectionImage: boolean;
   /**
-   * Whether the drive is kept as a rolling video on this device. Only the
-   * setting exists so far: nothing reads it, and no video is recorded.
+   * Whether the drive is kept as a rolling video on this device. Ungated: it
+   * is the one camera-to-storage path a driver switches on for themselves.
    */
   recording: boolean;
   /** Minutes of video kept, constrained to RECORDING_MINUTES_OPTIONS. */
@@ -149,8 +149,8 @@ export type Settings = {
   consoleDiagnostics: boolean;
   /**
    * Whether each frame a detection lands on is downloaded with its boxes, to
-   * collect false positives for retraining. Gated: it is the one path that
-   * writes camera frames to the device's storage.
+   * collect false positives for retraining. Gated, since it writes camera
+   * frames to the device's storage without the driver having asked for video.
    */
   saveDetections: boolean;
   /**
