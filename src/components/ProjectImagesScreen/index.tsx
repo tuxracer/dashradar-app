@@ -647,12 +647,23 @@ export const ProjectImagesScreen = ({
     selected !== undefined &&
     selected.rating === "unrated" &&
     selected.labels.length === 0;
-  const usable = active && selected !== undefined && known;
+  const usable = active && selected !== undefined;
+  // While the log is asked about a newly opened image, the buttons stay as
+  // the last image left them, disabled: taking the row away for that moment
+  // moved the whole sheet under it and back.
+  const shownEntry = found?.entry;
+  const held = sending || !known;
   const inPlace: Exclude<Rating, "drawn">[] = bare ? ["wrong"] : [];
-  const offered = !usable ? [] : logged ? ratingsOfferedFor(logged) : inPlace;
+  const offered = !usable
+    ? []
+    : shownEntry
+      ? ratingsOfferedFor(shownEntry)
+      : inPlace;
   const drawable =
     usable &&
-    (logged ? logged.outcome === "uploaded" && logged.original === true : bare);
+    (shownEntry
+      ? shownEntry.outcome === "uploaded" && shownEntry.original === true
+      : bare);
 
   /** Takes images this device deleted, or is uploading afresh, off the list. */
   const dropAll = (ids: readonly string[]) => {
@@ -1126,7 +1137,7 @@ export const ProjectImagesScreen = ({
                     key={rating}
                     type="button"
                     data-testid={`project-rate-${rating}`}
-                    disabled={sending}
+                    disabled={held}
                     onClick={() => rate(rating)}
                     className={`flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border text-base font-bold tracking-[0.1em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${RATE_BUTTON_TONE[rating]}`}
                   >
@@ -1139,7 +1150,7 @@ export const ProjectImagesScreen = ({
                 <button
                   type="button"
                   data-testid="project-draw"
-                  disabled={sending}
+                  disabled={held}
                   onClick={() => setDrawing(selected.id)}
                   className="flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
                 >
@@ -1168,7 +1179,7 @@ export const ProjectImagesScreen = ({
               <button
                 type="button"
                 data-testid="project-delete"
-                disabled={sending}
+                disabled={held}
                 onClick={remove}
                 className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${
                   offered.length > 0 ? "shrink-0" : "flex-1"

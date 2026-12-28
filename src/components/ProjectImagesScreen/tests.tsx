@@ -234,6 +234,19 @@ describe("ProjectImagesScreen", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps the buttons in place, held, while a newly opened image is looked up", async () => {
+    renderProject(projectOf(3));
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("project-delete")).toBeEnabled(),
+    );
+    fireEvent.click(screen.getAllByTestId("project-tile")[1]);
+    // The lookup has not answered yet: taking the row away here moves the sheet.
+    expect(screen.getByTestId("project-delete")).toBeDisabled();
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("project-delete")).toBeEnabled(),
+    );
+  });
+
   it("deletes an image after a confirm, and takes it off the list", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const removeProjectImage = vi.fn(async () => undefined);
