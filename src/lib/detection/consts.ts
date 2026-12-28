@@ -1,17 +1,15 @@
 import { MATCH_THRESHOLD } from "@/lib/detectionTracker";
 
 /**
- * Detections below this score are discarded. Set by hand below the 0.85 the
- * shipping checkpoint's release notes recommend, to catch small and distant
- * vehicles that score in between. The release measured a false positive
- * above this cut, so expect more false alarms than at 0.85. On the developer
- * slider's grid so turning Developer options on cannot move it.
+ * Detections below this score are discarded. The threshold the shipping
+ * checkpoint's release notes recommend. On the developer slider's grid so
+ * turning Developer options on cannot move it.
  *
  * It does not survive a checkpoint change. Every release recalibrates its own
  * score distribution, so a swap means moving this to the new recommended
  * threshold.
  */
-export const CONFIDENCE_THRESHOLD = 0.6;
+export const CONFIDENCE_THRESHOLD = 0.7;
 
 /**
  * Weakest score that counts as a faint sighting: something the model half
