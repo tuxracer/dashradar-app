@@ -44,6 +44,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   roundTripIndicator: false,
   scanIntervalIndicator: false,
   resolutionIndicator: false,
+  showSecondLook: false,
   // On for every driver: a distant vehicle needs the look to clear the
   // threshold, and the look needs the pixels.
   fourKStream: true,

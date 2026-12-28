@@ -76,6 +76,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "showSecondLook",
+    toggle: "toggleShowSecondLook",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "fourKStream",
     toggle: "toggleFourKStream",
     fresh: true,
@@ -204,6 +210,7 @@ describe("SettingsContext", () => {
       roundTripIndicator: false,
       scanIntervalIndicator: false,
       resolutionIndicator: false,
+      showSecondLook: false,
       fourKStream: true,
       secondLook: true,
       sweepScan: true,

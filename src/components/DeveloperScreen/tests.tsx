@@ -75,6 +75,7 @@ const TOGGLE_ROWS: ReadonlyArray<{
   { label: "Round-trip", key: "roundTripIndicator", afterTap: true },
   { label: "Scan interval", key: "scanIntervalIndicator", afterTap: true },
   { label: "Resolution", key: "resolutionIndicator", afterTap: true },
+  { label: "Show second look", key: "showSecondLook", afterTap: true },
   { label: "4K stream", key: "fourKStream", afterTap: false },
   { label: "Second look", key: "secondLook", afterTap: false },
   { label: "Sweep", key: "sweepScan", afterTap: false },

@@ -19,6 +19,11 @@ type ModelViewProps = {
   side?: number;
   /** Registers for each posted frame's picture and how its scan ended. */
   subscribe: (listener: ModelFrameListener) => () => void;
+  /**
+   * Whether this is laid over some other view to show second looks alone: it
+   * covers that view while a look is the scan in hand and is hidden otherwise.
+   */
+  looksOnly?: boolean;
 };
 
 /** The picture on the glass and what has become of its scan. */
@@ -40,7 +45,11 @@ const reducedMotion = () =>
  * posted, and the boxes are drawn only once that same frame is answered, so
  * they are never the last scan's over this one's picture. A second look gets a
  * wave of tiles crossing it for about as long as the last answer took, on rAF
- * only while that scan is out, and not at all under reduced motion.
+ * only while that scan is out, and not at all under reduced motion. Laid over
+ * another view with `looksOnly`, it stays mounted and hidden between looks,
+ * since the picture has to be drawn as the frame is posted, and leaves the
+ * glass when the next ordinary scan is posted, which is what gives the look's
+ * boxes a scan's length on screen.
  */
 export const ModelView = ({
   detections,
@@ -48,6 +57,7 @@ export const ModelView = ({
   center,
   side,
   subscribe,
+  looksOnly = false,
 }: ModelViewProps) => {
   const picture = useRef<HTMLCanvasElement>(null);
   const wave = useRef<HTMLCanvasElement>(null);
@@ -103,10 +113,14 @@ export const ModelView = ({
     isDeepEqual(shown.view.center, center) &&
     shown.view.side === side;
   const region = answered && frame && scanRegionBox(frame, center, side);
+  const hidden = looksOnly && shown?.view.kind !== "look";
   return (
     <div
       data-testid="model-view"
-      className="pointer-events-none absolute inset-0 flex items-center justify-center [container-type:size]"
+      data-hidden={hidden}
+      className={`pointer-events-none absolute inset-0 flex items-center justify-center [container-type:size] ${
+        looksOnly ? "z-30 bg-surface" : ""
+      } ${hidden ? "invisible" : ""}`}
     >
       <div className="relative aspect-square w-[min(100cqw,100cqh)] overflow-hidden">
         <canvas

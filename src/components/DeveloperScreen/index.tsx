@@ -100,6 +100,8 @@ export const DeveloperScreen = ({
     toggleRoundTripIndicator,
     scanIntervalIndicator,
     resolutionIndicator,
+    showSecondLook,
+    toggleShowSecondLook,
     fourKStream,
     toggleFourKStream,
     secondLook,
@@ -216,6 +218,17 @@ export const DeveloperScreen = ({
           description="Shows the time between scans in the status bar."
           on={scanIntervalIndicator}
           onToggle={toggleScanIntervalIndicator}
+        />
+      ),
+    },
+    {
+      key: "showSecondLook",
+      row: (
+        <ToggleRow
+          label="Show second look"
+          description="Fills the screen with each second look as the model reads it."
+          on={showSecondLook}
+          onToggle={toggleShowSecondLook}
         />
       ),
     },

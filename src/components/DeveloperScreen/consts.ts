@@ -45,7 +45,13 @@ export const DEVELOPER_GROUPS: readonly {
   },
   {
     title: "ON THE GLASS",
-    keys: ["viewMode", "cameraPreview", "rawConfidence", "sceneFov"],
+    keys: [
+      "viewMode",
+      "showSecondLook",
+      "cameraPreview",
+      "rawConfidence",
+      "sceneFov",
+    ],
   },
   {
     title: "TRAINING DATA",
