@@ -15,6 +15,8 @@ import {
 } from "@/lib/scenePlacement";
 import {
   CONFIDENCE_LEVELS,
+  RECORDING_MAX_VIDEOS_DEFAULT,
+  RECORDING_MAX_VIDEOS_OPTIONS,
   RECORDING_MINUTES_DEFAULT,
   RECORDING_MINUTES_OPTIONS,
 } from "./consts";
@@ -72,8 +74,10 @@ export type Settings = {
    * is the one camera-to-storage path a driver switches on for themselves.
    */
   recording: boolean;
-  /** Minutes of video kept, constrained to RECORDING_MINUTES_OPTIONS. */
+  /** Minutes one video runs, constrained to RECORDING_MINUTES_OPTIONS. */
   recordingMinutes: number;
+  /** Videos kept at most, constrained to RECORDING_MAX_VIDEOS_OPTIONS. */
+  recordingMaxVideos: number;
   /**
    * Which main view is on the glass. Gated, so a stored "scene" shows the radar
    * view once developer options go off, where no control could switch it back.
@@ -254,6 +258,7 @@ export type SettingsSnapshot = DeveloperOptions & {
   detectionImage: boolean;
   recording: boolean;
   recordingMinutes: number;
+  recordingMaxVideos: number;
   modelIds: readonly string[];
   /** Whether the full-screen settings panel is open. Ephemeral, not persisted. */
   settingsOpen: boolean;
@@ -283,6 +288,8 @@ export type SettingsStore = {
   setSceneFov: (deg: number) => void;
   /** Sets the video length in minutes, snapping to the nearest one offered. */
   setRecordingMinutes: (minutes: number) => void;
+  /** Sets how many videos are kept, snapping to the nearest number offered. */
+  setRecordingMaxVideos: (count: number) => void;
   setRoboflowProject: (project: string) => void;
   setRoboflowApiKey: (apiKey: string) => void;
   /**
@@ -317,6 +324,7 @@ const FIELD_VALIDATORS: {
   detectionImage: isBoolean,
   recording: isBoolean,
   recordingMinutes: isNumber,
+  recordingMaxVideos: isNumber,
   viewMode: isViewMode,
   throttleInference: isBoolean,
   sceneChangeGate: isBoolean,
@@ -384,17 +392,33 @@ export const snapSceneFov = (value: number): number => {
   });
 };
 
+const snapToOption = (
+  value: number,
+  options: readonly number[],
+  fallback: number,
+): number =>
+  Number.isFinite(value)
+    ? options.reduce(
+        (best, option) =>
+          Math.abs(option - value) < Math.abs(best - value) ? option : best,
+        fallback,
+      )
+    : fallback;
+
 /**
  * Snaps to the nearest video length on offer. A non-finite input resolves to
  * the default, so a corrupt stored value cannot ask for an unbounded recording.
  */
-export const snapRecordingMinutes = (value: number): number => {
-  if (!Number.isFinite(value)) {
-    return RECORDING_MINUTES_DEFAULT;
-  }
-  return RECORDING_MINUTES_OPTIONS.reduce<number>(
-    (best, minutes) =>
-      Math.abs(minutes - value) < Math.abs(best - value) ? minutes : best,
-    RECORDING_MINUTES_DEFAULT,
+export const snapRecordingMinutes = (value: number): number =>
+  snapToOption(value, RECORDING_MINUTES_OPTIONS, RECORDING_MINUTES_DEFAULT);
+
+/**
+ * Snaps to the nearest number of kept videos on offer, for the same reason:
+ * a corrupt stored value must not ask to keep video without limit.
+ */
+export const snapRecordingMaxVideos = (value: number): number =>
+  snapToOption(
+    value,
+    RECORDING_MAX_VIDEOS_OPTIONS,
+    RECORDING_MAX_VIDEOS_DEFAULT,
   );
-};

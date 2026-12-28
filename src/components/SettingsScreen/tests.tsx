@@ -227,6 +227,8 @@ describe("SettingsScreen", () => {
     expect(stored("recording")).toBe(true);
     await user.click(screen.getByRole("button", { name: "10 MIN" }));
     expect(stored("recordingMinutes")).toBe(10);
+    await user.click(screen.getByRole("button", { name: "3" }));
+    expect(stored("recordingMaxVideos")).toBe(3);
     await user.click(screen.getByText("Record video"));
     expect(screen.queryByText("Video length")).not.toBeInTheDocument();
   });

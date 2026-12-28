@@ -45,21 +45,21 @@ export const pickMimeType = (
 
 /**
  * Which kept clips to delete before a new one starts, given them oldest first.
- * Walking back from the newest, clips are kept until they cover `keepMs`, so
- * what remains always reaches at least that far back however the drive was
- * cut into clips. An empty clip is never worth keeping.
+ * The newest are kept, one fewer than `maxVideos`, because the clip about to
+ * start is the last of them. An empty clip is never worth keeping, and does
+ * not take a place.
  */
 export const segmentsToPrune = (
   segments: readonly RecordedSegment[],
-  keepMs: number,
+  maxVideos: number,
 ): number[] => {
   const doomed: number[] = [];
-  let coveredMs = 0;
+  let kept = 0;
   for (const segment of [...segments].reverse()) {
-    if (segment.bytes === 0 || coveredMs >= keepMs) {
+    if (segment.bytes === 0 || kept >= maxVideos - 1) {
       doomed.push(segment.id);
     } else {
-      coveredMs += segment.durationMs;
+      kept += 1;
     }
   }
   return doomed;
@@ -137,13 +137,14 @@ const downloadBlob = (blob: Blob, name: string): void => {
  * Records the camera as a rolling window of video kept on the device. The
  * window is a chain of self-contained clips, because a recording cannot have
  * its beginning trimmed: each clip runs for the chosen length, and starting one
- * deletes whatever the clips before it no longer need to cover that length.
+ * deletes the oldest so that no more than the chosen number are kept.
  * It records the camera's own stream rather than a copy, so the camera being
  * stopped is what ends a recording and nothing here can hold it open.
  */
 export const createDriveRecorder = ({
   store,
   minutes,
+  maxVideos,
   createRecorder = (stream, options) => new MediaRecorder(stream, options),
   isTypeSupported = (mimeType) =>
     typeof MediaRecorder !== "undefined" &&
@@ -154,6 +155,7 @@ export const createDriveRecorder = ({
   const stream$ = new BehaviorSubject<MediaStream | undefined>(undefined);
   const enabled$ = new BehaviorSubject(false);
   const minutes$ = new BehaviorSubject(minutes);
+  const maxVideos$ = new BehaviorSubject(maxVideos);
   /** Bumped to abandon the clip in progress and start another. */
   const restart$ = new BehaviorSubject(0);
   /** A write that failed, which can be a clip's last piece landing after it ended. */
@@ -163,7 +165,7 @@ export const createDriveRecorder = ({
   /**
    * Every store write, one after another. The order is load-bearing twice
    * over: a clip is registered before its first piece, and the clip before it
-   * has its final length on record before that length decides what to delete.
+   * has its last piece on record before the count decides what to delete.
    */
   let writes: Promise<unknown> = Promise.resolve();
   const enqueue = (write: () => Promise<unknown>) => {
@@ -197,7 +199,7 @@ export const createDriveRecorder = ({
       enqueue(async () => {
         const kept = await store.list();
         await Promise.all(
-          segmentsToPrune(kept, keepMs).map((id) => store.remove(id)),
+          segmentsToPrune(kept, maxVideos$.value).map((id) => store.remove(id)),
         );
         await store.begin({ ...segment });
       });
@@ -343,6 +345,9 @@ export const createDriveRecorder = ({
     },
     setMinutes: (next) => {
       minutes$.next(next);
+    },
+    setMaxVideos: (next) => {
+      maxVideos$.next(next);
     },
     list,
     read: (id) => store.read(id),

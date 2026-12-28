@@ -37,8 +37,10 @@ export type RecorderLike = Pick<
 
 export type DriveRecorderOptions = {
   store: RecordingStore;
-  /** Minutes of video kept until setMinutes says otherwise. */
+  /** Minutes one clip runs until setMinutes says otherwise. */
   minutes: number;
+  /** Clips kept at most until setMaxVideos says otherwise. */
+  maxVideos: number;
   /** Test seam: defaults to a real MediaRecorder. */
   createRecorder?: (
     stream: MediaStream,
@@ -65,6 +67,8 @@ export type DriveRecorder = {
   setEnabled: (enabled: boolean) => void;
   /** Applies from the next clip, so a change never cuts the one in progress. */
   setMinutes: (minutes: number) => void;
+  /** Applies when the next clip starts, which is when older ones are deleted. */
+  setMaxVideos: (maxVideos: number) => void;
   /** The clips kept on the device, oldest first. */
   list: () => Promise<RecordedSegment[]>;
   /** One kept clip's video, for playing it, or undefined once it is gone. */

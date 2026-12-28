@@ -38,6 +38,7 @@ const fakeRecorder = (
     setStream: vi.fn(),
     setEnabled: vi.fn(),
     setMinutes: vi.fn(),
+    setMaxVideos: vi.fn(),
     list: vi.fn(async () => clips),
     read: vi.fn(async () => new Blob(["video"])),
     save: vi.fn(async () => clips.length),

@@ -11,7 +11,10 @@ import { useSettings } from "@/context/SettingsContext";
 import { createDriveRecorder } from "@/lib/driveRecorder";
 import type { DriveRecorder, RecorderSnapshot } from "@/lib/driveRecorder";
 import { createIndexedDbRecordingStore } from "@/lib/recordingStore";
-import { RECORDING_MINUTES_DEFAULT } from "@/lib/settingsStore";
+import {
+  RECORDING_MAX_VIDEOS_DEFAULT,
+  RECORDING_MINUTES_DEFAULT,
+} from "@/lib/settingsStore";
 
 /** What useRecording() exposes: the recorder's snapshot plus its actions. */
 export type RecordingContextValue = RecorderSnapshot & {
@@ -41,18 +44,19 @@ const createDefaultRecorder = () =>
   createDriveRecorder({
     store: createIndexedDbRecordingStore(),
     minutes: RECORDING_MINUTES_DEFAULT,
+    maxVideos: RECORDING_MAX_VIDEOS_DEFAULT,
   });
 
 /**
  * Thin React adapter over the drive recorder: mirrors its snapshot and pushes
- * in the two recording settings. The recorder is switched off rather than
+ * in the recording settings. The recorder is switched off rather than
  * destroyed on unmount, so a StrictMode remount gets a working one back.
  */
 export const RecordingProvider = ({
   children,
   createRecorder = createDefaultRecorder,
 }: RecordingProviderProps) => {
-  const { recording, recordingMinutes } = useSettings();
+  const { recording, recordingMinutes, recordingMaxVideos } = useSettings();
   const [recorder] = useState(createRecorder);
   const snapshot = useSyncExternalStore(
     recorder.subscribe,
@@ -62,6 +66,10 @@ export const RecordingProvider = ({
   useEffect(() => {
     recorder.setMinutes(recordingMinutes);
   }, [recorder, recordingMinutes]);
+
+  useEffect(() => {
+    recorder.setMaxVideos(recordingMaxVideos);
+  }, [recorder, recordingMaxVideos]);
 
   useEffect(() => {
     recorder.setEnabled(recording);

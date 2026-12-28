@@ -4,6 +4,7 @@ import { ClipPlayer } from "@/components/ClipPlayer";
 import { ToggleRow } from "@/components/ToggleRow";
 import { useRecording } from "@/context/RecordingContext";
 import {
+  RECORDING_MAX_VIDEOS_OPTIONS,
   RECORDING_MINUTES_OPTIONS,
   useSettings,
 } from "@/context/SettingsContext";
@@ -20,6 +21,52 @@ export * from "./consts";
 
 const ACTION_CLASS =
   "flex h-14 flex-1 items-center justify-center rounded-xl border border-white/25 px-5 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] disabled:opacity-30 motion-reduce:transition-none";
+
+type OptionRowProps = {
+  label: string;
+  description: string;
+  options: readonly number[];
+  selected: number;
+  onSelect: (option: number) => void;
+  optionLabel: (option: number) => string;
+};
+
+/** A setting picked from a few numbers, each one a button wide enough to hit. */
+const OptionRow = ({
+  label,
+  description,
+  options,
+  selected,
+  onSelect,
+  optionLabel,
+}: OptionRowProps) => (
+  // Stacked in portrait, where four buttons do not fit beside a label.
+  <div className="flex min-h-16 animate-rise-in flex-col gap-3 py-4 motion-reduce:animate-none sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+    <span className="flex flex-col gap-1">
+      <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+        {label}
+      </span>
+      <span className="text-sm font-medium text-white/45">{description}</span>
+    </span>
+    <div className="flex gap-2">
+      {options.map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={selected === option}
+          onClick={() => onSelect(option)}
+          className={`h-14 flex-1 rounded-xl text-base font-semibold tracking-[0.12em] transition-colors motion-reduce:transition-none sm:w-20 sm:flex-none ${
+            selected === option
+              ? "bg-hud-amber text-surface"
+              : "bg-white/10 text-white/70"
+          }`}
+        >
+          {optionLabel(option)}
+        </button>
+      ))}
+    </div>
+  </div>
+);
 
 type RecordingScreenProps = {
   onClose: () => void;
@@ -42,8 +89,14 @@ export const RecordingScreen = ({
   onClose,
   videoFirst = false,
 }: RecordingScreenProps) => {
-  const { recording, toggleRecording, recordingMinutes, setRecordingMinutes } =
-    useSettings();
+  const {
+    recording,
+    toggleRecording,
+    recordingMinutes,
+    setRecordingMinutes,
+    recordingMaxVideos,
+    setRecordingMaxVideos,
+  } = useSettings();
   const recorder = useRecording();
   const listKept = recorder?.listKept;
   const status = recorder?.status;
@@ -108,7 +161,7 @@ export const RecordingScreen = ({
         <div className="mx-auto flex w-full max-w-2xl flex-col divide-y divide-white/10">
           <ToggleRow
             label="Record video"
-            description="Keeps the last few minutes of your drive."
+            description="Keeps the last part of your drive as video."
             on={recording}
             onToggle={toggleRecording}
           />
@@ -123,34 +176,25 @@ export const RecordingScreen = ({
           )}
 
           {recording && (
-            // Stacked in portrait, where four buttons do not fit beside a label.
-            <div className="flex min-h-16 animate-rise-in flex-col gap-3 py-4 motion-reduce:animate-none sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-              <span className="flex flex-col gap-1">
-                <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
-                  Video length
-                </span>
-                <span className="text-sm font-medium text-white/45">
-                  Older video is erased as you drive.
-                </span>
-              </span>
-              <div className="flex gap-2">
-                {RECORDING_MINUTES_OPTIONS.map((minutes) => (
-                  <button
-                    key={minutes}
-                    type="button"
-                    aria-pressed={recordingMinutes === minutes}
-                    onClick={() => setRecordingMinutes(minutes)}
-                    className={`h-14 flex-1 rounded-xl text-base font-semibold tracking-[0.12em] transition-colors motion-reduce:transition-none sm:w-20 sm:flex-none ${
-                      recordingMinutes === minutes
-                        ? "bg-hud-amber text-surface"
-                        : "bg-white/10 text-white/70"
-                    }`}
-                  >
-                    {minutes} MIN
-                  </button>
-                ))}
-              </div>
-            </div>
+            <OptionRow
+              label="Video length"
+              description="How long each saved video runs."
+              options={RECORDING_MINUTES_OPTIONS}
+              selected={recordingMinutes}
+              onSelect={setRecordingMinutes}
+              optionLabel={(minutes) => `${minutes} MIN`}
+            />
+          )}
+
+          {recording && (
+            <OptionRow
+              label="Videos saved"
+              description="The oldest is erased to make room."
+              options={RECORDING_MAX_VIDEOS_OPTIONS}
+              selected={recordingMaxVideos}
+              onSelect={setRecordingMaxVideos}
+              optionLabel={String}
+            />
           )}
         </div>
 

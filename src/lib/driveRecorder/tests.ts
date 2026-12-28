@@ -100,7 +100,7 @@ const fakeStream = () => {
 /** Lets the store's queued writes settle. */
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve));
 
-const mount = (minutes = 1) => {
+const mount = (minutes = 1, maxVideos = 2) => {
   const memory = memoryStore();
   const recorders: FakeRecorder[] = [];
   let clock = 1_000_000;
@@ -108,6 +108,7 @@ const mount = (minutes = 1) => {
   const recorder = createDriveRecorder({
     store: memory.store,
     minutes,
+    maxVideos,
     createRecorder: () => {
       const created = new FakeRecorder();
       recorders.push(created);
@@ -148,21 +149,22 @@ describe("segmentsToPrune", () => {
     durationMs: minutes * MS_PER_MINUTE,
   });
 
-  it("keeps the newest clips until they cover the length", () => {
+  it("leaves room for the clip about to start", () => {
     const kept = [clip(1, 5), clip(2, 5), clip(3, 5)];
-    expect(segmentsToPrune(kept, 5 * MS_PER_MINUTE)).toEqual([2, 1]);
+    expect(segmentsToPrune(kept, 3)).toEqual([1]);
+    expect(segmentsToPrune(kept, 2)).toEqual([2, 1]);
+    expect(segmentsToPrune(kept, 5)).toEqual([]);
   });
 
-  // A drive cut into short clips by restarts must not lose footage that is
-  // still inside the window just because it is several clips back.
-  it("keeps as many short clips as it takes to cover the length", () => {
-    const kept = [clip(1, 4), clip(2, 2), clip(3, 2), clip(4, 2)];
-    expect(segmentsToPrune(kept, 5 * MS_PER_MINUTE)).toEqual([1]);
+  // An empty clip is deleted anyway, so counting it would cost a real one.
+  it("does not count an empty clip against the number kept", () => {
+    const kept = [clip(1, 5), clip(2, 5), clip(3, 0, 0)];
+    expect(segmentsToPrune(kept, 3)).toEqual([3]);
   });
 
   it("drops an empty clip wherever it sits", () => {
     const kept = [clip(1, 1), clip(2, 0, 0)];
-    expect(segmentsToPrune(kept, 5 * MS_PER_MINUTE)).toEqual([2]);
+    expect(segmentsToPrune(kept, 5)).toEqual([2]);
   });
 });
 
@@ -197,6 +199,7 @@ describe("createDriveRecorder", () => {
     const recorder = createDriveRecorder({
       store: memoryStore().store,
       minutes: 1,
+      maxVideos: 2,
       createRecorder: () => new FakeRecorder(),
       isTypeSupported: () => false,
     });
@@ -247,11 +250,29 @@ describe("createDriveRecorder", () => {
     expect(chunks.get(first)).toHaveLength(PIECES_PER_MINUTE + 1);
   });
 
-  it("keeps one full clip behind the one in progress and deletes the rest", async () => {
-    const { recorder, piece, segments } = mount(1);
+  it("never keeps more clips than the number chosen, the one in progress included", async () => {
+    const { recorder, piece, segments } = mount(1, 3);
     recorder.setEnabled(true);
     recorder.setStream(fakeStream().stream);
-    for (let index = 0; index < PIECES_PER_MINUTE * 3; index += 1) {
+    for (let index = 0; index < PIECES_PER_MINUTE * 6; index += 1) {
+      piece();
+      await settle();
+      expect(segments.size).toBeLessThanOrEqual(3);
+    }
+    expect(segments.size).toBe(3);
+  });
+
+  it("deletes down to a smaller number when the next clip starts", async () => {
+    const { recorder, piece, segments } = mount(1, 3);
+    recorder.setEnabled(true);
+    recorder.setStream(fakeStream().stream);
+    for (let index = 0; index < PIECES_PER_MINUTE * 2.5; index += 1) {
+      piece();
+      await settle();
+    }
+    expect(segments.size).toBe(3);
+    recorder.setMaxVideos(2);
+    for (let index = 0; index < PIECES_PER_MINUTE; index += 1) {
       piece();
       await settle();
     }

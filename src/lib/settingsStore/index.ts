@@ -20,6 +20,7 @@ import type {
 import {
   isPersistedSettings,
   snapConfidence,
+  snapRecordingMaxVideos,
   snapRecordingMinutes,
   snapSceneFov,
 } from "./types";
@@ -86,6 +87,7 @@ export const loadSettings = (): Settings => {
           : CONFIDENCE_THRESHOLD,
       sceneFov: snapSceneFov(merged.sceneFov),
       recordingMinutes: snapRecordingMinutes(merged.recordingMinutes),
+      recordingMaxVideos: snapRecordingMaxVideos(merged.recordingMaxVideos),
     };
     // Each migration runs for blobs older than the version that introduced
     // it, so a later one never re-runs an earlier one over choices made since.
@@ -172,6 +174,7 @@ export const createSettingsStore = (): SettingsStore => {
     detectionImage: stored.detectionImage,
     recording: stored.recording,
     recordingMinutes: stored.recordingMinutes,
+    recordingMaxVideos: stored.recordingMaxVideos,
     modelIds: stored.modelIds,
     settingsOpen,
     settingsEntry,
@@ -221,6 +224,9 @@ export const createSettingsStore = (): SettingsStore => {
     },
     setRecordingMinutes: (minutes) => {
       update({ recordingMinutes: snapRecordingMinutes(minutes) });
+    },
+    setRecordingMaxVideos: (count) => {
+      update({ recordingMaxVideos: snapRecordingMaxVideos(count) });
     },
     setRoboflowProject: (project) => {
       update({ roboflowProject: project });

@@ -15,6 +15,7 @@ export {
   isPersistedSettings,
   isViewMode,
   snapConfidence,
+  snapRecordingMaxVideos,
   snapRecordingMinutes,
   snapSceneFov,
 } from "@/lib/settingsStore";
@@ -32,6 +33,8 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleRecording: () => void;
   /** Sets the video length in minutes, snapping to the nearest one offered. */
   setRecordingMinutes: (minutes: number) => void;
+  /** Sets how many videos are kept, snapping to the nearest number offered. */
+  setRecordingMaxVideos: (count: number) => void;
   toggleThrottleInference: () => void;
   toggleSceneChangeGate: () => void;
   /** Sets the main view (radar brackets or 3D scene). */

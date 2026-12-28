@@ -33,6 +33,12 @@ export const RECORDING_MINUTES_OPTIONS = [1, 3, 5, 10] as const;
 /** How much video is kept until someone picks another length. */
 export const RECORDING_MINUTES_DEFAULT = 5;
 
+/** How many saved videos the recording screen offers to keep. */
+export const RECORDING_MAX_VIDEOS_OPTIONS = [2, 3, 5, 10] as const;
+
+/** How many videos are kept until someone picks another number. */
+export const RECORDING_MAX_VIDEOS_DEFAULT = 5;
+
 /**
  * What the developer options report while the master switch is off: nothing extra
  * on the glass, every safeguard in place, and the scan sweeping the whole frame. The confidence floor is
@@ -79,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
   detectionImage: false,
   recording: false,
   recordingMinutes: RECORDING_MINUTES_DEFAULT,
+  recordingMaxVideos: RECORDING_MAX_VIDEOS_DEFAULT,
   modelIds: [DEFAULT_MODEL.id],
   ...DEVELOPER_OPTIONS_OFF,
 };

@@ -7,10 +7,12 @@ import {
 } from "@/lib/scenePlacement";
 import {
   createSettingsStore,
+  RECORDING_MAX_VIDEOS_OPTIONS,
   RECORDING_MINUTES_DEFAULT,
   RECORDING_MINUTES_OPTIONS,
   SETTINGS_VERSION,
   SETTINGS_VERSION_SWEEP_ON,
+  snapRecordingMaxVideos,
   snapRecordingMinutes,
   snapSceneFov,
   STORAGE_KEY,
@@ -258,5 +260,19 @@ describe("snapRecordingMinutes", () => {
     expect(RECORDING_MINUTES_OPTIONS).toContain(
       store.getSnapshot().recordingMinutes,
     );
+  });
+});
+
+describe("snapRecordingMaxVideos", () => {
+  // Nothing else bounds how much video is kept, so a corrupt blob must not
+  // reach the recorder as a number nobody could have picked.
+  it("snaps a stored number of videos on load", () => {
+    for (const recordingMaxVideos of [9_000, 0, -3]) {
+      const store = mountStore({ recording: true, recordingMaxVideos });
+      expect(RECORDING_MAX_VIDEOS_OPTIONS).toContain(
+        store.getSnapshot().recordingMaxVideos,
+      );
+    }
+    expect(RECORDING_MAX_VIDEOS_OPTIONS).toContain(snapRecordingMaxVideos(NaN));
   });
 });

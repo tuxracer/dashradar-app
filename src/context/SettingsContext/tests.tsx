@@ -205,6 +205,7 @@ describe("SettingsContext", () => {
       detectionImage: false,
       recording: false,
       recordingMinutes: DEFAULT_SETTINGS.recordingMinutes,
+      recordingMaxVideos: DEFAULT_SETTINGS.recordingMaxVideos,
       throttleInference: true,
       sceneChangeGate: true,
       confidenceThreshold: DEVELOPER_OPTIONS_OFF.confidenceThreshold,
