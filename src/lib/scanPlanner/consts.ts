@@ -31,7 +31,7 @@ export const MIN_LOOK_GAIN = 1.5;
 export const REJECTED_LOOK_MS = 10_000;
 
 /**
- * How close to a rejected spot a new weak sighting must be to count as the same
+ * How close to a rejected spot a new sighting must be to count as the same
  * one, as a fraction of the frame's short edge.
  */
 export const REJECTED_LOOK_RADIUS = 0.08;

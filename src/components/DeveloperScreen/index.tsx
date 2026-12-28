@@ -425,7 +425,7 @@ export const DeveloperScreen = ({
       row: (
         <ToggleRow
           label="Second look"
-          description="Rescans a weak sighting up close at full detail."
+          description="Rescans every sighting up close at full detail."
           on={secondLook}
           onToggle={toggleSecondLook}
         />
