@@ -160,6 +160,10 @@ export type UploadLog = {
    * among the ids given, oldest first.
    */
   missing: (held: ReadonlySet<string>) => Promise<number[]>;
+  /** Every entry whose file name starts with the given text. */
+  named: (
+    prefix: string,
+  ) => Promise<Pick<LoggedUpload, "seq" | "project" | "imageId">[]>;
   get: (seq: number) => Promise<LoggedUpload | undefined>;
   /** Record that an entry's frame now sits in another project, under a new id. */
   relocate: (seq: number, project: string, imageId: string) => Promise<void>;

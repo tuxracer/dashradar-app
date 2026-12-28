@@ -110,6 +110,10 @@ const memoryLog = (): UploadLog & {
       [...held]
         .filter(([, entry]) => isMissing(entry, heldIds))
         .map(([seq]) => seq),
+    named: async (prefix) =>
+      [...held]
+        .filter(([, entry]) => entry.name.startsWith(prefix))
+        .map(([seq, { project, imageId }]) => ({ seq, project, imageId })),
     get: async (seq) => {
       const entry = held.get(seq);
       return entry && { ...entry, seq };
@@ -663,6 +667,9 @@ describe("createRoboflowUploader", () => {
       missing: async () => {
         throw new Error("quota");
       },
+      named: async () => {
+        throw new Error("quota");
+      },
       get: async () => {
         throw new Error("quota");
       },
@@ -899,6 +906,52 @@ describe("createRoboflowUploader", () => {
       ["hand-look1.jpg", "drawn"],
       ["hand.jpg", "drawn"],
     ]);
+  });
+
+  it("replaces the close-ups of an earlier drawing when the frame is drawn on again", async () => {
+    const built = harness(ok, undefined, 2_000);
+    built.uploader.setTarget(TARGET);
+    built.uploader.setAsking(false);
+    built.uploader.accept(saved("hand.jpg", "manual"));
+    await settle();
+    const [held] = (await built.uploader.readLog(1)).entries;
+    await built.uploader.annotate(held, [
+      { xmin: 0.5, ymin: 0.5, xmax: 0.55, ymax: 0.54 },
+    ]);
+    await settle();
+    const landed = (await built.uploader.readLog(10)).entries;
+    const frame = landed.find(({ name }) => name === "hand.jpg");
+    const closeUp = landed.find(({ name }) => name === "hand-look1.jpg");
+    built.calls.length = 0;
+    expect(
+      frame &&
+        (await built.uploader.annotate(frame, [
+          { xmin: 0.2, ymin: 0.2, xmax: 0.25, ymax: 0.24 },
+        ])),
+    ).toBe("requeued");
+    await settle();
+    const deleted = built.calls
+      .filter(({ init }) => init.method === "DELETE")
+      .flatMap(
+        ({ init }) =>
+          (JSON.parse(String(init.body)) as { images: string[] }).images,
+      );
+    expect(deleted).toContain(closeUp?.imageId);
+    // The old close-up is gone before the new one is sent.
+    const order = built.calls.map(({ url, init }) =>
+      init.method === "DELETE"
+        ? "delete"
+        : url.pathname.endsWith("/upload")
+          ? String((init.body as FormData).get("name"))
+          : "annotate",
+    );
+    expect(order.lastIndexOf("delete")).toBeLessThan(
+      order.indexOf("hand-look1.jpg"),
+    );
+    const names = (await built.uploader.readLog(10)).entries.map(
+      ({ name }) => name,
+    );
+    expect(names.toSorted()).toEqual(["hand-look1.jpg", "hand.jpg"]);
   });
 
   it("sends no close-up for a box the full picture already shows large", async () => {

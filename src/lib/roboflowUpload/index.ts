@@ -894,6 +894,33 @@ export const createIndexedDbUploadLog = (): UploadLog => {
         };
       });
     },
+    named: async (prefix) => {
+      const entries = await store("readonly");
+      return new Promise((resolve, reject) => {
+        const found: Pick<LoggedUpload, "seq" | "project" | "imageId">[] = [];
+        const walk = entries.openCursor();
+        walk.onerror = () => {
+          reject(walk.error ?? new Error("IndexedDB request failed"));
+        };
+        walk.onsuccess = () => {
+          const cursor = walk.result;
+          if (!cursor) {
+            resolve(found);
+            return;
+          }
+          const value: unknown = cursor.value;
+          if (
+            isUploadLogEntry(value) &&
+            typeof cursor.key === "number" &&
+            value.name.startsWith(prefix)
+          ) {
+            const { project, imageId } = value;
+            found.push({ seq: cursor.key, project, imageId });
+          }
+          cursor.continue();
+        };
+      });
+    },
     get: async (seq) => {
       const held: unknown = await idbRequest(
         (await store("readonly")).get(seq),
@@ -1350,6 +1377,26 @@ export const createRoboflowUploader = ({
         const queueLooks = async () => {
           const stem = entry.name.replace(/\.[^.]+$/, "");
           const looks = drawnLooks(boxes, size);
+          // The close-ups of an earlier drawing show boxes that have since
+          // moved. Deleted before the new ones are queued, never after:
+          // Roboflow answers an upload of a picture it still holds with the
+          // image about to be deleted. One it will not let go stays logged.
+          const stale = await log.named(`${stem}-look`).catch(() => []);
+          for (const old of stale) {
+            const place = parseRoboflowProject(old.project);
+            try {
+              if (target && place && old.imageId !== undefined) {
+                await deleteImage(
+                  fetchFn,
+                  { ...target, ...place },
+                  old.imageId,
+                );
+              }
+              await log.remove(old.seq);
+            } catch {
+              // Left on Roboflow and in the log, to be deleted by hand.
+            }
+          }
           for (const [index, look] of looks.entries()) {
             try {
               const cut = await crop(original.image, look.center, look.side);
