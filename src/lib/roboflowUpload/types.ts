@@ -41,12 +41,17 @@ export type Rating = Verdict | "unrated" | "drawn";
 const RATINGS: readonly Rating[] = ["correct", "wrong", "unrated", "drawn"];
 
 /**
- * How a queued frame ended: it reached Roboflow, or Roboflow refused it for
- * good and it was dropped.
+ * Where a logged frame stands: it reached Roboflow, Roboflow refused it for
+ * good and it was dropped, or it was saved by hand and is held on the device
+ * until boxes are drawn on it. A held frame has not been sent anywhere.
  */
-export type UploadOutcome = "uploaded" | "refused";
+export type UploadOutcome = "uploaded" | "refused" | "held";
 
-const UPLOAD_OUTCOMES: readonly UploadOutcome[] = ["uploaded", "refused"];
+const UPLOAD_OUTCOMES: readonly UploadOutcome[] = [
+  "uploaded",
+  "refused",
+  "held",
+];
 
 /** One finished upload, as the on-device log keeps it. */
 export type UploadLogEntry = {
@@ -371,8 +376,9 @@ export type RoboflowUploader = {
    */
   accept: (saved: SavedCapture) => boolean;
   /**
-   * Whether a frame saved by hand is held for a verdict. Off, which is how it
-   * starts, those upload unlabeled. A detection is held either way.
+   * Whether a frame saved by hand is asked about. Off, which is how it
+   * starts, those go straight to the log, held. A detection is asked about
+   * either way.
    */
   setAsking: (asking: boolean) => void;
   /** Label every detection waiting for a verdict and queue it. */
@@ -405,11 +411,13 @@ export type RoboflowUploader = {
    * Label a logged frame with boxes drawn over it by hand, as fractions of
    * the picture that was sent, replacing whatever it was labeled with. Lands
    * the way a changed rating does, and needs the kept picture either way,
-   * since the annotation is written in that picture's pixels.
+   * since the annotation is written in that picture's pixels. A held frame
+   * is sent for the first time, with the boxes on it.
    */
   annotate: (
     entry: Pick<
       LoggedUpload,
+      | "outcome"
       | "seq"
       | "name"
       | "project"
@@ -423,10 +431,11 @@ export type RoboflowUploader = {
   ) => Promise<RateOutcome>;
   /**
    * Delete a logged frame from its Roboflow project, then from the log.
-   * Resolves to why it failed, or undefined once Roboflow has let it go.
+   * Resolves to why it failed, or undefined once Roboflow has let it go. A
+   * held frame, which Roboflow never had, only leaves the log.
    */
   remove: (
-    entry: Pick<LoggedUpload, "seq" | "project" | "imageId">,
+    entry: Pick<LoggedUpload, "outcome" | "seq" | "project" | "imageId">,
   ) => Promise<UploadFailure | undefined>;
   /**
    * A page of every image in the project, from Roboflow, not from this

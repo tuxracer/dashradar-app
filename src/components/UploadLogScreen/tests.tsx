@@ -135,6 +135,19 @@ describe("ratingsOfferedFor", () => {
       ),
     ).toEqual([]);
   });
+
+  it("offers no verdict for a frame held on the phone, which only boxes can send", () => {
+    expect(
+      ratingsOfferedFor(
+        entry(1, {
+          outcome: "held",
+          imageId: undefined,
+          rating: "unrated",
+          original: true,
+        }),
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("frameOffsetPercent", () => {

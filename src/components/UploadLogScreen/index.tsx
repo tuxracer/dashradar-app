@@ -38,6 +38,9 @@ import {
   LOG_PAGE_SIZE,
   LOG_STAGGER_TILES,
   RATE_FAILED_TEXT,
+  HELD_DELETE_CONFIRM_MESSAGE,
+  HELD_SENT_TEXT,
+  HELD_TEXT,
   REFUSED_TEXT,
   COPY_DONE_TEXT,
   COPY_STOPPED_TEXT,
@@ -81,6 +84,9 @@ const toneOf = ({ outcome, rating }: LoggedUpload): string => {
   if (outcome === "refused") {
     return "text-red-500";
   }
+  if (outcome === "held") {
+    return "text-white";
+  }
   if (rating === "correct" || rating === "drawn") {
     return "text-hud-amber";
   }
@@ -115,16 +121,20 @@ type MarkProps = {
 
 /** The icon for how a frame ended: its rating, or that it was refused. */
 const Mark = ({ frame, className, strokeWidth }: MarkProps) => {
-  const Rated = RATING_ICON[frame.rating];
-  return frame.outcome === "refused" ? (
-    <CloudOff className={className} strokeWidth={strokeWidth} />
-  ) : (
-    <Rated className={className} strokeWidth={strokeWidth} />
-  );
+  if (frame.outcome === "refused") {
+    return <CloudOff className={className} strokeWidth={strokeWidth} />;
+  }
+  // A held frame wears the mark of the one thing left to do to it.
+  const Rated = frame.outcome === "held" ? PenLine : RATING_ICON[frame.rating];
+  return <Rated className={className} strokeWidth={strokeWidth} />;
 };
 
-const labelOf = ({ outcome, rating }: LoggedUpload): string =>
-  outcome === "refused" ? REFUSED_TEXT : RATING_TEXT[rating];
+const labelOf = ({ outcome, rating }: LoggedUpload): string => {
+  if (outcome === "held") {
+    return HELD_TEXT;
+  }
+  return outcome === "refused" ? REFUSED_TEXT : RATING_TEXT[rating];
+};
 
 /** The boxes a frame is shown with: the ones drawn by hand, if any were. */
 const boxesShown = (frame: LoggedUpload): readonly NormalizedBox[] =>
@@ -360,10 +370,12 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   const focus = selected && boxesShown(selected)[0];
   const offered = selected && upload?.active ? ratingsOfferedFor(selected) : [];
   const ratable = offered.length > 0;
+  // A held frame is only on this phone, so it has no image id to delete by.
+  const held = selected?.outcome === "held";
   const deletable =
     selected !== undefined &&
-    selected.outcome === "uploaded" &&
-    selected.imageId !== undefined &&
+    (held ||
+      (selected.outcome === "uploaded" && selected.imageId !== undefined)) &&
     (upload?.active ?? false);
   // Drawn boxes are written in the kept picture's pixels, so one is needed.
   const drawable = deletable && selected.original === true;
@@ -396,8 +408,9 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     send(
       upload.annotateLogged(selected, boxes).then((outcome) => {
         const done = outcome === "rated" || outcome === "requeued";
+        const sent = held ? HELD_SENT_TEXT : done && DRAW_DONE_TEXT[outcome];
         setToast({
-          text: done ? DRAW_DONE_TEXT[outcome] : DRAW_FAILED_TEXT,
+          text: done && sent ? sent : DRAW_FAILED_TEXT,
           failed: !done,
         });
         // Left open on a failure, so the boxes are there to send again.
@@ -408,7 +421,13 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     );
   };
   const remove = () => {
-    if (!upload || !selected || !window.confirm(DELETE_CONFIRM_MESSAGE)) {
+    if (
+      !upload ||
+      !selected ||
+      !window.confirm(
+        held ? HELD_DELETE_CONFIRM_MESSAGE : DELETE_CONFIRM_MESSAGE,
+      )
+    ) {
       return;
     }
     send(

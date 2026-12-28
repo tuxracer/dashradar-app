@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { CloudUpload, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { PenLine, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useSampleUpload } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
 import { offerCutoutRegion, VERDICT_OFFER_MS } from "@/lib/roboflowUpload";
 import type { Verdict } from "@/lib/roboflowUpload";
 import {
   CANCEL_WORD,
-  UPLOAD_WORD,
+  SAVE_WORD,
   VERDICT_CONFIRM_MS,
   VERDICT_PICTURE_MAX_SIDE_PX,
 } from "./consts";
@@ -81,8 +81,8 @@ const CountdownFill = ({
  * wrong and sends the frame as holding nothing; anywhere on the right says it
  * was right and sends it with the model's boxes. No tap is taken as wrong, and
  * that half fills up as the time for it runs out. A frame with nothing
- * detected, saved by hand, turns the right half into UPLOAD, which sends it as
- * it is and is what no tap is taken as. Half a screen is a target a
+ * detected, saved by hand, turns the right half into SAVE, which keeps it on
+ * the phone for its boxes to be drawn and is what no tap is taken as. Half a screen is a target a
  * hand finds without a look. Between them sits the picture being asked about,
  * which lets taps through to the half under it. Cancel, at the bottom where
  * the halves meet, throws the waiting frames away unsent; it is kept small
@@ -151,7 +151,7 @@ export const VerdictButtons = () => {
     return null;
   }
   // Nothing was detected in the frame being asked about: there are no boxes
-  // to be right about, so the other answer is to upload it as it is.
+  // to be right about, so the other answer is to keep it for drawing them.
   const bare = chosen?.bare ?? offered?.detections.length === 0;
   // The score of the detection the picture is cut around, which is the
   // strongest one in the frame.
@@ -169,8 +169,8 @@ export const VerdictButtons = () => {
       {HALVES.filter(
         ({ verdict }) => !chosen || verdict === chosen.verdict,
       ).map(({ verdict, Icon, word, place, idle, lit, fill }) => {
-        const uploads = bare && verdict === "correct";
-        const Shown = uploads ? CloudUpload : Icon;
+        const saves = bare && verdict === "correct";
+        const Shown = saves ? PenLine : Icon;
         return (
           <button
             key={verdict}
@@ -197,7 +197,7 @@ export const VerdictButtons = () => {
             <span className="relative flex flex-col items-center gap-[2vh]">
               <Shown className="size-[min(30vh,8rem)]" strokeWidth={1.75} />
               <span className="pl-[0.24em] text-[min(5vh,1.5rem)] font-bold tracking-[0.24em]">
-                {uploads ? UPLOAD_WORD : word}
+                {saves ? SAVE_WORD : word}
               </span>
             </span>
           </button>

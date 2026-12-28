@@ -889,8 +889,10 @@ export const createIndexedDbUploadLog = (): UploadLog => {
 
 /**
  * Sends saved frames to a Roboflow project, each cut down to the square the
- * detector scanned. A frame someone asked for by hand
- * is queued unlabeled at once while nobody is being asked. A detection always
+ * detector scanned. A frame someone asked for by hand is never sent
+ * unlabeled: it is held in the log until boxes are drawn on it, because it was
+ * saved for what the detector missed and an unlabeled copy forgotten on
+ * Roboflow can end up training as holding nothing. A detection always
  * waits for a thumbs up or down first, as does every frame while asking: up attaches the model's boxes, down marks the image as holding
  * nothing, and no answer within VERDICT_OFFER_MS counts as a thumbs down. The
  * next detection after a question closes opens a new one. Every
@@ -1037,26 +1039,21 @@ export const createRoboflowUploader = ({
 
   const queueSaved = async (
     { capture, image, name }: SavedCapture,
-    verdict: Verdict | undefined,
+    verdict: Verdict,
   ) => {
-    const tags = [
-      ROBOFLOW_SOURCE_TAG,
-      capture.trigger,
-      ...(verdict ? [verdict] : []),
-    ];
+    const tags = [ROBOFLOW_SOURCE_TAG, capture.trigger, verdict];
     // A frame that cannot be cropped still uploads, whole and unlabeled: its
     // boxes have no square to be placed in, and the tag carries the verdict.
     const square = await crop(image, capture.center, capture.side).catch(
       () => undefined,
     );
-    const annotation =
-      verdict && square
-        ? buildVocAnnotation(
-            name,
-            square,
-            verdict === "correct" ? capture.detections : [],
-          )
-        : undefined;
+    const annotation = square
+      ? buildVocAnnotation(
+          name,
+          square,
+          verdict === "correct" ? capture.detections : [],
+        )
+      : undefined;
     await enqueue({
       id: name,
       image: square?.image ?? image,
@@ -1076,6 +1073,36 @@ export const createRoboflowUploader = ({
     });
   };
 
+  /**
+   * Keeps a hand-saved frame in the log, unsent, for its boxes to be drawn.
+   * Cut to the scanned square now, so the picture drawn on is the one sent.
+   */
+  const holdSaved = async ({ capture, image, name }: SavedCapture) => {
+    const destination = target;
+    if (!destination) {
+      return;
+    }
+    const square = await crop(image, capture.center, capture.side).catch(
+      () => undefined,
+    );
+    const picture = square?.image ?? image;
+    try {
+      await log.add(
+        {
+          name,
+          at: Date.now(),
+          outcome: "held",
+          rating: "unrated",
+          project: `${destination.workspace}/${destination.project}`,
+          thumbnail: await thumbnail(picture).catch(() => undefined),
+        },
+        { image: picture, tags: [ROBOFLOW_SOURCE_TAG, capture.trigger] },
+      );
+    } catch {
+      // Storage refused the frame (private mode, quota). It is lost.
+    }
+  };
+
   const takePending = (): SavedCapture[] => {
     window.clearTimeout(offerTimer);
     const taken = pending;
@@ -1093,18 +1120,17 @@ export const createRoboflowUploader = ({
   /**
    * Answers every waiting frame, or with no answer gives each its default. A
    * frame with nothing detected has no boxes to be right about, so its other
-   * answer is to upload it as it is for its boxes to be drawn, and that is
-   * its default: it was saved by hand for something the detector missed, and
-   * silence must not mark it as holding nothing.
+   * answer is to hold it for its boxes to be drawn, and that is its default:
+   * it was saved by hand for something the detector missed, and silence must
+   * not mark it as holding nothing.
    */
   const settlePending = (answer: Verdict | undefined) => {
     for (const saved of takePending()) {
       const bare = saved.capture.detections.length === 0;
       const verdict = answer ?? (bare ? "correct" : "wrong");
-      void queueSaved(
-        saved,
-        bare && verdict === "correct" ? undefined : verdict,
-      );
+      void (bare && verdict === "correct"
+        ? holdSaved(saved)
+        : queueSaved(saved, verdict));
     }
   };
 
@@ -1195,7 +1221,7 @@ export const createRoboflowUploader = ({
       }
       const byHand = saved.capture.trigger === "manual";
       if (byHand && !asking) {
-        void queueSaved(saved, undefined);
+        void holdSaved(saved);
         return true;
       }
       // A detection is sent with a verdict or not at all, whatever the glass
@@ -1247,14 +1273,45 @@ export const createRoboflowUploader = ({
         );
         // Nothing drawn, or nothing with any area, would mark the frame as
         // holding nothing, which is the wrong verdict's job.
-        return annotation.includes("<object>")
-          ? await relabel(entry, { rating: "drawn", annotation, drawn: boxes })
-          : "rejected";
+        if (!annotation.includes("<object>")) {
+          return "rejected";
+        }
+        if (entry.outcome !== "held") {
+          return await relabel(entry, {
+            rating: "drawn",
+            annotation,
+            drawn: boxes,
+          });
+        }
+        if (!target) {
+          return "rejected";
+        }
+        // Sent for the first time, so there is nothing on Roboflow to replace.
+        await store.put({
+          id: entry.name,
+          image: original.image,
+          tags: [...original.tags, "drawn"],
+          annotation,
+          drawn: boxes,
+        });
+        // The upload writes its own entry when it lands.
+        await log.remove(entry.seq).catch(() => undefined);
+        publish({ queued: await store.count().catch(() => snapshot.queued) });
+        void drain();
+        return "requeued";
       } catch {
         return "rejected";
       }
     },
-    remove: async ({ seq, project, imageId }) => {
+    remove: async ({ outcome, seq, project, imageId }) => {
+      if (outcome === "held") {
+        try {
+          await log.remove(seq);
+          return undefined;
+        } catch {
+          return "rejected";
+        }
+      }
       const place = parseRoboflowProject(project);
       if (!target || !place || imageId === undefined) {
         return "rejected";

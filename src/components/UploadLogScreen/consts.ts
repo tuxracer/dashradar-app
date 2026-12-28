@@ -28,6 +28,8 @@ export const DRAW_DONE_TEXT = {
   requeued: "UPLOADING AGAIN",
 } as const;
 export const DRAW_FAILED_TEXT = "NOT SAVED, TRY AGAIN";
+/** Said when boxes drawn on a held frame send it for the first time. */
+export const HELD_SENT_TEXT = "UPLOADING";
 
 /** What the drawing screen asks for. Every box drawn there is a patrol vehicle. */
 export const DRAW_HINT =
@@ -62,6 +64,15 @@ export const CONFIDENCE_WORD = "CONFIDENCE";
 
 /** What a frame Roboflow would not take reads as, in place of its rating. */
 export const REFUSED_TEXT = "REFUSED";
+
+/**
+ * What a frame saved by hand reads as until boxes are drawn on it. It names
+ * what is left to do, since nothing is sent before that.
+ */
+export const HELD_TEXT = "NEEDS BOXES";
+
+/** Confirmation asked before a held frame, which only this phone has, is deleted. */
+export const HELD_DELETE_CONFIRM_MESSAGE = "Delete this frame from this phone?";
 
 /**
  * Height of the selected frame's window as a fraction of its width. The frame

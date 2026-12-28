@@ -13,5 +13,8 @@ export const VERDICT_PICTURE_MAX_SIDE_PX = 512;
 /** What the small button under the picture reads, which sends nothing. */
 export const CANCEL_WORD = "CANCEL";
 
-/** What the right half reads for a frame with nothing detected in it. */
-export const UPLOAD_WORD = "UPLOAD";
+/**
+ * What the right half reads for a frame with nothing detected in it. It keeps
+ * the frame on the phone for its boxes to be drawn, and sends nothing.
+ */
+export const SAVE_WORD = "SAVE";

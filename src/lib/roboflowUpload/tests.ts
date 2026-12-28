@@ -232,18 +232,34 @@ describe("createRoboflowUploader", () => {
     expect(store.samples.size).toBe(0);
   });
 
-  it("uploads a hand-saved frame unlabeled, with the key in a header", async () => {
-    const { uploader, calls, store } = harness(ok);
+  it("holds a hand-saved frame in the log and sends nothing", async () => {
+    const { uploader, calls, store, log } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.setAsking(false);
     expect(uploader.accept(saved("a-manual.jpg", "manual"))).toBe(true);
     await settle();
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(0);
+    expect(store.samples.size).toBe(0);
+    expect(log.entries).toMatchObject([
+      { name: "a-manual.jpg", outcome: "held", rating: "unrated" },
+    ]);
+    expect(log.entries[0].imageId).toBeUndefined();
+    // Kept as the square it will be sent as.
+    const [kept] = [...log.originals.values()];
+    expect(await kept.image.text()).toBe("square");
+    expect(kept.tags).toContain("manual");
+  });
+
+  it("sends a frame cut to its square, with the key in a header", async () => {
+    const { uploader, calls, store } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("wrong");
+    await settle();
     const [{ url, init }] = calls;
     expect(url.pathname).toBe("/ws/proj/upload");
     expect(url.search).not.toContain("KEY");
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer KEY");
-    expect(url.searchParams.getAll("tag")).toContain("manual");
     expect(store.samples.size).toBe(0);
     expect(uploader.getSnapshot().uploaded).toBe(1);
     const file = (init.body as FormData).get("file") as File;
@@ -403,16 +419,14 @@ describe("createRoboflowUploader", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("uploads a hand-saved frame as it is when the answer is to upload it", async () => {
-    const { uploader, calls } = harness(ok);
+  it("holds a hand-saved frame, unsent, when the answer is to save it", async () => {
+    const { uploader, calls, log } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("hand.jpg", "manual"));
     uploader.resolve("correct");
     await settle();
-    // No annotation and no verdict: it goes up for its boxes to be drawn.
-    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
-    expect(calls[0].url.searchParams.getAll("tag")).not.toContain("correct");
-    expect(uploader.getSnapshot().landed.unrated).toBe(1);
+    expect(calls).toHaveLength(0);
+    expect(log.entries).toMatchObject([{ name: "hand.jpg", outcome: "held" }]);
   });
 
   it("marks a hand-saved frame as holding nothing on a thumbs down", async () => {
@@ -428,8 +442,8 @@ describe("createRoboflowUploader", () => {
     expect(String(calls[1].init.body)).not.toContain("<object>");
   });
 
-  it("uploads an unanswered hand-saved frame as it is, while a detection beside it goes wrong", async () => {
-    const { uploader, calls } = harness(ok);
+  it("holds an unanswered hand-saved frame, while a detection beside it goes wrong", async () => {
+    const { uploader, calls, log } = harness(ok);
     uploader.setTarget(TARGET);
     uploader.accept(saved("a.jpg"));
     uploader.accept(saved("hand.jpg", "manual"));
@@ -440,11 +454,14 @@ describe("createRoboflowUploader", () => {
         .find(({ init }) => (init.body as FormData).get("name") === name)
         ?.url.searchParams.getAll("tag");
     expect(tagsOf("a.jpg")).toContain("wrong");
-    expect(tagsOf("hand.jpg")).not.toContain("wrong");
+    expect(tagsOf("hand.jpg")).toBeUndefined();
+    expect(log.entries.find(({ name }) => name === "hand.jpg")?.outcome).toBe(
+      "held",
+    );
     expect(uploader.getSnapshot().landed).toEqual({
       correct: 0,
       wrong: 1,
-      unrated: 1,
+      unrated: 0,
       drawn: 0,
     });
   });
@@ -489,8 +506,8 @@ describe("createRoboflowUploader", () => {
       return ok(url);
     });
     uploader.setTarget(TARGET);
-    uploader.setAsking(false);
-    uploader.accept(saved("a-manual.jpg", "manual"));
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("wrong");
     await settle();
     expect(store.samples.size).toBe(1);
     expect(uploader.getSnapshot().failure).toBe("offline");
@@ -498,7 +515,8 @@ describe("createRoboflowUploader", () => {
     online = true;
     await vi.advanceTimersByTimeAsync(UPLOAD_RETRY_DELAY_MS);
     expect(store.samples.size).toBe(0);
-    expect(calls).toHaveLength(2);
+    // The attempt that failed, then the picture and its label.
+    expect(calls).toHaveLength(3);
     expect(uploader.getSnapshot().failure).toBeUndefined();
   });
 
@@ -527,9 +545,9 @@ describe("createRoboflowUploader", () => {
   it("stops on a refused key and keeps the queue", async () => {
     const { uploader, store, calls } = harness(() => json({}, 401));
     uploader.setTarget(TARGET);
-    uploader.setAsking(false);
-    uploader.accept(saved("a-manual.jpg", "manual"));
-    uploader.accept(saved("b-manual.jpg", "manual"));
+    uploader.accept(saved("a.jpg"));
+    uploader.accept(saved("b.jpg"));
+    uploader.resolve("wrong");
     await settle();
     await vi.advanceTimersByTimeAsync(UPLOAD_RETRY_DELAY_MS);
     expect(uploader.getSnapshot().failure).toBe("unauthorized");
@@ -539,14 +557,15 @@ describe("createRoboflowUploader", () => {
 
   it("drops a frame Roboflow will never take so the next one gets through", async () => {
     const { uploader, store } = harness((url, init) =>
-      (init.body as FormData).get("name") === "a-manual.jpg"
+      url.pathname.endsWith("/upload") &&
+      (init.body as FormData).get("name") === "a.jpg"
         ? json({}, 413)
         : ok(url),
     );
     uploader.setTarget(TARGET);
-    uploader.setAsking(false);
-    uploader.accept(saved("a-manual.jpg", "manual"));
-    uploader.accept(saved("b-manual.jpg", "manual"));
+    uploader.accept(saved("a.jpg"));
+    uploader.accept(saved("b.jpg"));
+    uploader.resolve("wrong");
     await settle();
     expect(store.samples.size).toBe(0);
     expect(uploader.getSnapshot().uploaded).toBe(1);
@@ -555,7 +574,7 @@ describe("createRoboflowUploader", () => {
   it("logs each frame by how it ended, newest first", async () => {
     const { uploader } = harness((url, init) =>
       url.pathname.endsWith("/upload") &&
-      (init.body as FormData).get("name") === "b-manual.jpg"
+      (init.body as FormData).get("name") === "b.jpg"
         ? json({}, 413)
         : ok(url),
     );
@@ -563,13 +582,13 @@ describe("createRoboflowUploader", () => {
     uploader.accept(saved("a.jpg"));
     uploader.resolve("wrong");
     await settle();
-    uploader.setAsking(false);
-    uploader.accept(saved("b-manual.jpg", "manual"));
+    uploader.accept(saved("b.jpg"));
+    uploader.resolve("correct");
     await settle();
     const { entries, total } = await uploader.readLog(10);
     expect(total).toBe(2);
     expect(entries).toMatchObject([
-      { name: "b-manual.jpg", outcome: "refused", rating: "unrated" },
+      { name: "b.jpg", outcome: "refused", rating: "correct" },
       {
         name: "a.jpg",
         outcome: "uploaded",
@@ -621,8 +640,8 @@ describe("createRoboflowUploader", () => {
   it("logs nothing for a frame still waiting in the queue", async () => {
     const { uploader, log } = harness(() => json({}, 503));
     uploader.setTarget(TARGET);
-    uploader.setAsking(false);
-    uploader.accept(saved("a-manual.jpg", "manual"));
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("wrong");
     await settle();
     expect(log.entries).toHaveLength(0);
   });
@@ -658,9 +677,9 @@ describe("createRoboflowUploader", () => {
       },
     });
     uploader.setTarget(TARGET);
-    uploader.setAsking(false);
-    uploader.accept(saved("a-manual.jpg", "manual"));
-    uploader.accept(saved("b-manual.jpg", "manual"));
+    uploader.accept(saved("a.jpg"));
+    uploader.accept(saved("b.jpg"));
+    uploader.resolve("wrong");
     await settle();
     expect(store.samples.size).toBe(0);
     expect(uploader.getSnapshot().uploaded).toBe(2);
@@ -670,9 +689,9 @@ describe("createRoboflowUploader", () => {
   it("stops taking frames once the queue is full", async () => {
     const { uploader, store } = harness(() => json({}, 401));
     uploader.setTarget(TARGET);
-    uploader.setAsking(false);
     for (let index = 0; index <= UPLOAD_QUEUE_MAX; index += 1) {
-      uploader.accept(saved(`${index}-manual.jpg`, "manual"));
+      uploader.accept(saved(`${index}.jpg`));
+      uploader.resolve("wrong");
       await settle();
     }
     expect(store.samples.size).toBe(UPLOAD_QUEUE_MAX);
@@ -804,13 +823,7 @@ describe("createRoboflowUploader", () => {
       .annotationFile;
 
   it("labels an unrated frame in place with boxes drawn by hand", async () => {
-    const { uploader, calls } = harness(ok);
-    uploader.setTarget(TARGET);
-    uploader.setAsking(false);
-    uploader.accept(saved("hand.jpg", "manual"));
-    await settle();
-    calls.length = 0;
-    const [entry] = (await uploader.readLog(1)).entries;
+    const { uploader, calls, entry } = await uploadUnrated();
     expect(await uploader.annotate(entry, DRAWN)).toBe("rated");
     expect(calls.map(({ url }) => url.pathname)).toEqual([
       "/ws/proj/annotate/img1",
@@ -824,6 +837,65 @@ describe("createRoboflowUploader", () => {
     expect(file).toContain("<width>100</width><height>100</height>");
     const [after] = (await uploader.readLog(1)).entries;
     expect(after).toMatchObject({ rating: "drawn", drawn: DRAWN });
+  });
+
+  const holdByHand = async () => {
+    const built = harness(ok);
+    built.uploader.setTarget(TARGET);
+    built.uploader.setAsking(false);
+    built.uploader.accept(saved("hand.jpg", "manual"));
+    await settle();
+    const [entry] = (await built.uploader.readLog(1)).entries;
+    return { ...built, entry };
+  };
+
+  it("sends a held frame for the first time once boxes are drawn on it", async () => {
+    const { uploader, calls, entry } = await holdByHand();
+    expect(await uploader.annotate(entry, DRAWN)).toBe("requeued");
+    await settle();
+    expect(calls.map(({ url }) => url.pathname)).toEqual([
+      "/ws/proj/upload",
+      "/ws/proj/annotate/img1",
+    ]);
+    expect(calls[0].url.searchParams.getAll("tag")).toEqual(
+      expect.arrayContaining(["manual", "drawn"]),
+    );
+    expect(annotationOf(calls[1])).toContain("<name>police</name>");
+    const { entries, total } = await uploader.readLog(10);
+    expect(total).toBe(1);
+    expect(entries[0]).toMatchObject({
+      outcome: "uploaded",
+      rating: "drawn",
+      drawn: DRAWN,
+      imageId: "img1",
+    });
+  });
+
+  it("keeps a held frame, unsent, when nothing is drawn on it", async () => {
+    const { uploader, calls, entry, log } = await holdByHand();
+    expect(await uploader.annotate(entry, [])).toBe("rejected");
+    await settle();
+    expect(calls).toHaveLength(0);
+    expect(log.entries).toMatchObject([{ outcome: "held" }]);
+  });
+
+  it("offers a held frame no verdict, which would send it without boxes", async () => {
+    const { uploader, calls, entry } = await holdByHand();
+    expect(await uploader.rate(entry, "wrong")).toBe("rejected");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("deletes a held frame from the log without asking Roboflow", async () => {
+    const { uploader, calls, entry, log } = await holdByHand();
+    expect(await uploader.remove(entry)).toBeUndefined();
+    expect(calls).toHaveLength(0);
+    expect(log.entries).toHaveLength(0);
+    expect(log.originals.size).toBe(0);
+  });
+
+  it("leaves held frames out of what a copy of the log would send", async () => {
+    const { uploader } = await holdByHand();
+    expect(await uploader.countMissing()).toBe(0);
   });
 
   it("replaces a rated frame's label with drawn boxes by uploading it again", async () => {
@@ -908,8 +980,11 @@ describe("createRoboflowUploader", () => {
       online ? ok(url) : json({}, 503),
     );
     uploader.setTarget(TARGET);
-    uploader.setAsking(false);
-    uploader.accept(saved("hand.jpg", "manual"));
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("correct");
+    await settle();
+    const [rated] = (await uploader.readLog(1)).entries;
+    await uploader.rate(rated, "unrated");
     await settle();
     online = false;
     const [entry] = (await uploader.readLog(1)).entries;
@@ -936,8 +1011,8 @@ describe("createRoboflowUploader", () => {
       online ? ok(url) : json({}, 503),
     );
     uploader.setTarget(TARGET);
-    uploader.setAsking(false);
-    uploader.accept(saved("hand.jpg", "manual"));
+    uploader.accept(saved("a.jpg"));
+    uploader.resolve("wrong");
     await settle();
     online = false;
     const [entry] = (await uploader.readLog(1)).entries;
