@@ -1,0 +1,40 @@
+import type { RemoteLinkFailure, RemoteLinkStep } from "@/lib/remoteLink";
+
+/** Asked before the pairing is forgotten, since pairing again needs the computer. */
+export const UNPAIR_CONFIRM_MESSAGE = "Forget the paired computer?";
+
+/** The link's stages in order, as the screen lists them. */
+export const LINK_STAGES: readonly string[] = [
+  "Find the computer",
+  "Connect to it",
+  "Load the model there",
+];
+
+/** The one-line answer to "what is it doing" for each step. */
+export const STEP_HEADLINE: Record<RemoteLinkStep, string> = {
+  off: "Remote scanning is off",
+  searching: "Looking for the computer",
+  connecting: "Connecting to the computer",
+  loading: "The computer is loading the model",
+  ready: "Scanning on the computer",
+  failed: "Could not link to the computer",
+};
+
+/** Which stage a failure stopped at, and what to do about it. */
+export const FAILURE_HELP: Record<
+  RemoteLinkFailure,
+  { stage: number; text: string }
+> = {
+  relay: {
+    stage: 0,
+    text: "The pairing service could not be reached. Check that this phone is online.",
+  },
+  connect: {
+    stage: 1,
+    text: "The computer was found, but the two could not open a connection. On the same Wi-Fi, check that the computer's browser may use the local network and that neither side is on a VPN. Across the internet, this needs a relay that is not set up yet.",
+  },
+  host: {
+    stage: 2,
+    text: "The computer could not load or run the model. Its screen says why.",
+  },
+};

@@ -90,7 +90,7 @@ On the phone this sits in front of the worker (`src/lib/remoteWorker`), so the e
 
 - **The local worker still loads the model.** A frame the host does not answer within `REMOTE_SCAN_TIMEOUT_MS` is handed to it, so a dropped link costs one slow scan and never a missed one.
 - **Replies from the host are marked `remote`, and pacing reads that.** The floor and rest exist for the phone's GPU, which a remote scan did not use, so those replies wait only `REMOTE_MIN_FRAME_INTERVAL_MS`. The next local reply is paced as usual.
-- **Frames leave the device, so it is gated.** A pairing link asks before it is accepted, the link is only joined while developer options are on, and the status bar says REMOTE or LOCAL for the last frame answered.
+- **Frames leave the device, so it is gated.** A pairing link asks before it is accepted, the link is only joined while developer options are on, and a status-bar pill shows the step the link is on, then REMOTE once frames are really being answered by the host. Tapping it opens the Remote scanning screen, which lists the stages, explains a failure, and shows the raw connection facts.
 
 The heat and data cost of capturing, encoding, and uploading several frames a second on a dash-mounted phone is unmeasured.
 

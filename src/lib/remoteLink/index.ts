@@ -12,7 +12,12 @@ import {
   SCAN_ACTION,
   STATUS_ACTION,
 } from "./consts";
-import type { RemoteClient, RemoteHello } from "./types";
+import type {
+  RemoteClient,
+  RemoteHello,
+  RemoteLinkFacts,
+  RemoteLinkStatus,
+} from "./types";
 import {
   isRemoteHostStatus,
   isRemoteScanError,
@@ -63,6 +68,42 @@ const ice = {
   local: [] as string[],
   remote: [] as string[],
   state: undefined as string | undefined,
+};
+
+/**
+ * Where a link stands, from what the client knows. Ordered from the furthest
+ * step back, so a host that answered outranks an older failed attempt.
+ */
+export const remoteLinkStatus = ({
+  joined,
+  hostReady,
+  hostState,
+  peers,
+  roomError,
+  iceState,
+}: RemoteLinkFacts): RemoteLinkStatus => {
+  if (!joined) {
+    return { step: "off" };
+  }
+  if (hostReady) {
+    return { step: "ready" };
+  }
+  if (peers > 0) {
+    if (hostState === "error") {
+      return { step: "failed", failure: "host" };
+    }
+    return { step: hostState === "loading" ? "loading" : "connecting" };
+  }
+  if (roomError === "relay-failed") {
+    return { step: "failed", failure: "relay" };
+  }
+  if (iceState === "new" || iceState === "checking") {
+    return { step: "connecting" };
+  }
+  if (roomError !== undefined || iceState === "failed") {
+    return { step: "failed", failure: "connect" };
+  }
+  return { step: "searching" };
 };
 
 /** The last connection attempt as one line, or undefined before any. */
@@ -161,10 +202,12 @@ export const createRemoteClient = ({
         host: string | undefined;
         /** Peers in the room, whether or not one is a ready host. */
         peers: Set<string>;
-        /** What the peer last said about its model, if it was not "ready". */
-        waitingOn: string | undefined;
+        /** The error a host reported for its model, if it reported one. */
+        hostError: string | undefined;
+        hostState: "loading" | "error" | undefined;
         /** The last thing the room reported going wrong. */
         roomError: string | undefined;
+        roomErrorCode: string | undefined;
         failedScans: number;
         greet: (peerId: string) => void;
         request: (
@@ -176,26 +219,23 @@ export const createRemoteClient = ({
 
   return {
     ready: () => session?.host !== undefined,
-    describe: () => {
-      if (!session) {
-        return "off";
-      }
-      const { host, peers, waitingOn, roomError, failedScans } = session;
-      const step =
-        host !== undefined
-          ? "ready"
-          : peers.size === 0
-            ? "looking for host"
-            : (waitingOn ?? "host found, no answer yet");
-      return [
-        step,
-        roomError,
-        host === undefined ? describeIce() : undefined,
-        failedScans > 0 ? `${failedScans} failed` : undefined,
-      ]
-        .filter((part) => part !== undefined)
-        .join(" · ");
-    },
+    status: () =>
+      remoteLinkStatus({
+        joined: session !== undefined,
+        hostReady: session?.host !== undefined,
+        hostState: session?.hostState,
+        peers: session?.peers.size ?? 0,
+        roomError: session?.roomErrorCode,
+        iceState: ice.state,
+      }),
+    details: () => ({
+      roomError: session?.roomError,
+      hostError: session?.hostError,
+      iceState: ice.state,
+      ours: summarizeCandidates(ice.local),
+      theirs: summarizeCandidates(ice.remote),
+      failedScans: session?.failedScans ?? 0,
+    }),
     scan: async (jpeg, meta) => {
       // One read: the await below must be judged against the session and host
       // the frame was sent to, not whatever replaced them meanwhile.
@@ -241,8 +281,10 @@ export const createRemoteClient = ({
       const joined: NonNullable<typeof session> = {
         host: undefined,
         peers: new Set(),
-        waitingOn: undefined,
+        hostError: undefined,
+        hostState: undefined,
         roomError: undefined,
+        roomErrorCode: undefined,
         failedScans: 0,
         greet: (peerId) => {
           // A hello that cannot be delivered needs no handling: the peer left,
@@ -262,6 +304,7 @@ export const createRemoteClient = ({
         joined.greet(peerId);
       });
       room.onError((error) => {
+        joined.roomErrorCode = error.code;
         joined.roomError =
           error.code === "peer-connect-failed" && !error.turnConfigured
             ? "peer-connect-failed (no relay)"
@@ -272,6 +315,10 @@ export const createRemoteClient = ({
         if (joined.host === peerId) {
           joined.host = undefined;
         }
+        if (joined.peers.size === 0) {
+          joined.hostError = undefined;
+          joined.hostState = undefined;
+        }
       });
       status.onMessage((data, { peerId }) => {
         if (!isRemoteHostStatus(data)) {
@@ -279,16 +326,17 @@ export const createRemoteClient = ({
         }
         if (data.ready && data.model === wanted) {
           joined.host = peerId;
-          joined.waitingOn = undefined;
+          joined.hostError = undefined;
+          joined.hostState = undefined;
           joined.roomError = undefined;
+          joined.roomErrorCode = undefined;
           return;
         }
         if (joined.host === peerId) {
           joined.host = undefined;
         }
-        joined.waitingOn = data.error
-          ? `host error ${data.error}`
-          : "host loading model";
+        joined.hostState = data.error ? "error" : "loading";
+        joined.hostError = data.error;
       });
       return () => {
         if (session === joined) {

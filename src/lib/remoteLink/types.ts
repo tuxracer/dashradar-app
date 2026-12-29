@@ -80,6 +80,63 @@ export class RemoteScanError extends Error {
 export const isRemoteScanError = (error: unknown): error is RemoteScanError =>
   error instanceof RemoteScanError;
 
+/**
+ * How far the link has got. searching: nothing has answered in the room yet.
+ * connecting: the host was found and the two are opening a connection.
+ * loading: connected, and the host is loading the model. failed: an attempt
+ * ended without a link; the room keeps trying, so this can still move on.
+ */
+export type RemoteLinkStep =
+  | "off"
+  | "searching"
+  | "connecting"
+  | "loading"
+  | "ready"
+  | "failed";
+
+/** connect: found but unreachable. host: it cannot run the model. relay: the room itself is unreachable. */
+export type RemoteLinkFailure = "connect" | "host" | "relay";
+
+export type RemoteLinkStatus = {
+  step: RemoteLinkStep;
+  /** Present only while `step` is "failed". */
+  failure?: RemoteLinkFailure;
+};
+
+/** What `remoteLinkStatus` reads; one snapshot of the client's view of the room. */
+export type RemoteLinkFacts = {
+  joined: boolean;
+  hostReady: boolean;
+  /** What a connected host last said about its model, when not ready. */
+  hostState: "loading" | "error" | undefined;
+  /** Peers with an open connection. */
+  peers: number;
+  /** The room's last error code, cleared when a host reports ready. */
+  roomError: string | undefined;
+  /** iceConnectionState of the latest attempt; undefined before any. */
+  iceState: string | undefined;
+};
+
+/**
+ * The raw facts behind a status, shown when someone asks why the link is down.
+ * Which kinds of address each side offered is what separates a blocked local
+ * network from one that needs a relay.
+ */
+export type RemoteLinkDetails = {
+  /** The room's last error, as it named it. */
+  roomError: string | undefined;
+  /** What the host said was wrong with its model. */
+  hostError: string | undefined;
+  /** iceConnectionState of the latest attempt. */
+  iceState: string | undefined;
+  /** Address kinds this device offered, such as "host×2 srflx×1". */
+  ours: string;
+  /** Address kinds the host offered. */
+  theirs: string;
+  /** Frames that fell back to this device since the page loaded. */
+  failedScans: number;
+};
+
 /** A phone's link to its paired host. */
 export type RemoteClient = {
   /** Whether a host has the model loaded and is reachable right now. */
@@ -90,11 +147,10 @@ export type RemoteClient = {
    * link then counts as down until the host reports ready again.
    */
   scan: (jpeg: Blob, meta: RemoteScanMeta) => Promise<RemoteScanReply>;
-  /**
-   * Where the link stands, as one line for the debug overlay: the step it is
-   * stuck on is the only way to tell a blocked network from a host still loading.
-   */
-  describe: () => string;
+  /** Where the link stands, for the status the driver sees. */
+  status: () => RemoteLinkStatus;
+  /** Everything known about the latest connection attempt, for the details screen. */
+  details: () => RemoteLinkDetails;
   /** Join the pairing's room; the returned function leaves it. */
   connect: () => () => void;
 };

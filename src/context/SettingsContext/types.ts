@@ -70,5 +70,7 @@ export type SettingsContextValue = SettingsSnapshot & {
   openSettings: () => void;
   /** Opens the panel straight onto the recording screen. */
   openRecording: () => void;
+  /** Open settings straight onto the remote scanning screen. */
+  openRemote: () => void;
   closeSettings: () => void;
 };

@@ -86,7 +86,7 @@ const RadarScreen = () => {
     attachVideo,
     activeModel,
     remotePaired,
-    describeRemoteLink,
+    remoteLink,
     loadedClasses,
     allowModelLoad,
     subscribeModelFrame,
@@ -108,6 +108,7 @@ const RadarScreen = () => {
     confidenceThreshold,
     sweepScan,
     openRecording,
+    openRemote,
   } = useSettings();
   // The one view that puts the feed itself on the glass.
   const feedShown = viewMode === "detection";
@@ -419,7 +420,13 @@ const RadarScreen = () => {
                 status={recorderStatus}
                 onOpen={openRecording}
               />
-              {remotePaired && <RemoteIndicator getDebug={getDebugSnapshot} />}
+              {remotePaired && remoteLink && (
+                <RemoteIndicator
+                  getDebug={getDebugSnapshot}
+                  getStatus={remoteLink.status}
+                  onOpen={openRemote}
+                />
+              )}
               {roundTripIndicator && (
                 <RoundTripIndicator getDebug={getDebugSnapshot} />
               )}
@@ -438,7 +445,6 @@ const RadarScreen = () => {
         model={activeModel}
         loadedClasses={loadedClasses}
         getDebug={getDebugSnapshot}
-        describeRemoteLink={remotePaired ? describeRemoteLink : undefined}
         videoSize={videoSize}
         viewportSize={viewportSize}
       />

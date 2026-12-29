@@ -1,0 +1,234 @@
+import { useEffect, useState } from "react";
+import { track } from "@vercel/analytics";
+import { Check, ChevronLeft } from "lucide-react";
+import { READOUT_INTERVAL_MS } from "@/components/RoundTripIndicator";
+import { useDetection } from "@/context/DetectionContext";
+import { useSettings } from "@/context/SettingsContext";
+import type { RemoteLinkDetails, RemoteLinkStatus } from "@/lib/remoteLink";
+import { clearPairing } from "@/lib/remotePairing";
+import {
+  FAILURE_HELP,
+  LINK_STAGES,
+  STEP_HEADLINE,
+  UNPAIR_CONFIRM_MESSAGE,
+} from "./consts";
+
+export * from "./consts";
+
+/** How many stages are finished, and which one, if any, an attempt failed at. */
+const progress = ({
+  step,
+  failure,
+}: RemoteLinkStatus): { done: number; failedAt: number | undefined } => {
+  if (step === "failed") {
+    const failedAt = failure ? FAILURE_HELP[failure].stage : 0;
+    return { done: failedAt, failedAt };
+  }
+  const done = { off: 0, searching: 0, connecting: 1, loading: 2, ready: 3 }[
+    step
+  ];
+  return { done, failedAt: undefined };
+};
+
+/** Forget the paired computer. The link is pinned at startup, so reload. */
+const handleUnpair = () => {
+  if (!window.confirm(UNPAIR_CONFIRM_MESSAGE)) {
+    return;
+  }
+  clearPairing();
+  track("remote_unpair");
+  window.location.reload();
+};
+
+const Detail = ({ label, value }: { label: string; value: string }) => (
+  <div className="flex items-baseline justify-between gap-6 py-2">
+    <dt className="text-sm font-medium text-white/45">{label}</dt>
+    <dd className="text-right font-mono text-sm text-white/85">{value}</dd>
+  </div>
+);
+
+type RemoteScreenProps = {
+  onClose: () => void;
+};
+
+/**
+ * Where the link to a paired computer stands and, when it is down, why: the
+ * stage it reached, what to try, and the raw connection facts underneath.
+ * Reached from the status-bar pill and from the developer screen.
+ */
+export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
+  const { remoteLink, getDebugSnapshot } = useDetection();
+  // Read once: scanning is paused while this screen is open, so it cannot change.
+  const [lastScan] = useState(getDebugSnapshot);
+  const { developerOptions } = useSettings();
+  const [link, setLink] = useState<
+    { status: RemoteLinkStatus; details: RemoteLinkDetails } | undefined
+  >(() =>
+    remoteLink
+      ? { status: remoteLink.status(), details: remoteLink.details() }
+      : undefined,
+  );
+  // A readout, so it is sampled on a clock; the link has no change event.
+  useEffect(() => {
+    if (!remoteLink) {
+      return;
+    }
+    const readout = window.setInterval(() => {
+      setLink({ status: remoteLink.status(), details: remoteLink.details() });
+    }, READOUT_INTERVAL_MS);
+    return () => window.clearInterval(readout);
+  }, [remoteLink]);
+
+  const { done, failedAt } = link
+    ? progress(link.status)
+    : { done: 0, failedAt: undefined };
+  const failure = link?.status.failure;
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-surface">
+      <div className="flex animate-rise-in items-center gap-6 px-6 pb-4 pt-[max(1.5rem,env(safe-area-inset-top))] motion-reduce:animate-none">
+        <button
+          type="button"
+          data-testid="remote-back"
+          onClick={onClose}
+          className="flex min-h-14 items-center gap-1 rounded-xl border border-white/25 pl-4 pr-6 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
+        >
+          <ChevronLeft className="h-5 w-5 shrink-0" strokeWidth={2} />
+          BACK
+        </button>
+        <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+          Remote scanning
+        </span>
+      </div>
+
+      <div className="flex flex-1 flex-col overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-2">
+          {!link ? (
+            <p className="text-base font-medium text-white/60">
+              Not paired. Open dashradar.app/host on a computer, then point this
+              phone&apos;s camera at the code it shows.
+            </p>
+          ) : (
+            <>
+              <p
+                // Keyed so each new step swaps in, which is what says it moved.
+                key={link.status.step}
+                data-testid="remote-headline"
+                className={`animate-swap-in text-2xl font-semibold tracking-[0.04em] motion-reduce:animate-none ${
+                  link.status.step === "failed"
+                    ? "text-white/90"
+                    : "text-hud-amber"
+                }`}
+              >
+                {developerOptions
+                  ? STEP_HEADLINE[link.status.step]
+                  : "Off while developer options are off"}
+              </p>
+
+              <ol className="flex flex-col divide-y divide-white/10">
+                {LINK_STAGES.map((stage, index) => {
+                  const finished = index < done;
+                  const failed = index === failedAt;
+                  const current = !failed && index === done;
+                  return (
+                    <li
+                      key={stage}
+                      className="flex min-h-14 items-center gap-4 py-3"
+                    >
+                      <span
+                        className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-bold ${
+                          finished
+                            ? "border-hud-amber bg-hud-amber text-surface"
+                            : current
+                              ? "border-hud-amber text-hud-amber"
+                              : "border-white/25 text-white/45"
+                        }`}
+                      >
+                        {finished ? (
+                          <Check className="h-4 w-4" strokeWidth={3} />
+                        ) : (
+                          index + 1
+                        )}
+                      </span>
+                      <span
+                        className={`text-lg font-semibold tracking-[0.06em] ${
+                          finished || current
+                            ? "text-white/90"
+                            : "text-white/45"
+                        }`}
+                      >
+                        {stage}
+                      </span>
+                      {failed && (
+                        <span className="ml-auto text-sm font-semibold tracking-[0.18em] text-white/70">
+                          FAILED
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {failure && (
+                <p
+                  data-testid="remote-help"
+                  className="animate-rise-in text-base font-medium text-white/70 motion-reduce:animate-none"
+                >
+                  {FAILURE_HELP[failure].text} Meanwhile every frame is scanned
+                  on this phone, and the link keeps trying.
+                </p>
+              )}
+
+              <div className="flex flex-col gap-1">
+                <span className="text-[11px] font-semibold tracking-[0.28em] text-white/45">
+                  CONNECTION DETAILS
+                </span>
+                <dl className="flex flex-col divide-y divide-white/10">
+                  <Detail
+                    label="Last frame scanned"
+                    value={
+                      lastScan.roundTripMs === 0
+                        ? "none yet"
+                        : `${lastScan.remote ? "on the computer" : "on this phone"}, ${Math.round(lastScan.roundTripMs)} ms`
+                    }
+                  />
+                  <Detail
+                    label="Last error"
+                    value={
+                      link.details.roomError ?? link.details.hostError ?? "none"
+                    }
+                  />
+                  <Detail
+                    label="Connection state"
+                    value={link.details.iceState ?? "not attempted"}
+                  />
+                  <Detail
+                    label="Addresses this phone offered"
+                    value={link.details.ours}
+                  />
+                  <Detail
+                    label="Addresses the computer offered"
+                    value={link.details.theirs}
+                  />
+                  <Detail
+                    label="Frames scanned here instead"
+                    value={`${link.details.failedScans}`}
+                  />
+                </dl>
+              </div>
+
+              <button
+                type="button"
+                data-testid="remote-unpair"
+                onClick={handleUnpair}
+                className="min-h-14 self-start rounded-xl border border-white/25 px-6 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
+              >
+                UNPAIR
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

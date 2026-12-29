@@ -3,6 +3,7 @@ import { ChevronRight, X } from "lucide-react";
 import { DeveloperScreen } from "@/components/DeveloperScreen";
 import { ModelScreen } from "@/components/ModelScreen";
 import { RecordingScreen } from "@/components/RecordingScreen";
+import { RemoteScreen } from "@/components/RemoteScreen";
 import { ShareCard } from "@/components/ShareCard";
 import { ToggleRow } from "@/components/ToggleRow";
 import { UploadLogScreen } from "@/components/UploadLogScreen";
@@ -16,7 +17,7 @@ export * from "./consts";
  * value, because the picker is reached through the developer screen and backing out
  * of it has to land there rather than here.
  */
-type SubScreen = "model" | "developer" | "uploadLog" | "recording";
+type SubScreen = "model" | "developer" | "uploadLog" | "recording" | "remote";
 
 /**
  * Full-screen settings panel, built for a dash mount in landscape: large rows
@@ -80,11 +81,15 @@ export const SettingsScreen = () => {
   if (top === "recording") {
     return <RecordingScreen onClose={stack.length > 0 ? pop : closeSettings} />;
   }
+  if (top === "remote") {
+    return <RemoteScreen onClose={stack.length > 0 ? pop : closeSettings} />;
+  }
   if (top === "developer") {
     return (
       <DeveloperScreen
         onClose={pop}
         onOpenModel={() => setStack((previous) => [...previous, "model"])}
+        onOpenRemote={() => setStack((previous) => [...previous, "remote"])}
       />
     );
   }

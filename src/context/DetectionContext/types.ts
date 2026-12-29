@@ -1,6 +1,7 @@
 import type { ModelFrameListener } from "@/lib/modelFrame";
 import type { DebugSnapshot, DetectionSnapshot } from "@/lib/detectionEngine";
 import type { DetectionModel } from "@/lib/detectionModels";
+import type { RemoteClient } from "@/lib/remoteLink";
 
 /**
  * The detection domain types live with the engine (src/lib/detectionEngine);
@@ -51,8 +52,8 @@ export type DetectionContextValue = DetectionSnapshot & {
    * options are on. Says nothing about whether that computer is reachable.
    */
   remotePaired: boolean;
-  /** One line on where the link to the paired computer stands; undefined unpaired. */
-  describeRemoteLink: (() => string) | undefined;
+  /** The link to the paired computer, read on demand; undefined when unpaired. */
+  remoteLink: Pick<RemoteClient, "status" | "details"> | undefined;
   /** Attach the camera's video element; detection runs while one is attached. */
   attachVideo: (video: HTMLVideoElement) => void;
   /** Detach the video element, stopping detection. */

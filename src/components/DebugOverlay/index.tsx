@@ -31,8 +31,6 @@ type DebugOverlayProps = {
   loadedClasses: readonly DetectionClass[] | undefined;
   /** Latest per-frame diagnostics; polled on the readout tick. */
   getDebug: () => DebugSnapshot;
-  /** Where the link to a paired computer stands; absent when unpaired. */
-  describeRemoteLink?: () => string;
   videoSize: Size | undefined;
   viewportSize: Size;
 };
@@ -203,7 +201,6 @@ export const DebugOverlay = ({
   model,
   loadedClasses,
   getDebug,
-  describeRemoteLink,
   videoSize,
   viewportSize,
 }: DebugOverlayProps) => {
@@ -211,7 +208,6 @@ export const DebugOverlay = ({
     useSettings();
 
   const [debug, setDebug] = useState<DebugSnapshot>(getDebug);
-  const [remoteLink, setRemoteLink] = useState<string>();
   useEffect(() => {
     // The panel renders nothing while showDebug is off, so don't run the
     // readout (and its state updates) for a hidden overlay.
@@ -222,10 +218,9 @@ export const DebugOverlay = ({
     // between ticks.
     const readout = window.setInterval(() => {
       setDebug(getDebug());
-      setRemoteLink(describeRemoteLink?.());
     }, READOUT_INTERVAL_MS);
     return () => window.clearInterval(readout);
-  }, [getDebug, describeRemoteLink, showDebug]);
+  }, [getDebug, showDebug]);
 
   // Asked for only while the panel is shown, and once: a model does not change.
   const [deviceModel, setDeviceModel] = useState<string>();
@@ -339,7 +334,6 @@ export const DebugOverlay = ({
           label="pacing"
           value={`${ms(debug.pacingDelayMs)} · ${debug.pacingRule}`}
         />
-        {remoteLink !== undefined && <Row label="remote" value={remoteLink} />}
         <Row label="capture" value={ms(debug.captureMs)} />
         {debug.captureFailures > 0 && (
           <Row label="capture retries" value={`${debug.captureFailures}`} />

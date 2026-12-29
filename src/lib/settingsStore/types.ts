@@ -43,7 +43,7 @@ export const isViewMode = (value: unknown): value is ViewMode => {
 };
 
 /** A settings sub-screen something on the glass can open directly. */
-export type SettingsEntry = "recording";
+export type SettingsEntry = "recording" | "remote";
 
 /**
  * User-controlled display options for the HUD, serialized to localStorage.

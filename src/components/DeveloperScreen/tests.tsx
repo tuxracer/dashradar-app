@@ -45,7 +45,11 @@ const renderScreen = () => {
   render(
     <SettingsProvider>
       <VideoSourceProvider>
-        <DeveloperScreen onClose={onClose} onOpenModel={onOpenModel} />
+        <DeveloperScreen
+          onClose={onClose}
+          onOpenModel={onOpenModel}
+          onOpenRemote={vi.fn()}
+        />
       </VideoSourceProvider>
     </SettingsProvider>,
   );

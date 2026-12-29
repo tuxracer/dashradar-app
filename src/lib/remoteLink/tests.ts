@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { summarizeCandidates } from ".";
+import { remoteLinkStatus, summarizeCandidates } from ".";
+import type { RemoteLinkFacts } from ".";
 
 describe("summarizeCandidates", () => {
   it("counts each kind, and tells a hidden host address from a real one", () => {
@@ -16,5 +17,72 @@ describe("summarizeCandidates", () => {
   it("reports none for no candidates or lines that are not candidates", () => {
     expect(summarizeCandidates([])).toBe("none");
     expect(summarizeCandidates(["", "end-of-candidates"])).toBe("none");
+  });
+});
+
+describe("remoteLinkStatus", () => {
+  const facts = (
+    overrides: Partial<RemoteLinkFacts> = {},
+  ): RemoteLinkFacts => ({
+    joined: true,
+    hostReady: false,
+    hostState: undefined,
+    peers: 0,
+    roomError: undefined,
+    iceState: undefined,
+    ...overrides,
+  });
+
+  it("is searching until something in the room answers", () => {
+    expect(remoteLinkStatus(facts()).step).toBe("searching");
+    expect(remoteLinkStatus(facts({ joined: false })).step).toBe("off");
+  });
+
+  it("is connecting while an attempt is under way", () => {
+    expect(remoteLinkStatus(facts({ iceState: "checking" })).step).toBe(
+      "connecting",
+    );
+    expect(remoteLinkStatus(facts({ peers: 1 })).step).toBe("connecting");
+  });
+
+  it("names why an attempt failed", () => {
+    expect(
+      remoteLinkStatus(
+        facts({ roomError: "peer-connect-failed", iceState: "failed" }),
+      ),
+    ).toEqual({ step: "failed", failure: "connect" });
+    expect(remoteLinkStatus(facts({ roomError: "relay-failed" }))).toEqual({
+      step: "failed",
+      failure: "relay",
+    });
+    expect(remoteLinkStatus(facts({ peers: 1, hostState: "error" }))).toEqual({
+      step: "failed",
+      failure: "host",
+    });
+  });
+
+  it("shows a fresh attempt over the failure before it", () => {
+    expect(
+      remoteLinkStatus(
+        facts({ roomError: "peer-connect-failed", iceState: "checking" }),
+      ).step,
+    ).toBe("connecting");
+  });
+
+  it("lets a host that answered outrank an older failure", () => {
+    expect(
+      remoteLinkStatus(
+        facts({
+          peers: 1,
+          hostState: "loading",
+          roomError: "peer-connect-failed",
+        }),
+      ).step,
+    ).toBe("loading");
+    expect(
+      remoteLinkStatus(
+        facts({ peers: 1, hostReady: true, roomError: "peer-connect-failed" }),
+      ).step,
+    ).toBe("ready");
   });
 });

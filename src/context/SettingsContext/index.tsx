@@ -74,6 +74,7 @@ export const SettingsProvider = ({ children }: SettingsProviderProps) => {
       toggleRawConfidence: () => store.toggle("rawConfidence"),
       openSettings: () => store.setSettingsOpen(true),
       openRecording: () => store.setSettingsOpen(true, "recording"),
+      openRemote: () => store.setSettingsOpen(true, "remote"),
       closeSettings: () => store.setSettingsOpen(false),
     }),
     [snapshot, store],
