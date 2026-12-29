@@ -10,10 +10,15 @@ import {
   isRemoteScanMeta,
   joinPairedRoom,
   modelKey,
+  readConnectionPath,
   SCAN_ACTION,
   STATUS_ACTION,
 } from "@/lib/remoteLink";
-import type { RemoteHostStatus, RemoteScanReply } from "@/lib/remoteLink";
+import type {
+  RemoteHostStatus,
+  RemoteScanReply,
+  RemoteScanStages,
+} from "@/lib/remoteLink";
 import type { RemotePairing } from "@/lib/remotePairing";
 import { waitForServiceWorkerControl } from "@/lib/serviceWorker";
 import { DetectionError, isWorkerResponse } from "@/workers/detection/types";
@@ -81,6 +86,7 @@ export const createRemoteHost = ({
     let session: Session | undefined;
     let scans = 0;
     let inferenceMs = 0;
+    let stages: RemoteScanStages | undefined;
 
     const currentStatus = (): RemoteHostStatus => ({
       ready: session?.ready ?? false,
@@ -220,6 +226,7 @@ export const createRemoteHost = ({
         // The phone scans a refused frame itself.
         throw new DetectionError("INFERENCE_FAILED");
       }
+      stages = metadata.last ?? stages;
       const received = performance.now();
       const frame = await createImageBitmap(jpeg);
       const decodeMs = performance.now() - received;
@@ -257,8 +264,17 @@ export const createRemoteHost = ({
 
     const stats = window.setInterval(() => {
       if (scans !== snapshot$.value.scans) {
-        publish({ scans, inferenceMs });
+        publish({ scans, inferenceMs, stages });
       }
+      void readConnectionPath().then((path) => {
+        // The stats answer late, and the round trip rarely moves between reads.
+        if (
+          !stopped &&
+          JSON.stringify(path) !== JSON.stringify(snapshot$.value.path)
+        ) {
+          publish({ path });
+        }
+      });
     }, HOST_STATS_INTERVAL_MS);
 
     return () => {

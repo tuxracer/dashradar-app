@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import { track } from "@vercel/analytics";
 import { Check, ChevronLeft } from "lucide-react";
 import { LocalNetworkAsk, useLocalNetwork } from "@/components/LocalNetworkAsk";
+import {
+  BYTES_PER_KB,
+  Detail,
+  PathDetails,
+  StageDetails,
+} from "@/components/RemoteReadout";
 import { READOUT_INTERVAL_MS } from "@/components/RoundTripIndicator";
 import { useDetection } from "@/context/DetectionContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -9,16 +15,12 @@ import type {
   ConnectionPath,
   RemoteLinkDetails,
   RemoteLinkStatus,
-  RemoteScanStages,
 } from "@/lib/remoteLink";
 import { clearPairing } from "@/lib/remotePairing";
 import {
-  BYTES_PER_KB,
   FAILURE_HELP,
-  FRAME_FORMAT_NAME,
   FRAME_FORMAT_OPTIONS,
   LINK_STAGES,
-  ROUTE_NAME,
   STEP_HEADLINE,
   UNPAIR_CONFIRM_MESSAGE,
 } from "./consts";
@@ -49,51 +51,6 @@ const handleUnpair = () => {
   track("remote_unpair");
   window.location.reload();
 };
-
-/**
- * One answered frame as the rows of its breakdown, in the order the time was
- * spent. The network's row is what the wait for the answer leaves once the
- * computer's own total is taken out, so a host that does not time itself gets
- * one row for both.
- */
-const stageRows = ({
-  readMs,
-  encodeMs,
-  requestMs,
-  host,
-  model,
-  finishMs,
-}: RemoteScanStages): { label: string; ms: number }[] => [
-  { label: "Cut and check the square", ms: readMs },
-  { label: "Encode", ms: encodeMs },
-  ...(host
-    ? [
-        { label: "Network, both ways", ms: requestMs - host.totalMs },
-        { label: "Decode on the computer", ms: host.decodeMs },
-        { label: "Model on the computer", ms: model.inferenceMs },
-        {
-          label: "Other work on the computer",
-          ms: host.totalMs - host.decodeMs - model.inferenceMs,
-        },
-      ]
-    : [{ label: "Network and the computer", ms: requestMs }]),
-  { label: "Cutout and saved frame", ms: finishMs },
-  {
-    label: "Total after capture",
-    ms: readMs + encodeMs + requestMs + finishMs,
-  },
-];
-
-/** The route in one line, such as "direct, across the internet (srflx to srflx, udp, cellular)". */
-const pathLine = ({ route, ours, theirs, protocol, network }: ConnectionPath) =>
-  `${ROUTE_NAME[route]} (${[`${ours} to ${theirs}`, protocol, network].filter(Boolean).join(", ")})`;
-
-const Detail = ({ label, value }: { label: string; value: string }) => (
-  <div className="flex items-baseline justify-between gap-6 py-2">
-    <dt className="text-sm font-medium text-white/45">{label}</dt>
-    <dd className="text-right font-mono text-sm text-white/85">{value}</dd>
-  </div>
-);
 
 /**
  * The addresses one side offered. Two devices on the same network should each
@@ -314,23 +271,12 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                     data-testid="remote-stages"
                     className="flex flex-col divide-y divide-white/10"
                   >
-                    <Detail
-                      label="Frame sent"
-                      value={`${FRAME_FORMAT_NAME[stages.format]}, ${Math.round(stages.bytes / BYTES_PER_KB)} kB`}
+                    <StageDetails
+                      stages={stages}
+                      captureMs={
+                        lastScan.remote ? lastScan.captureMs : undefined
+                      }
                     />
-                    {lastScan.remote && (
-                      <Detail
-                        label="Capture"
-                        value={`${Math.round(lastScan.captureMs)} ms`}
-                      />
-                    )}
-                    {stageRows(stages).map(({ label, ms }) => (
-                      <Detail
-                        key={label}
-                        label={label}
-                        value={`${Math.round(ms)} ms`}
-                      />
-                    ))}
                   </dl>
                 </div>
               )}
@@ -356,18 +302,7 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                         : "none yet"
                     }
                   />
-                  <Detail
-                    label="Connection path"
-                    value={path ? pathLine(path) : "not connected"}
-                  />
-                  <Detail
-                    label="Connection round trip"
-                    value={
-                      path?.roundTripMs === undefined
-                        ? "not measured"
-                        : `${Math.round(path.roundTripMs)} ms`
-                    }
-                  />
+                  <PathDetails path={path} />
                   <Detail
                     label="Last error"
                     value={

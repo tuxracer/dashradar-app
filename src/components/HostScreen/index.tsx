@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { LocalNetworkAsk, useLocalNetwork } from "@/components/LocalNetworkAsk";
+import { PathDetails, StageDetails } from "@/components/RemoteReadout";
 import { LockedTarget } from "@/components/ShareTarget";
 import { WORDMARK } from "@/lib/branding";
 import { createDetectionWorker } from "@/lib/detectionWorker";
@@ -136,6 +137,20 @@ export const HostScreen = () => {
                 : "--"}
             </dd>
           </dl>
+          {connected && (
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold tracking-[0.28em] text-white/45">
+                {snapshot.stages ? "LAST FRAME SCANNED" : "CONNECTION"}
+              </span>
+              <dl
+                data-testid="host-stages"
+                className="flex flex-col divide-y divide-white/10"
+              >
+                {snapshot.stages && <StageDetails stages={snapshot.stages} />}
+                <PathDetails path={snapshot.path} />
+              </dl>
+            </div>
+          )}
           <p className="text-sm font-medium text-white/45">
             Point the phone&apos;s camera at the code, then keep this tab open
             and this computer awake. The phone scans on its own whenever it

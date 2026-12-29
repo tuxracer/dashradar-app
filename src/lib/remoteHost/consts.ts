@@ -10,6 +10,8 @@ export const INITIAL_HOST_SNAPSHOT: RemoteHostSnapshot = {
   linkError: undefined,
   scans: 0,
   inferenceMs: 0,
+  stages: undefined,
+  path: undefined,
 };
 
 /**

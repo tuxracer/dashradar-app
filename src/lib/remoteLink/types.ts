@@ -2,6 +2,7 @@ import { isBoolean, isNumber, isPlainObject, isString } from "remeda";
 import { isDetectionModel } from "@/lib/detectionModels";
 import type { DetectionModel } from "@/lib/detectionModels";
 import type { Size } from "@/lib/detection";
+import { isRemoteFrameFormat } from "@/lib/remoteFrameCodec";
 import type { RemoteFrameFormat } from "@/lib/remoteFrameCodec";
 import { isRawDetection } from "@/types";
 import type { RawDetection } from "@/types";
@@ -45,6 +46,11 @@ export type RemoteScanMeta = {
   /** Size of the camera frame the square was cut from. */
   source: Size;
   confidenceThreshold: number;
+  /**
+   * Where the time went on the last frame the host answered, which only the
+   * phone can add up. It rides with the next frame so the host can show it.
+   */
+  last?: RemoteScanStages;
 };
 
 export const isRemoteScanMeta = (value: unknown): value is RemoteScanMeta =>
@@ -52,7 +58,8 @@ export const isRemoteScanMeta = (value: unknown): value is RemoteScanMeta =>
   (value.center === undefined || isFramePoint(value.center)) &&
   (value.side === undefined || isNumber(value.side)) &&
   isFrameSize(value.source) &&
-  isNumber(value.confidenceThreshold);
+  isNumber(value.confidenceThreshold) &&
+  (value.last === undefined || isRemoteScanStages(value.last));
 
 /** The host's own clock on one frame, from its arrival to its answer leaving. */
 export type RemoteHostTiming = {
@@ -93,12 +100,23 @@ export type RemoteScanStages = {
   encodeMs: number;
   /** The whole wait for the answer: both trips and everything the host did. */
   requestMs: number;
-  host: RemoteHostTiming | undefined;
+  host?: RemoteHostTiming;
   /** The model's run on the host, as its worker timed it. */
   model: FrameTiming;
   /** The cutout and the saved frame, made here after the answer arrived. */
   finishMs: number;
 };
+
+export const isRemoteScanStages = (value: unknown): value is RemoteScanStages =>
+  isPlainObject(value) &&
+  isRemoteFrameFormat(value.format) &&
+  isNumber(value.bytes) &&
+  isNumber(value.readMs) &&
+  isNumber(value.encodeMs) &&
+  isNumber(value.requestMs) &&
+  (value.host === undefined || isRemoteHostTiming(value.host)) &&
+  isFrameTiming(value.model) &&
+  isNumber(value.finishMs);
 
 /** NO_HOST: nothing is ready to take the frame. BAD_REPLY: the answer was not one. */
 export type RemoteScanErrorCode = "NO_HOST" | "BAD_REPLY";

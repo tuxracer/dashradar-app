@@ -1,3 +1,4 @@
+import type { ConnectionPath, RemoteScanStages } from "@/lib/remoteLink";
 import type { DetectionErrorCode } from "@/workers/detection/types";
 
 /** idle: no phone has asked for a model yet. */
@@ -19,6 +20,10 @@ export type RemoteHostSnapshot = {
   scans: number;
   /** The model's time on the last frame, in milliseconds. */
   inferenceMs: number;
+  /** Where the time went on the last frame the phone finished, as it reported. */
+  stages: RemoteScanStages | undefined;
+  /** The route the connection to the phone is using. */
+  path: ConnectionPath | undefined;
 };
 
 /** The computer's side of a pairing, inert until started. */

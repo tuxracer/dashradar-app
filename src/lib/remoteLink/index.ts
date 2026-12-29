@@ -208,7 +208,11 @@ export const connectionPathFrom = (
     ours,
     theirs,
     protocol: isString(local.protocol) ? local.protocol : undefined,
-    network: isString(local.networkType) ? local.networkType : undefined,
+    // Chromium answers "unknown" where it will not say, which tells nobody anything.
+    network:
+      isString(local.networkType) && local.networkType !== "unknown"
+        ? local.networkType
+        : undefined,
     roundTripMs: isNumber(pair.currentRoundTripTime)
       ? pair.currentRoundTripTime * MS_PER_SECOND
       : undefined,

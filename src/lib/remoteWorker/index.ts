@@ -37,6 +37,8 @@ export const createRemoteWorker = ({
    * its own: the last frame scanned per view, not the last one seen.
    */
   const baselines = new Map<string, SceneSignature>();
+  /** The last answered frame's timings, sent to the host with the next frame. */
+  let lastStages: RemoteScanStages | undefined;
 
   const worker: DetectionWorkerLike = {
     onmessage: null,
@@ -108,6 +110,7 @@ export const createRemoteWorker = ({
           side,
           source: source ?? { width: frame.width, height: frame.height },
           confidenceThreshold: request.confidenceThreshold,
+          last: lastStages,
         },
         requestStart - encodeStart,
       );
@@ -155,12 +158,13 @@ export const createRemoteWorker = ({
       crop?.image.close();
       return;
     }
-    client.report({
+    lastStages = {
       ...sent,
       host: reply.host,
       model: timing,
       finishMs: performance.now() - finishStart,
-    });
+    };
+    client.report(lastStages);
     emit({
       type: "detections",
       detections,

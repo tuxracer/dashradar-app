@@ -198,11 +198,12 @@ describe("connectionPathFrom", () => {
 
   it("falls back to a pair marked selected, and reports nothing without one", () => {
     const [, , pair, local, remote] = stats(
-      { candidateType: "host" },
+      { candidateType: "host", networkType: "unknown" },
       { candidateType: "host" },
       { selected: true },
     );
     expect(connectionPathFrom([pair, local, remote])?.route).toBe("local");
+    expect(connectionPathFrom([pair, local, remote])?.network).toBeUndefined();
     expect(connectionPathFrom([local, remote])).toBeUndefined();
     expect(connectionPathFrom([])).toBeUndefined();
   });

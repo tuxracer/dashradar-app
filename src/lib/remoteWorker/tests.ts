@@ -155,6 +155,18 @@ describe("createRemoteWorker", () => {
     });
   });
 
+  it("sends the host the last answered frame's stages with the next frame", async () => {
+    const { detect, client } = setup();
+    detect({ forceScan: true });
+    await settle();
+    detect({ forceScan: true });
+    await settle();
+    expect(client.scan.mock.calls[0][1].last).toBeUndefined();
+    expect(client.scan.mock.calls[1][1].last).toBe(
+      client.report.mock.calls[0][0],
+    );
+  });
+
   it("hands the same frame to the local worker when the host fails it", async () => {
     const { detect, local, client, replies } = setup();
     client.scan.mockRejectedValueOnce(new Error("timeout"));
