@@ -65,9 +65,11 @@ export const createFrameCodec = (): FrameCodec => {
       const signature = sceneSignature(
         context.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE),
       );
+      const encoding = format;
       return {
         signature,
-        encode: () => canvas.convertToBlob(ENCODINGS[format]),
+        format: encoding,
+        encode: () => canvas.convertToBlob(ENCODINGS[encoding]),
       };
     },
     cutCrop: async (frame, box) => {

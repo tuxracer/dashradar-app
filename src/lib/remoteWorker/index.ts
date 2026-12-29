@@ -75,11 +75,7 @@ export const createRemoteWorker = ({
     const view = `${center?.x ?? ""}:${center?.y ?? ""}:${side ?? ""}`;
     let reply: RemoteScanReply | undefined;
     let sceneDelta: number | undefined;
-    let sent: Pick<RemoteScanStages, "readMs" | "encodeMs" | "requestMs"> = {
-      readMs: 0,
-      encodeMs: 0,
-      requestMs: 0,
-    };
+    let sent: Omit<RemoteScanStages, "host" | "model" | "finishMs"> | undefined;
     try {
       const gateStart = performance.now();
       const input = codec.readInput(request);
@@ -116,6 +112,8 @@ export const createRemoteWorker = ({
         requestStart - encodeStart,
       );
       sent = {
+        format: input.format,
+        bytes: encoded.size,
         readMs: encodeStart - gateStart,
         encodeMs: requestStart - encodeStart,
         requestMs: performance.now() - requestStart,
@@ -130,7 +128,7 @@ export const createRemoteWorker = ({
       frame.close();
       return;
     }
-    if (!reply) {
+    if (!reply || !sent) {
       // The same frame, so no scan is lost. Forced, because the local worker's
       // gate would compare it against whatever it last scanned, however old.
       local.postMessage({ ...request, forceScan: true }, [frame]);

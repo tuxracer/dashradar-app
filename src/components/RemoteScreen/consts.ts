@@ -11,6 +11,13 @@ export const FRAME_FORMAT_OPTIONS: readonly {
   { format: "lossless", label: "LOSSLESS" },
 ];
 
+/** Each format as the breakdown names it, since two of them are WebP. */
+export const FRAME_FORMAT_NAME: Record<RemoteFrameFormat, string> = {
+  jpeg: "JPEG",
+  webp: "WebP lossy",
+  lossless: "WebP lossless",
+};
+
 /** Bytes in a kilobyte, for the size of the last frame sent. */
 export const BYTES_PER_KB = 1_000;
 

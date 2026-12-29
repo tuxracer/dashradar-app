@@ -14,6 +14,7 @@ import { clearPairing } from "@/lib/remotePairing";
 import {
   BYTES_PER_KB,
   FAILURE_HELP,
+  FRAME_FORMAT_NAME,
   FRAME_FORMAT_OPTIONS,
   LINK_STAGES,
   STEP_HEADLINE,
@@ -292,6 +293,10 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                     data-testid="remote-stages"
                     className="flex flex-col divide-y divide-white/10"
                   >
+                    <Detail
+                      label="Frame sent"
+                      value={`${FRAME_FORMAT_NAME[stages.format]}, ${Math.round(stages.bytes / BYTES_PER_KB)} kB`}
+                    />
                     {lastScan.remote && (
                       <Detail
                         label="Capture"

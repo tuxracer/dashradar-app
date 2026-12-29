@@ -22,6 +22,8 @@ export type DetectRequest = Extract<WorkerRequest, { type: "detect" }>;
 export type ModelInput = {
   /** What the scene-change gate compares, taken from the pixels to be sent. */
   signature: SceneSignature;
+  /** The format `encode` will use, fixed when the input was read. */
+  format: RemoteFrameFormat;
   encode: () => Promise<Blob>;
 };
 
