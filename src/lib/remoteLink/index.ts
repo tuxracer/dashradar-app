@@ -713,7 +713,14 @@ export const createRemoteClient = ({
     if (!joined) {
       return;
     }
-    const host = joined.host;
+    // The host, or the peer already being sent to while it is still here: a
+    // host dropped for one failed frame comes back within moments, and taking
+    // the stream away and adding it again makes the two sides renegotiate.
+    const host =
+      joined.host ??
+      (joined.sent && joined.peers.has(joined.sent.host)
+        ? joined.sent.host
+        : undefined);
     const wanted =
       videoMode && stream && host !== undefined ? { stream, host } : undefined;
     const { sent } = joined;

@@ -38,6 +38,7 @@ import type { RemotePairing } from "@/lib/remotePairing";
 import { waitForServiceWorkerControl } from "@/lib/serviceWorker";
 import { INPUT_SIZE } from "@/workers/detection/consts";
 import { DetectionError, isWorkerResponse } from "@/workers/detection/types";
+import type { WorkerRequest } from "@/workers/detection/types";
 import {
   HOST_STATS_INTERVAL_MS,
   INITIAL_HOST_SNAPSHOT,
@@ -64,6 +65,8 @@ const frameBytes = (data: unknown): Uint8Array<ArrayBuffer> | undefined => {
   }
   return undefined;
 };
+
+type DetectRequest = Extract<WorkerRequest, { type: "detect" }>;
 
 const rest = (ms: number) =>
   new Promise<void>((resolve) => {
@@ -177,22 +180,16 @@ export const createRemoteHost = ({
         const decodeMs = performance.now() - started;
         const center = wanted.centers[turn % wanted.centers.length];
         turn += 1;
-        const reply = new Promise<RemoteScanReply>((resolve, reject) => {
-          serving.waiting.push({ resolve, reject });
+        const reply = scanInTurn(serving, {
+          type: "detect",
+          frame,
+          includeCrop: false,
+          includeFrame: false,
+          center,
+          confidenceThreshold: wanted.confidenceThreshold,
+          // No scene gate here: the phone's engine keeps its own.
+          forceScan: true,
         });
-        serving.worker.postMessage(
-          {
-            type: "detect",
-            frame,
-            includeCrop: false,
-            includeFrame: false,
-            center,
-            confidenceThreshold: wanted.confidenceThreshold,
-            // No scene gate here: the phone's engine keeps its own.
-            forceScan: true,
-          },
-          [frame],
-        );
         try {
           const answered = await reply;
           videoScans += 1;
@@ -233,6 +230,10 @@ export const createRemoteHost = ({
     };
 
     room.onPeerStream((stream, { peerId }) => {
+      // Announced again for a stream already playing: leave it running.
+      if (playing.get(peerId)?.srcObject === stream) {
+        return;
+      }
       stopVideo(peerId);
       const video = document.createElement("video");
       video.muted = true;
@@ -324,8 +325,35 @@ export const createRemoteHost = ({
         resolve: (reply: RemoteScanReply) => void;
         reject: (error: Error) => void;
       }[];
+      /** Settles when the last frame handed to the worker has been answered. */
+      turn: Promise<unknown>;
     };
     let session: Session | undefined;
+
+    /**
+     * Hand the worker one frame and wait for its answer, after every frame
+     * asked for before it. One at a time because the worker's scan shares a
+     * canvas and a model session, so two started together corrupt each other,
+     * and its answers carry no name to tell them apart by. A video stream and
+     * a picture sent for a closer look can both want a scan at once.
+     */
+    const scanInTurn = (
+      serving: Session,
+      message: DetectRequest,
+    ): Promise<RemoteScanReply> => {
+      const answer = serving.turn.then(() => {
+        if (session !== serving) {
+          message.frame.close();
+          throw new DetectionError("INFERENCE_FAILED");
+        }
+        return new Promise<RemoteScanReply>((resolve, reject) => {
+          serving.waiting.push({ resolve, reject });
+          serving.worker.postMessage(message, [message.frame]);
+        });
+      });
+      serving.turn = answer.catch(() => undefined);
+      return answer;
+    };
     let scans = 0;
     let inferenceMs = 0;
     let stages: RemoteScanStages | undefined;
@@ -377,6 +405,7 @@ export const createRemoteHost = ({
         worker,
         ready: false,
         waiting: [],
+        turn: Promise.resolve(),
       };
       session = loading;
       publish({
@@ -507,25 +536,18 @@ export const createRemoteHost = ({
         frame.close();
         throw new DetectionError("INFERENCE_FAILED");
       }
-      const reply = new Promise<RemoteScanReply>((resolve, reject) => {
-        serving.waiting.push({ resolve, reject });
+      const answered = await scanInTurn(serving, {
+        type: "detect",
+        frame,
+        includeCrop: false,
+        includeFrame: false,
+        center: metadata.center,
+        side: metadata.side,
+        source: metadata.source,
+        confidenceThreshold: metadata.confidenceThreshold,
+        // The phone already ran the scene gate before spending the upload.
+        forceScan: true,
       });
-      serving.worker.postMessage(
-        {
-          type: "detect",
-          frame,
-          includeCrop: false,
-          includeFrame: false,
-          center: metadata.center,
-          side: metadata.side,
-          source: metadata.source,
-          confidenceThreshold: metadata.confidenceThreshold,
-          // The phone already ran the scene gate before spending the upload.
-          forceScan: true,
-        },
-        [frame],
-      );
-      const answered = await reply;
       return JSON.parse(
         JSON.stringify({
           ...answered,
