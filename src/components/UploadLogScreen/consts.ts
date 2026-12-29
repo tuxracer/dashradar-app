@@ -62,6 +62,12 @@ export const DELETE_CONFIRM_MESSAGE =
 /** What follows the detector's score on the opened frame. */
 export const CONFIDENCE_WORD = "CONFIDENCE";
 
+/** The button that opens a frame's boxes on their own, full screen. */
+export const CLOSE_UP_TEXT = "CLOSE-UP";
+
+/** What precedes a box's size in model pixels on the close-up. */
+export const MODEL_SEES_TEXT = "MODEL SEES";
+
 /** What a frame Roboflow would not take reads as, in place of its rating. */
 export const REFUSED_TEXT = "REFUSED";
 

@@ -85,7 +85,7 @@ type DetectionCropProps = {
  * pixels the model gets of it and scaled up without smoothing: the blocks on
  * screen are the detail there is to learn from, not an artifact to fix.
  */
-const DetectionCrop = ({ src, crop, boxes }: DetectionCropProps) => {
+export const DetectionCrop = ({ src, crop, boxes }: DetectionCropProps) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { sx, sy, sw, sh, width, height } = crop;
   const { width: fullWidth, height: fullHeight } = crop.of;

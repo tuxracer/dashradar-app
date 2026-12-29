@@ -197,6 +197,41 @@ describe("UploadLogScreen", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(fullUrl);
   });
 
+  it("opens each box of a frame on its own, at the size the model got it", async () => {
+    const boxes = [
+      { xmin: 0.25, ymin: 0.5, xmax: 0.5, ymax: 0.625 },
+      { xmin: 0, ymin: 0, xmax: 0.125, ymax: 0.125 },
+    ];
+    const { user } = renderLog(
+      [entry(1, { original: true, boxes })],
+      async () => new Blob(["full"], { type: "image/jpeg" }),
+    );
+    await user.click(await screen.findByTestId("upload-log-close-up-open"));
+    const size = async () => {
+      const canvas = await screen.findByTestId("review-crop");
+      return [canvas.getAttribute("width"), canvas.getAttribute("height")];
+    };
+    expect(await size()).toEqual(["128", "64"]);
+    await user.click(screen.getByTestId("close-up-next"));
+    expect(await size()).toEqual(["64", "64"]);
+    await user.click(screen.getByTestId("close-up-next"));
+    expect(await size()).toEqual(["128", "64"]);
+    await user.click(screen.getByTestId("close-up-done"));
+    expect(screen.queryByTestId("upload-log-close-up")).toBeNull();
+  });
+
+  it("offers no close-up without a kept picture or without anything boxed", async () => {
+    const box = { xmin: 0.25, ymin: 0.5, xmax: 0.5, ymax: 0.625 };
+    const { user } = renderLog([
+      entry(2, { boxes: [box] }),
+      entry(1, { original: true }),
+    ]);
+    await screen.findByTestId("upload-log-detail");
+    expect(screen.queryByTestId("upload-log-close-up-open")).toBeNull();
+    await user.click(screen.getAllByTestId("upload-log-tile")[1]);
+    expect(screen.queryByTestId("upload-log-close-up-open")).toBeNull();
+  });
+
   it("offers to send frames from another project here, and sends them once confirmed", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const copyLog = vi.fn(async () => ({ copied: 3, skipped: 0, of: 3 }));
