@@ -118,7 +118,6 @@ export const createRemoteWorker = ({
         format: input.format,
         bytes: encoded.size,
         readMs: encodeStart - gateStart,
-        readParts: input.parts,
         encodeMs: requestStart - encodeStart,
         requestMs: performance.now() - requestStart,
       };
@@ -142,6 +141,13 @@ export const createRemoteWorker = ({
     // Both need the whole frame, as in the worker: boxes are normalized to it,
     // so a cutout from the model's square would land somewhere else.
     const { detections, timing } = reply;
+    // Temporary, and after the answer so it cannot slow the stages it is
+    // being compared against.
+    const readProbe = await codec.probeReads?.(frame);
+    if (terminated) {
+      frame.close();
+      return;
+    }
     const finishStart = performance.now();
     const topIndex = topDetectionIndex(detections);
     let crop: DetectionCrop | undefined;
@@ -161,6 +167,7 @@ export const createRemoteWorker = ({
     }
     lastStages = {
       ...sent,
+      readProbe,
       host: reply.host,
       model: timing,
       finishMs: performance.now() - finishStart,

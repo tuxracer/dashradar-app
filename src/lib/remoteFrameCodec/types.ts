@@ -19,23 +19,25 @@ export const isRemoteFrameFormat = (
 export type DetectRequest = Extract<WorkerRequest, { type: "detect" }>;
 
 /**
- * Where reading one frame's square went, to find what the step's time is
- * spent on. `probeMs` is a 16 pixel read made first: it is slow when the cost
- * is touching the frame at all, and quick when the cost grows with the pixels.
+ * Temporary: three other ways of getting a frame's pixels, timed beside the
+ * read in use to find one that skips its stall. Nothing reads what they return.
  */
-export type ReadParts = {
-  probeMs: number;
-  drawMs: number;
-  pixelsMs: number;
-  checkMs: number;
+export type ReadProbe = {
+  /** The camera's video drawn straight into a canvas and read back. */
+  cameraDrawMs?: number;
+  /** The camera's own frame copied out in whatever format it arrives in. */
+  cameraCopyMs?: number;
+  cameraFormat?: string;
+  /** The captured bitmap copied out as a video frame. */
+  bitmapCopyMs?: number;
 };
 
-export const isReadParts = (value: unknown): value is ReadParts =>
+export const isReadProbe = (value: unknown): value is ReadProbe =>
   isPlainObject(value) &&
-  isNumber(value.probeMs) &&
-  isNumber(value.drawMs) &&
-  isNumber(value.pixelsMs) &&
-  isNumber(value.checkMs);
+  [value.cameraDrawMs, value.cameraCopyMs, value.bitmapCopyMs].every(
+    (ms) => ms === undefined || isNumber(ms),
+  ) &&
+  (value.cameraFormat === undefined || isString(value.cameraFormat));
 
 /** One frame's model input, read once and encoded only if it is worth sending. */
 export type ModelInput = {
@@ -43,7 +45,6 @@ export type ModelInput = {
   signature: SceneSignature;
   /** The format `encode` will use, fixed when the input was read. */
   format: RemoteFrameFormat;
-  parts?: ReadParts;
   encode: () => Promise<Blob>;
 };
 
@@ -54,6 +55,8 @@ export type ModelInput = {
 export type FrameCodec = {
   /** Change the format of every frame encoded from here on. */
   setFormat: (format: RemoteFrameFormat) => void;
+  /** Temporary: time the other ways of reading a frame; see `ReadProbe`. */
+  probeReads?: (frame: ImageBitmap) => Promise<ReadProbe>;
   /** Draw the square the model reads, exactly as the worker's preprocess would. */
   readInput: (request: DetectRequest) => ModelInput;
   /** The contact card's cutout of one box, from a whole frame. */
