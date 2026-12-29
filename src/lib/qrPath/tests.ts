@@ -11,7 +11,7 @@ const strokes = (path: string) =>
 
 describe("qrPath", () => {
   it("keeps every module inside the quiet zone", () => {
-    const { path, size } = qrPath("https://example.test/pair/abc.def");
+    const { path, size } = qrPath("https://example.test/pair#abc.def");
     const drawn = strokes(path);
     expect(drawn.length).toBeGreaterThan(0);
     for (const { start, end, row } of drawn) {

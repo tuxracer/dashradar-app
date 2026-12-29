@@ -90,6 +90,11 @@ export type RemoteClient = {
    * link then counts as down until the host reports ready again.
    */
   scan: (jpeg: Blob, meta: RemoteScanMeta) => Promise<RemoteScanReply>;
+  /**
+   * Where the link stands, as one line for the debug overlay: the step it is
+   * stuck on is the only way to tell a blocked network from a host still loading.
+   */
+  describe: () => string;
   /** Join the pairing's room; the returned function leaves it. */
   connect: () => () => void;
 };

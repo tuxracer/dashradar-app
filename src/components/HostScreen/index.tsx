@@ -94,6 +94,11 @@ export const HostScreen = () => {
             <span className="text-base font-medium text-white/60">
               {modelLine(snapshot)}
             </span>
+            {snapshot.linkError && (
+              <span className="text-base font-medium text-hud-amber">
+                Link: {snapshot.linkError}
+              </span>
+            )}
           </div>
           <dl className="grid grid-cols-2 gap-x-8 gap-y-1 tabular-nums">
             <dt className="text-[11px] font-semibold tracking-[0.28em] text-white/45">

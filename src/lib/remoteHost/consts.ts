@@ -7,6 +7,7 @@ export const INITIAL_HOST_SNAPSHOT: RemoteHostSnapshot = {
   modelName: undefined,
   progress: undefined,
   error: undefined,
+  linkError: undefined,
   scans: 0,
   inferenceMs: 0,
 };

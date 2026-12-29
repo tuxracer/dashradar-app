@@ -1,10 +1,12 @@
+import { track } from "@vercel/analytics";
 import {
   HOST_PATH,
   HOST_PAIRING_STORAGE_KEY,
   PAIRING_ID_BYTES,
   PAIRING_STORAGE_KEY,
   PAIR_CONFIRM_MESSAGE,
-  PAIR_PATH_PREFIX,
+  PAIR_PATH,
+  PAIR_REPORT_DELAY_MS,
 } from "./consts";
 import type { RemotePairing } from "./types";
 import { isRemotePairing } from "./types";
@@ -38,16 +40,17 @@ const write = (key: string, pairing: RemotePairing): boolean => {
 
 /** The link a host shows as a QR code. */
 export const pairingUrl = (origin: string, pairing: RemotePairing): string =>
-  `${origin}${PAIR_PATH_PREFIX}${pairing.room}.${pairing.secret}`;
+  `${origin}${PAIR_PATH}#${pairing.room}.${pairing.secret}`;
 
-/** The pairing a URL path carries, if it is a well-formed pairing link. */
-export const parsePairingPath = (path: string): RemotePairing | undefined => {
-  if (!path.startsWith(PAIR_PATH_PREFIX)) {
+/** The pairing a URL carries, if it is a well-formed pairing link. */
+export const parsePairingUrl = ({
+  pathname,
+  hash,
+}: Pick<URL, "pathname" | "hash">): RemotePairing | undefined => {
+  if (pathname !== PAIR_PATH) {
     return undefined;
   }
-  const [room, secret, ...rest] = path
-    .slice(PAIR_PATH_PREFIX.length)
-    .split(".");
+  const [room, secret, ...rest] = hash.slice(1).split(".");
   const pairing = { room, secret };
   return rest.length === 0 && isRemotePairing(pairing) ? pairing : undefined;
 };
@@ -83,12 +86,19 @@ export const isHostMode = (): boolean => window.location.pathname === HOST_PATH;
  * secret in the address bar.
  */
 export const acceptPairingFromUrl = (): void => {
-  const pairing = parsePairingPath(window.location.pathname);
+  const pairing = parsePairingUrl(window.location);
   if (!pairing) {
     return;
   }
   window.history.replaceState(null, "", "/");
-  if (window.confirm(PAIR_CONFIRM_MESSAGE)) {
+  const accepted = window.confirm(PAIR_CONFIRM_MESSAGE);
+  if (accepted) {
     write(PAIRING_STORAGE_KEY, pairing);
   }
+  // Only whether it was accepted; the pairing itself is never reported. Sent
+  // late because this runs before the page renders, and an event tracked
+  // before the analytics component mounts is dropped.
+  window.setTimeout(() => {
+    track("remote_pair", { outcome: accepted ? "accepted" : "declined" });
+  }, PAIR_REPORT_DELAY_MS);
 };

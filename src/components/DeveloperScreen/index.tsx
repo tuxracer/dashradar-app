@@ -42,6 +42,7 @@ const handleReset = () => {
 /** Forget the paired computer. The link is pinned at startup, so reload. */
 const handleUnpair = () => {
   clearPairing();
+  track("remote_unpair");
   window.location.reload();
 };
 

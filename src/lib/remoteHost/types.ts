@@ -13,6 +13,8 @@ export type RemoteHostSnapshot = {
   /** Download progress from 0 to 1, while the weights are streaming. */
   progress: number | undefined;
   error: DetectionErrorCode | undefined;
+  /** The last thing the room reported going wrong, such as a failed connection. */
+  linkError: string | undefined;
   /** Frames answered since the page loaded. */
   scans: number;
   /** The model's time on the last frame, in milliseconds. */

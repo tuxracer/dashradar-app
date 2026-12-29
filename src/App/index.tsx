@@ -86,6 +86,7 @@ const RadarScreen = () => {
     attachVideo,
     activeModel,
     remotePaired,
+    describeRemoteLink,
     loadedClasses,
     allowModelLoad,
     subscribeModelFrame,
@@ -437,6 +438,7 @@ const RadarScreen = () => {
         model={activeModel}
         loadedClasses={loadedClasses}
         getDebug={getDebugSnapshot}
+        describeRemoteLink={remotePaired ? describeRemoteLink : undefined}
         videoSize={videoSize}
         viewportSize={viewportSize}
       />

@@ -280,6 +280,7 @@ export const DetectionProvider = ({
       allowModelLoad: engine.allowModelLoad,
       activeModel,
       remotePaired: remoteClient !== undefined && developerOptions,
+      describeRemoteLink: remoteClient?.describe,
       attachVideo,
       detachVideo,
       saveCurrentFrame,

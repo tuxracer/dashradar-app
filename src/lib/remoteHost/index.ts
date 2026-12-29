@@ -1,3 +1,4 @@
+import { track } from "@vercel/analytics";
 import { BehaviorSubject, skip } from "rxjs";
 import { SW_CONTROL_TIMEOUT_MS } from "@/lib/detectionEngine";
 import type { DetectionWorkerLike } from "@/lib/detectionEngine";
@@ -60,6 +61,7 @@ export const createRemoteHost = ({
 
   const start = () => {
     let stopped = false;
+    track("remote_host_open");
     const room = joinPairedRoom(pairing);
     const hello = room.makeAction(HELLO_ACTION);
     const status = room.makeAction<RemoteHostStatus>(STATUS_ACTION);
@@ -150,6 +152,10 @@ export const createRemoteHost = ({
             break;
           }
           case "detections": {
+            // The first frame served this page load: the host was really used.
+            if (scans === 0) {
+              track("remote_scan", { role: "host" });
+            }
             scans += 1;
             inferenceMs = message.timing.inferenceMs;
             loading.waiting.shift()?.resolve({
@@ -183,7 +189,18 @@ export const createRemoteHost = ({
     const countPeers = () => {
       publish({ peers: Object.keys(room.getPeers()).length });
     };
-    room.onPeerJoin(countPeers);
+    room.onPeerJoin(() => {
+      countPeers();
+      publish({ linkError: undefined });
+    });
+    room.onError((error) => {
+      publish({
+        linkError:
+          error.code === "peer-connect-failed" && !error.turnConfigured
+            ? "peer-connect-failed (no relay)"
+            : error.code,
+      });
+    });
     room.onPeerLeave(countPeers);
 
     hello.onMessage((data, { peerId }) => {

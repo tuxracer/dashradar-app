@@ -53,6 +53,7 @@ const setup = ({ ready = true }: { ready?: boolean } = {}) => {
     ready: vi.fn(() => ready),
     scan: vi.fn<RemoteClient["scan"]>(() => Promise.resolve(replyWith())),
     connect: vi.fn(),
+    describe: vi.fn(() => ""),
   };
   const crop = { close: vi.fn() } as unknown as ImageBitmap;
   const codec = {

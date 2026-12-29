@@ -16,3 +16,11 @@ export const SCAN_ACTION = "scan";
  * a local scan takes, not near what a slow network could eventually deliver.
  */
 export const REMOTE_SCAN_TIMEOUT_MS = 1_500;
+
+/** The ways Trystero says a request failed, which is what a fallback reports. */
+export const ACTION_ERROR_KINDS: readonly string[] = [
+  "timeout",
+  "disconnected",
+  "aborted",
+  "rejected",
+];

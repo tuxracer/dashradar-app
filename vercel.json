@@ -48,7 +48,7 @@
       "destination": "/index.html"
     },
     {
-      "source": "/pair/:pairing",
+      "source": "/pair",
       "destination": "/index.html"
     }
   ]

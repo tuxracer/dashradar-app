@@ -51,6 +51,8 @@ export type DetectionContextValue = DetectionSnapshot & {
    * options are on. Says nothing about whether that computer is reachable.
    */
   remotePaired: boolean;
+  /** One line on where the link to the paired computer stands; undefined unpaired. */
+  describeRemoteLink: (() => string) | undefined;
   /** Attach the camera's video element; detection runs while one is attached. */
   attachVideo: (video: HTMLVideoElement) => void;
   /** Detach the video element, stopping detection. */

@@ -2,10 +2,12 @@
 export const HOST_PATH = "/host";
 
 /**
- * Start of the path a host's QR code hands to a phone. Each path here needs a
- * matching rewrite in vercel.json, or a first visit to it is a 404.
+ * Path a host's QR code sends a phone to. The pairing itself rides in the
+ * fragment after it, which a browser never sends to the server, so the secret
+ * stays out of request logs. Each path here needs a matching rewrite in
+ * vercel.json, or a first visit to it is a 404.
  */
-export const PAIR_PATH_PREFIX = "/pair/";
+export const PAIR_PATH = "/pair";
 
 /** Where a phone keeps the host it is paired with. */
 export const PAIRING_STORAGE_KEY = "remotePairing";
@@ -22,3 +24,6 @@ export const PAIRING_ID_BYTES = 16;
  */
 export const PAIR_CONFIRM_MESSAGE =
   "Pair with this computer? Camera frames will be sent to it for scanning.";
+
+/** How long after startup the pairing outcome is reported to analytics. */
+export const PAIR_REPORT_DELAY_MS = 2_000;
