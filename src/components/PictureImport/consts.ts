@@ -12,7 +12,7 @@ export const IMPORT_SQUARE_TOLERANCE = 0.01;
 
 /** What the drawing screen over the kept square asks for. */
 export const IMPORT_HINT =
-  "Drag a box around each patrol vehicle. Delete any box that is not one.";
+  "Drag a box around each patrol vehicle. With no boxes it uploads as a picture with nothing to detect.";
 
 /** What that screen says instead once an upload has failed. */
 export const IMPORT_FAILURE_HINT: Record<UploadFailure, string> = {
@@ -37,8 +37,8 @@ export const IMPORT_SCAN_MS_KEY = "pictureScanMs";
 
 /** What the drawing screen says once the detector has boxed something. */
 export const IMPORT_FOUND_HINT =
-  "These are what the detector found. Fix or delete any that are wrong, draw what it missed, then upload.";
+  "These are what the detector found. Fix or delete any that are wrong and draw what it missed. With no boxes it uploads as a picture with nothing to detect.";
 
 /** What it says when the detector boxed nothing. */
 export const IMPORT_NONE_HINT =
-  "The detector found nothing. Drag a box around each patrol vehicle, then upload.";
+  "The detector found nothing. Drag a box around each patrol vehicle, or upload it empty as a picture with nothing to detect.";

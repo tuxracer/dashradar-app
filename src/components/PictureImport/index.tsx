@@ -414,6 +414,7 @@ const SquareLabeler = ({
                   : IMPORT_NONE_HINT
           }
           saveLabel="UPLOAD"
+          emptySaveLabel="UPLOAD EMPTY"
           saving={saving}
           onSave={(boxes) => {
             void save(boxes);

@@ -1563,9 +1563,16 @@ export const createRoboflowUploader = ({
     },
     addPicture: async (destination, image, boxes) => {
       try {
-        const squares = importSquares(boxes, await measure(image));
+        // With nothing boxed the picture goes up whole-square with an empty
+        // annotation, which is how Roboflow is told it holds nothing to find.
+        // It carries the tag a thumbs down does, since that is what one means.
+        const empty = boxes.length === 0;
+        const squares: Pick<DrawnLook, "boxes" | "center" | "side">[] = empty
+          ? [{ boxes: [], center: { x: 0.5, y: 0.5 }, side: Infinity }]
+          : importSquares(boxes, await measure(image));
+        const rating: Rating = empty ? "wrong" : "drawn";
         const stem = importStem(new Date());
-        const tags = [ROBOFLOW_SOURCE_TAG, ROBOFLOW_IMPORT_TAG, "drawn"];
+        const tags = [ROBOFLOW_SOURCE_TAG, ROBOFLOW_IMPORT_TAG, rating];
         // Everything is cut before any of it is sent, so a picture that
         // cannot be cut sends nothing instead of part of itself.
         const samples: QueuedSample[] = [];
@@ -1579,7 +1586,7 @@ export const createRoboflowUploader = ({
             image: cut.image,
             tags,
             annotation: buildDrawnAnnotation(`${name}.jpg`, size, square.boxes),
-            drawn: square.boxes,
+            drawn: empty ? undefined : square.boxes,
           });
           for (const [at, look] of drawnLooks(square.boxes, size).entries()) {
             const close = await crop(cut.image, look.center, look.side);
@@ -1607,7 +1614,10 @@ export const createRoboflowUploader = ({
           await record(sample, destination, "uploaded", imageId);
           publish({
             uploaded: snapshot.uploaded + 1,
-            landed: { ...snapshot.landed, drawn: snapshot.landed.drawn + 1 },
+            landed: {
+              ...snapshot.landed,
+              [rating]: snapshot.landed[rating] + 1,
+            },
           });
         }
         return "rated";

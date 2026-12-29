@@ -441,7 +441,8 @@ export type RoboflowUploader = {
    * Send a picture that did not come from the camera, with boxes drawn over
    * it as fractions of the whole picture. It goes up as the square a scan
    * would read of it, the way a camera frame does, with a close-up of each
-   * box. Sent at once to the project given and not through the queue, so it
+   * box. With no boxes it is sent as a picture that holds nothing to find,
+   * which is a training example too. Sent at once to the project given and not through the queue, so it
    * works while camera uploads are switched off, and a failure is the
    * caller's to show and try again.
    */

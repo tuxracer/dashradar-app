@@ -1781,9 +1781,32 @@ describe("addPicture", () => {
     expect((await uploader.readLog(10)).entries).toHaveLength(0);
   });
 
-  it("sends nothing for a picture with no boxes", async () => {
+  it("sends a picture with no boxes as one that holds nothing", async () => {
     const { uploader, calls } = harness(ok);
-    expect(await uploader.addPicture(TARGET, PICTURE, [])).toBe("rejected");
+    expect(await uploader.addPicture(TARGET, PICTURE, [])).toBe("rated");
+    expect(calls.map(({ url }) => url.pathname)).toEqual([
+      "/ws/proj/upload",
+      "/ws/proj/annotate/img1",
+    ]);
+    expect(calls[0].url.searchParams.getAll("tag")).toEqual(
+      expect.arrayContaining(["import", "wrong"]),
+    );
+    // An annotation file with no objects is what marks the image null.
+    const { annotationFile } = JSON.parse(String(calls[1].init.body)) as {
+      annotationFile: string;
+    };
+    expect(annotationFile).toContain("<annotation>");
+    expect(annotationFile).not.toContain("<object>");
+    expect((await uploader.readLog(10)).entries[0]).toMatchObject({
+      outcome: "uploaded",
+      rating: "wrong",
+    });
+  });
+
+  it("sends nothing when no box is large enough to be one", async () => {
+    const { uploader, calls } = harness(ok);
+    const flat = [{ xmin: 0.2, ymin: 0.2, xmax: 0.6, ymax: 0.2 }];
+    expect(await uploader.addPicture(TARGET, PICTURE, flat)).toBe("rejected");
     expect(calls).toHaveLength(0);
   });
 });

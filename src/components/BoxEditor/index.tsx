@@ -189,6 +189,11 @@ type BoxEditorProps = {
   hint: string;
   /** What the button that saves reads. */
   saveLabel?: string;
+  /**
+   * What that button reads with nothing drawn, for a caller that takes a
+   * picture with no boxes. Without it the button is held until there is one.
+   */
+  emptySaveLabel?: string;
   /** Whether a save is out, which holds the buttons until it ends. */
   saving: boolean;
   onSave: (boxes: readonly NormalizedBox[]) => void;
@@ -216,6 +221,7 @@ export const BoxEditor = ({
   reference = [],
   hint,
   saveLabel = "SAVE",
+  emptySaveLabel,
   saving,
   onSave,
   onCancel,
@@ -558,12 +564,14 @@ export const BoxEditor = ({
           <button
             type="button"
             data-testid="box-editor-save"
-            disabled={saving || boxes.length === 0}
+            disabled={
+              saving || (boxes.length === 0 && emptySaveLabel === undefined)
+            }
             onClick={() => onSave(boxes)}
             className={`${button} border-hud-amber bg-hud-amber text-surface`}
           >
             <Check className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-            {saveLabel}
+            {boxes.length === 0 ? (emptySaveLabel ?? saveLabel) : saveLabel}
           </button>
         </div>
       </div>

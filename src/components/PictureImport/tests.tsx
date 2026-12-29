@@ -109,6 +109,15 @@ describe("PictureImport", () => {
     expect(addPicture).toHaveBeenCalledWith(expect.anything(), FILE, FOUND);
   });
 
+  it("uploads a picture with nothing boxed, as one with nothing to detect", async () => {
+    const { addPicture, onClose } = renderImport({ found: [] });
+    fireEvent.click(await screen.findByTestId("box-editor-save"));
+    await vi.waitFor(() => {
+      expect(onClose).toHaveBeenCalled();
+    });
+    expect(addPicture).toHaveBeenCalledWith(expect.anything(), FILE, []);
+  });
+
   it("opens with nothing drawn when the detector finds nothing", async () => {
     renderImport({ found: [] });
     expect(
