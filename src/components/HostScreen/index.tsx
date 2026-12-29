@@ -4,6 +4,7 @@ import { WORDMARK } from "@/lib/branding";
 import { createDetectionWorker } from "@/lib/detectionWorker";
 import { qrPath } from "@/lib/qrPath";
 import { createRemoteHost } from "@/lib/remoteHost";
+import { describeIce } from "@/lib/remoteLink";
 import type { RemoteHostSnapshot } from "@/lib/remoteHost";
 import { hostPairing, pairingUrl } from "@/lib/remotePairing";
 import { screenWakeLock } from "@/lib/wakeLock";
@@ -97,6 +98,7 @@ export const HostScreen = () => {
             {snapshot.linkError && (
               <span className="text-base font-medium text-hud-amber">
                 Link: {snapshot.linkError}
+                {describeIce() ? ` · ${describeIce()}` : ""}
               </span>
             )}
           </div>

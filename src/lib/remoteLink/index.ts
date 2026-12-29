@@ -24,13 +24,104 @@ export * from "./consts";
 export * from "./types";
 
 /**
+ * One line per candidate kind seen in ICE candidate strings, such as
+ * "host×2 mdns×1 srflx×1". A host candidate whose address is a `.local` name is
+ * counted as mdns: the browser hid the real address, and the other side can
+ * only use it if it can resolve that name.
+ */
+export const summarizeCandidates = (candidates: readonly string[]): string => {
+  const counts = new Map<string, number>();
+  for (const candidate of candidates) {
+    const fields = candidate.trim().split(/\s+/);
+    const type = fields[fields.indexOf("typ") + 1];
+    if (fields.indexOf("typ") < 0 || !type) {
+      continue;
+    }
+    const kind =
+      type === "host" && (fields[4] ?? "").endsWith(".local") ? "mdns" : type;
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return counts.size === 0
+    ? "none"
+    : [...counts].map(([kind, count]) => `${kind}×${count}`).join(" ");
+};
+
+/** Candidate lines inside a session description. */
+const sdpCandidates = (sdp: string | undefined): string[] =>
+  (sdp ?? "")
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("a=candidate:"))
+    .map((line) => line.slice(2));
+
+/**
+ * What the most recent connection attempt on this page gathered and where it
+ * ended. A failed connection reports nothing else about why, and which kinds
+ * of address each side offered is what separates a blocked local network from
+ * a network that needs a relay.
+ */
+const ice = {
+  local: [] as string[],
+  remote: [] as string[],
+  state: undefined as string | undefined,
+};
+
+/** The last connection attempt as one line, or undefined before any. */
+export const describeIce = (): string | undefined =>
+  ice.state === undefined
+    ? undefined
+    : `ice ${ice.state} · ours ${summarizeCandidates(ice.local)} · theirs ${summarizeCandidates(ice.remote)}`;
+
+/**
+ * RTCPeerConnection that records into `ice`. Built on demand, since the class
+ * it extends does not exist where the tests run.
+ */
+const recordingPeerConnection = (): typeof RTCPeerConnection =>
+  class extends RTCPeerConnection {
+    constructor(configuration?: RTCConfiguration) {
+      super(configuration);
+      ice.local = [];
+      ice.remote = [];
+      ice.state = this.iceConnectionState;
+      this.addEventListener("icecandidate", ({ candidate }) => {
+        if (candidate?.candidate) {
+          ice.local.push(candidate.candidate);
+        }
+      });
+      this.addEventListener("iceconnectionstatechange", () => {
+        ice.state = this.iceConnectionState;
+      });
+    }
+
+    override setRemoteDescription(
+      description: RTCSessionDescriptionInit,
+    ): Promise<void> {
+      ice.remote.push(...sdpCandidates(description.sdp));
+      return super.setRemoteDescription(description);
+    }
+
+    override addIceCandidate(
+      candidate?: RTCIceCandidateInit | null,
+    ): Promise<void> {
+      if (candidate?.candidate) {
+        ice.remote.push(candidate.candidate);
+      }
+      return super.addIceCandidate(candidate);
+    }
+  };
+
+/**
  * Join the room a pairing names. The relays only introduce the two sides, and
  * the secret encrypts that introduction; frames travel peer to peer. Identities
  * are throwaway because the pairing, not a keypair, is what says who may join.
  */
 export const joinPairedRoom = (pairing: RemotePairing): Room =>
   joinRoom(
-    { appId: REMOTE_APP_ID, password: pairing.secret, identity: "none" },
+    {
+      appId: REMOTE_APP_ID,
+      password: pairing.secret,
+      identity: "none",
+      rtcPolyfill: recordingPeerConnection(),
+    },
     pairing.room,
   );
 
@@ -99,6 +190,7 @@ export const createRemoteClient = ({
       return [
         step,
         roomError,
+        host === undefined ? describeIce() : undefined,
         failedScans > 0 ? `${failedScans} failed` : undefined,
       ]
         .filter((part) => part !== undefined)
