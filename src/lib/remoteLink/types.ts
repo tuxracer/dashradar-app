@@ -147,6 +147,8 @@ export type RemoteLinkDetails = {
   ice: IceDetails;
   /** Frames that fell back to this device since the page loaded. */
   failedScans: number;
+  /** The last frame sent: its encoded type, size, and time to encode. */
+  lastFrame: { type: string; bytes: number; encodeMs: number } | undefined;
 };
 
 /** A phone's link to its paired host. */
@@ -158,7 +160,12 @@ export type RemoteClient = {
    * the host does not answer in time, or it answers with something else; the
    * link then counts as down until the host reports ready again.
    */
-  scan: (jpeg: Blob, meta: RemoteScanMeta) => Promise<RemoteScanReply>;
+  scan: (
+    frame: Blob,
+    meta: RemoteScanMeta,
+    /** How long the frame took to encode, kept for the details screen. */
+    encodeMs: number,
+  ) => Promise<RemoteScanReply>;
   /** Where the link stands, for the status the driver sees. */
   status: () => RemoteLinkStatus;
   /** Everything known about the latest connection attempt, for the details screen. */

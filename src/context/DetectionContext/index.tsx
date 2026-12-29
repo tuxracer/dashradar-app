@@ -76,6 +76,7 @@ export const DetectionProvider = ({
     viewMode,
     voting,
     developerOptions,
+    remoteFrameFormat,
   } = useSettings();
   // Pinned at mount, not tracked: a model change applies by reloading the page,
   // so a selection changed underneath a live session must not reach it. The pin
@@ -113,9 +114,14 @@ export const DetectionProvider = ({
     }
     return remoteClient.connect();
   }, [remoteClient, developerOptions]);
+  // One codec for every worker the engine spawns across its recycles.
+  const [codec] = useState(() =>
+    remoteClient ? createFrameCodec() : undefined,
+  );
+  useEffect(() => {
+    codec?.setFormat(remoteFrameFormat);
+  }, [codec, remoteFrameFormat]);
   const [engine] = useState(() => {
-    // One codec for every worker the engine spawns across its recycles.
-    const codec = remoteClient ? createFrameCodec() : undefined;
     // Read here and never again: the download has to be withheld before the
     // first worker exists, which is earlier than any effect runs.
     return createDetectionEngine({

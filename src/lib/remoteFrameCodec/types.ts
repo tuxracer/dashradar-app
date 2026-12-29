@@ -1,6 +1,20 @@
+import { isString } from "remeda";
+import { REMOTE_FRAME_FORMATS } from "./consts";
 import type { SceneSignature } from "@/lib/sceneChange";
 import type { NormalizedBox } from "@/types";
 import type { WorkerRequest } from "@/workers/detection/types";
+
+/**
+ * How a frame is encoded for the trip. jpeg: small and quick to encode. webp:
+ * smaller, slower to encode. lossless: every pixel intact, several times
+ * larger.
+ */
+export type RemoteFrameFormat = (typeof REMOTE_FRAME_FORMATS)[number];
+
+export const isRemoteFrameFormat = (
+  value: unknown,
+): value is RemoteFrameFormat =>
+  isString(value) && REMOTE_FRAME_FORMATS.some((format) => format === value);
 
 export type DetectRequest = Extract<WorkerRequest, { type: "detect" }>;
 
@@ -16,6 +30,8 @@ export type ModelInput = {
  * because none of it can run in jsdom.
  */
 export type FrameCodec = {
+  /** Change the format of every frame encoded from here on. */
+  setFormat: (format: RemoteFrameFormat) => void;
   /** Draw the square the model reads, exactly as the worker's preprocess would. */
   readInput: (request: DetectRequest) => ModelInput;
   /** The contact card's cutout of one box, from a whole frame. */

@@ -1,4 +1,18 @@
+import type { RemoteFrameFormat } from "@/lib/remoteFrameCodec";
 import type { RemoteLinkFailure, RemoteLinkStep } from "@/lib/remoteLink";
+
+/** The frame format picker's segments, in display order. */
+export const FRAME_FORMAT_OPTIONS: readonly {
+  format: RemoteFrameFormat;
+  label: string;
+}[] = [
+  { format: "jpeg", label: "JPEG" },
+  { format: "webp", label: "WEBP" },
+  { format: "lossless", label: "LOSSLESS" },
+];
+
+/** Bytes in a kilobyte, for the size of the last frame sent. */
+export const BYTES_PER_KB = 1_000;
 
 /** Asked before the pairing is forgotten, since pairing again needs the computer. */
 export const UNPAIR_CONFIRM_MESSAGE = "Forget the paired computer?";

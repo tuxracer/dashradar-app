@@ -4,11 +4,24 @@ import {
   SAVED_FRAME_JPEG_QUALITY,
 } from "@/workers/detection/consts";
 import { centerCropRegion, cropRect } from "@/workers/detection/inference";
-import { REMOTE_JPEG_QUALITY } from "./consts";
-import type { FrameCodec } from "./types";
+import {
+  REMOTE_FRAME_FORMAT_DEFAULT,
+  REMOTE_JPEG_QUALITY,
+  REMOTE_LOSSLESS_QUALITY,
+  REMOTE_WEBP_QUALITY,
+} from "./consts";
+import type { FrameCodec, RemoteFrameFormat } from "./types";
 
 export * from "./consts";
-export type * from "./types";
+export * from "./types";
+
+/** The encoder settings behind each format. */
+const ENCODINGS: Record<RemoteFrameFormat, { type: string; quality: number }> =
+  {
+    jpeg: { type: "image/jpeg", quality: REMOTE_JPEG_QUALITY },
+    webp: { type: "image/webp", quality: REMOTE_WEBP_QUALITY },
+    lossless: { type: "image/webp", quality: REMOTE_LOSSLESS_QUALITY },
+  };
 
 /**
  * The frame handling a remote scan does on this device in place of the worker:
@@ -21,7 +34,12 @@ export const createFrameCodec = (): FrameCodec => {
   const canvas = new OffscreenCanvas(INPUT_SIZE, INPUT_SIZE);
   const context = canvas.getContext("2d", { willReadFrequently: true });
 
+  let format: RemoteFrameFormat = REMOTE_FRAME_FORMAT_DEFAULT;
+
   return {
+    setFormat: (next) => {
+      format = next;
+    },
     readInput: ({ frame, center, side, source }) => {
       if (!context) {
         throw new Error("No 2d context for the model input");
@@ -49,11 +67,7 @@ export const createFrameCodec = (): FrameCodec => {
       );
       return {
         signature,
-        encode: () =>
-          canvas.convertToBlob({
-            type: "image/jpeg",
-            quality: REMOTE_JPEG_QUALITY,
-          }),
+        encode: () => canvas.convertToBlob(ENCODINGS[format]),
       };
     },
     cutCrop: async (frame, box) => {

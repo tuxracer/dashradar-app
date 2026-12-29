@@ -8,7 +8,9 @@ import { useSettings } from "@/context/SettingsContext";
 import type { RemoteLinkDetails, RemoteLinkStatus } from "@/lib/remoteLink";
 import { clearPairing } from "@/lib/remotePairing";
 import {
+  BYTES_PER_KB,
   FAILURE_HELP,
+  FRAME_FORMAT_OPTIONS,
   LINK_STAGES,
   STEP_HEADLINE,
   UNPAIR_CONFIRM_MESSAGE,
@@ -87,7 +89,8 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
   const { remoteLink, getDebugSnapshot } = useDetection();
   // Read once: scanning is paused while this screen is open, so it cannot change.
   const [lastScan] = useState(getDebugSnapshot);
-  const { developerOptions } = useSettings();
+  const { developerOptions, remoteFrameFormat, setRemoteFrameFormat } =
+    useSettings();
   const [link, setLink] = useState<
     { status: RemoteLinkStatus; details: RemoteLinkDetails } | undefined
   >(() =>
@@ -209,6 +212,38 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                 </p>
               )}
 
+              <div className="flex flex-col gap-3">
+                <span className="flex flex-col gap-1">
+                  <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+                    Frame format
+                  </span>
+                  <span className="text-sm font-medium text-white/45">
+                    Sets how each frame is encoded for the computer.
+                  </span>
+                </span>
+                <div className="flex gap-2">
+                  {FRAME_FORMAT_OPTIONS.map(({ format, label }) => (
+                    <button
+                      key={format}
+                      type="button"
+                      onClick={() => {
+                        if (format !== remoteFrameFormat) {
+                          track("remote_frame_format", { format });
+                          setRemoteFrameFormat(format);
+                        }
+                      }}
+                      className={`h-14 flex-1 rounded-xl text-base font-semibold tracking-[0.12em] transition-colors motion-reduce:transition-none ${
+                        remoteFrameFormat === format
+                          ? "bg-hud-amber text-surface"
+                          : "bg-white/10 text-white/70"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] font-semibold tracking-[0.28em] text-white/45">
                   CONNECTION DETAILS
@@ -220,6 +255,14 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                       lastScan.roundTripMs === 0
                         ? "none yet"
                         : `${lastScan.remote ? "on the computer" : "on this phone"}, ${Math.round(lastScan.roundTripMs)} ms`
+                    }
+                  />
+                  <Detail
+                    label="Last frame sent"
+                    value={
+                      link.details.lastFrame
+                        ? `${link.details.lastFrame.type.replace("image/", "")}, ${Math.round(link.details.lastFrame.bytes / BYTES_PER_KB)} kB, ${Math.round(link.details.lastFrame.encodeMs)} ms to encode`
+                        : "none yet"
                     }
                   />
                   <Detail

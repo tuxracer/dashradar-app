@@ -1,3 +1,4 @@
+import { REMOTE_FRAME_FORMAT_DEFAULT } from "@/lib/remoteFrameCodec";
 import { CONFIDENCE_THRESHOLD } from "@/lib/detection";
 import { DEFAULT_MODEL } from "@/lib/detectionModels";
 import { SCENE_FOV_DEG_DEFAULT } from "@/lib/scenePlacement";
@@ -51,6 +52,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   throttleInference: true,
   sceneChangeGate: true,
   viewMode: "radar",
+  remoteFrameFormat: REMOTE_FRAME_FORMAT_DEFAULT,
   confidenceThreshold: CONFIDENCE_THRESHOLD,
   sceneFov: SCENE_FOV_DEG_DEFAULT,
   roundTripIndicator: false,

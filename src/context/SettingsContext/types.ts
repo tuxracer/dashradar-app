@@ -1,3 +1,4 @@
+import type { RemoteFrameFormat } from "@/lib/remoteFrameCodec";
 import type { SettingsSnapshot, ViewMode } from "@/lib/settingsStore";
 
 /**
@@ -39,6 +40,8 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleSceneChangeGate: () => void;
   /** Sets the main view (radar brackets or 3D scene). */
   setViewMode: (mode: ViewMode) => void;
+  /** Sets how frames sent to a paired computer are encoded. */
+  setRemoteFrameFormat: (format: RemoteFrameFormat) => void;
   /**
    * Writes a model selection straight to localStorage and reports whether the
    * write landed. Deliberately synchronous: the caller reloads the page

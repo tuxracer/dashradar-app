@@ -62,6 +62,7 @@ const setup = ({ ready = true }: { ready?: boolean } = {}) => {
       signature: scene(10),
       encode: () => Promise.resolve(new Blob()),
     })),
+    setFormat: vi.fn(),
     cutCrop: vi.fn<FrameCodec["cutCrop"]>(() => Promise.resolve(crop)),
     encodeFrame: vi.fn<FrameCodec["encodeFrame"]>(() =>
       Promise.resolve(new Blob()),

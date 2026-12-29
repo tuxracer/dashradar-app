@@ -89,17 +89,22 @@ export const createRemoteWorker = ({
         return;
       }
       sceneDelta = scene?.delta;
-      const jpeg = await input.encode();
+      const encodeStart = performance.now();
+      const encoded = await input.encode();
       if (terminated) {
         frame.close();
         return;
       }
-      reply = await client.scan(jpeg, {
-        center,
-        side,
-        source: source ?? { width: frame.width, height: frame.height },
-        confidenceThreshold: request.confidenceThreshold,
-      });
+      reply = await client.scan(
+        encoded,
+        {
+          center,
+          side,
+          source: source ?? { width: frame.width, height: frame.height },
+          confidenceThreshold: request.confidenceThreshold,
+        },
+        performance.now() - encodeStart,
+      );
       rememberScene(view, input.signature);
     } catch {
       // Nothing to report from here: the failure shows as this frame's reply

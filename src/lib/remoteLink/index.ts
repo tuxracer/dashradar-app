@@ -20,6 +20,7 @@ import type {
   IceDetails,
   RemoteClient,
   RemoteHello,
+  RemoteLinkDetails,
   RemoteLinkFacts,
   RemoteLinkStatus,
 } from "./types";
@@ -324,6 +325,7 @@ export const createRemoteClient = ({
   // whether it ever had a frame fall back, without an event per frame.
   let reportedScan = false;
   let reportedFallback = false;
+  let lastFrame: RemoteLinkDetails["lastFrame"];
   /** The joined room, and which peer in it last reported ready. */
   let session:
     | {
@@ -361,8 +363,10 @@ export const createRemoteClient = ({
       hostError: session?.hostError,
       ice: iceDetails(),
       failedScans: session?.failedScans ?? 0,
+      lastFrame,
     }),
-    scan: async (jpeg, meta) => {
+    scan: async (jpeg, meta, encodeMs) => {
+      lastFrame = { type: jpeg.type, bytes: jpeg.size, encodeMs };
       // One read: the await below must be judged against the session and host
       // the frame was sent to, not whatever replaced them meanwhile.
       const sentIn = session;
