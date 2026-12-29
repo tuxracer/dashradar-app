@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { AnnotationBoxes } from "@/components/AnnotationBoxes";
 import { BoxCloseUp, CloseUpButton } from "@/components/BoxCloseUp";
+import { useGridKeys } from "@/utils/useGridKeys";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import {
@@ -672,6 +673,17 @@ export const ProjectImagesScreen = ({
   const [closeUp, setCloseUp] = useState<{ of: string; fromEnd: boolean }>();
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<{ text: string; failed: boolean }>();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const tiles = images.slice(0, shown);
+  useGridKeys({
+    grid: sheetRef,
+    index: selected ? Math.max(tiles.indexOf(selected), 0) : 0,
+    count: tiles.length,
+    onSelect: (to) => setPicked(tiles[to].id),
+    // The close-up and the review turn on the same keys.
+    enabled:
+      reviewing === undefined && drawing === undefined && closeUp === undefined,
+  });
   useEffect(() => {
     if (!toast) {
       return;
@@ -1058,8 +1070,11 @@ export const ProjectImagesScreen = ({
               {listing.total === undefined ? "" : `${read} / ${listing.total}`}
             </span>
           )}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] content-start gap-2">
-            {images.slice(0, shown).map((image, index) => {
+          <div
+            ref={sheetRef}
+            className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] content-start gap-2"
+          >
+            {tiles.map((image, index) => {
               const on = image.id === selected?.id;
               const Rated = RATING_ICON[image.rating];
               return (

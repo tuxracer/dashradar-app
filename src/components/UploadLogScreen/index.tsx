@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { clamp } from "remeda";
 import { BoxCloseUp, CloseUpButton, closeUpsOf } from "@/components/BoxCloseUp";
+import { useGridKeys } from "@/utils/useGridKeys";
 import { BoxEditor } from "@/components/BoxEditor";
 import { PictureImport } from "@/components/PictureImport";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
@@ -410,6 +411,20 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
 
   const frames = page?.frames ?? [];
   const selected = frames.find(({ seq }) => seq === picked) ?? frames[0];
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useGridKeys({
+    grid: sheetRef,
+    index: selected ? frames.indexOf(selected) : 0,
+    count: frames.length,
+    onSelect: (to) => setPicked(frames[to].seq),
+    // The close-up turns on the same keys, and the other screens are not the
+    // sheet at all.
+    enabled:
+      tab === "log" &&
+      !adding &&
+      drawing === undefined &&
+      closeUp === undefined,
+  });
   const focus = selected && boxesShown(selected)[0];
   const offered = selected && upload?.active ? ratingsOfferedFor(selected) : [];
   const ratable = offered.length > 0;
@@ -617,7 +632,10 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
               Nothing has been sent to Roboflow from this device yet.
             </span>
           )}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] content-start gap-2">
+          <div
+            ref={sheetRef}
+            className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] content-start gap-2"
+          >
             {frames.map((frame, index) => {
               const on = frame.seq === selected?.seq;
               return (
