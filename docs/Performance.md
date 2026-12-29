@@ -447,13 +447,13 @@ Capture was 3 to 6 ms wherever it was shown, because the detection image was off
 
 The network row is not measured directly. The computer times its own work and sends that back with the answer, and the row is what remains of the phone's wait once that is taken out, so it also holds any queueing on either side. The connection round trip is the connection's own figure with no frame in it.
 
-**The model is never the cost.** It is 60 to 70 ms of every reading, so a faster model on the computer would not be noticed.
+**The model is not the cost in these four.** It is 60 to 70 ms of each, so a faster model on the computer would not be noticed. A fifth reading a few minutes later, on Wi-Fi with a 77 kB JPEG, had the model at 189 ms and the computer's other work at 125 ms, about three times the rest, while its network row was 100 ms. What slowed the computer on that frame was not found, so it is left out of the table, and it is the reason to read several frames before blaming a stage.
 
 **On cellular, the frame's bytes are the cost.** The network row is four to eight times the connection's round trip, so latency does not explain it. The 28 kB frame crossed about 120 ms faster than the 44 kB one, which points at the phone's uplink, though those two frames were taken under different conditions and are not a rate. The pairing library adds one round trip of its own to any frame over about 16 kB, where it asks the other side to accept the transfer before sending it. That is 30 to 60 ms here and the smaller part.
 
 **On Wi-Fi it splits three ways.** The network, the phone's own work and the computer each take about a third. The network row is still more than two round trips and 48 kB should need on a local network, and where the rest goes has not been found.
 
-**WebP was not worth it.** At the current quality its frames were no smaller than the JPEG and took 37 to 62 ms to encode against 4 ms.
+**WebP costs encode time for a saving nobody has measured.** It took 37 to 62 ms to encode against JPEG's 4 ms. Its frames here were not smaller, but every frame was of a different scene (JPEGs ran from 43 to 77 kB), so the two formats have not been compared on one picture.
 
 **The phone's own largest fixed cost is cutting and checking the square.** It draws the model's square into a canvas and reads the pixels back for the scene check, on the main thread, and it was 55 to 60 ms every time.
 
