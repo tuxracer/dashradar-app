@@ -304,13 +304,7 @@ type CloseUpProps = {
  * The close-up over one project image, from what Roboflow says is boxed on it
  * and the full picture it serves. Keyed by image where it is used.
  */
-const CloseUp = ({
-  image,
-  readUrls,
-  onTurn,
-  fromEnd,
-  onClose,
-}: CloseUpProps) => {
+const CloseUp = ({ image, readUrls, ...viewer }: CloseUpProps) => {
   const [details, setDetails] = useState<ProjectImageDetails>();
   const { id } = image;
   useEffect(() => {
@@ -328,9 +322,7 @@ const CloseUp = ({
     <BoxCloseUp
       src={details?.original ?? image.original}
       annotation={details?.annotation}
-      onTurn={onTurn}
-      fromEnd={fromEnd}
-      onClose={onClose}
+      {...viewer}
     />
   );
 };

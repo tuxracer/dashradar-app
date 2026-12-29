@@ -151,6 +151,42 @@ describe("ProjectImagesScreen", () => {
     expect(screen.queryByTestId("close-up")).toBeNull();
   });
 
+  it("deletes an image from its close-up and moves on to the next one", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const removeProjectImage = vi.fn(async () => undefined);
+    const user = renderProject(projectOf(2, boxed), {
+      removeProjectImage,
+      readProjectImage: async (id) => ({
+        original: `https://given/${id}.jpg`,
+        annotation: {
+          width: 1024,
+          height: 1024,
+          // The second image's box is the taller one.
+          boxes: [
+            {
+              label: "police",
+              xmin: 0,
+              ymin: 0,
+              xmax: 128,
+              ymax: id === "img0" ? 128 : 512,
+            },
+          ],
+        },
+      }),
+    });
+    await user.click(await screen.findByTestId("close-up-open"));
+    const remove = await screen.findByTestId("close-up-remove");
+    await vi.waitFor(() => expect(remove).toBeEnabled());
+    await user.click(remove);
+    expect(removeProjectImage).toHaveBeenCalledWith("img0");
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("review-crop").getAttribute("height")).toBe(
+        "256",
+      ),
+    );
+    confirm.mockRestore();
+  });
+
   it("offers no close-up of an image with nothing boxed", async () => {
     renderProject(projectOf(1));
     await screen.findByTestId("project-detail");
