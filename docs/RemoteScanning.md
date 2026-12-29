@@ -33,6 +33,21 @@ A few limits worth knowing:
 
 ## What happens on each scan
 
+```mermaid
+flowchart LR
+    subgraph Phone
+        A[Camera frame] --> B[Cut the square] --> C[Encode as JPEG]
+        F[Show the result]
+    end
+    subgraph Computer
+        D[Run the model]
+    end
+    C -- picture --> D
+    D -- detections --> F
+```
+
+The picture and the detections travel directly between the two devices. In more detail:
+
 1. The detection engine hands over a frame to scan, as it would for the phone's own model.
 2. The phone reads the 512x512 square the model needs out of the camera frame.
 3. It checks whether the scene has changed since the last scan of that area. If not, it stops here and nothing is sent.
