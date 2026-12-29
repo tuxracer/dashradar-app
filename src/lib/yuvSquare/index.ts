@@ -24,26 +24,37 @@ const shrinkPlane = (
   side: number,
   out: number,
 ): Float32Array => {
-  const cell = new Uint16Array(side);
-  const perCell = new Uint16Array(out);
-  for (let i = 0; i < side; i += 1) {
-    cell[i] = Math.min(out - 1, Math.floor((i * out) / side));
-    perCell[cell[i]] += 1;
+  // Where each output cell's run of source samples starts, and one past the last.
+  const start = new Uint32Array(out + 1);
+  for (let cell = 0; cell <= out; cell += 1) {
+    start[cell] = Math.ceil((cell * side) / out);
   }
-  const sums = new Float32Array(out * out);
-  for (let y = 0; y < side; y += 1) {
-    const row = cell[y] * out;
-    const source = offset + y * stride;
-    for (let x = 0; x < side; x += 1) {
-      sums[row + cell[x]] += data[source + x * step];
+  // Summed a run at a time into a local, which is several times quicker over
+  // millions of samples than looking up a cell for each one.
+  const sums = new Uint32Array(out * out);
+  for (let cellY = 0; cellY < out; cellY += 1) {
+    const row = cellY * out;
+    for (let y = start[cellY]; y < start[cellY + 1]; y += 1) {
+      let source = offset + y * stride;
+      for (let cellX = 0; cellX < out; cellX += 1) {
+        const end = offset + y * stride + start[cellX + 1] * step;
+        let sum = 0;
+        for (; source < end; source += step) {
+          sum += data[source];
+        }
+        sums[row + cellX] += sum;
+      }
     }
   }
-  for (let y = 0; y < out; y += 1) {
-    for (let x = 0; x < out; x += 1) {
-      sums[y * out + x] /= perCell[y] * perCell[x];
+  const means = new Float32Array(out * out);
+  for (let cellY = 0; cellY < out; cellY += 1) {
+    const rows = start[cellY + 1] - start[cellY];
+    for (let cellX = 0; cellX < out; cellX += 1) {
+      means[cellY * out + cellX] =
+        sums[cellY * out + cellX] / (rows * (start[cellX + 1] - start[cellX]));
     }
   }
-  return sums;
+  return means;
 };
 
 /**
