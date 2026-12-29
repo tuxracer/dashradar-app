@@ -34,6 +34,7 @@ import { StatusBar } from "@/components/StatusBar";
 import { UnsupportedScreen } from "@/components/UnsupportedScreen";
 import { UploadToast } from "@/components/UploadToast";
 import { VerdictButtons } from "@/components/VerdictButtons";
+import { VideoFileIndicator } from "@/components/VideoFileIndicator";
 import { VideoDropTarget } from "@/components/VideoDropTarget";
 import { VideoFileView } from "@/components/VideoFileView";
 import { DetectionProvider, useDetection } from "@/context/DetectionContext";
@@ -412,12 +413,14 @@ const RadarScreen = () => {
         )}
       <StatusBar
         center={
+          source ||
           recordingShown ||
           remotePaired ||
           roundTripIndicator ||
           scanIntervalIndicator ||
           resolutionIndicator ? (
             <span className="flex items-center gap-2">
+              {source && <VideoFileIndicator onClear={clearVideoFile} />}
               <RecordingIndicator
                 status={recorderStatus}
                 onOpen={openRecording}

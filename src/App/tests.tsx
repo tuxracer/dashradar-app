@@ -146,10 +146,7 @@ const acceptFirstRunScreens = () => {
   fireEvent.click(screen.getByRole("button", { name: "ALLOW CAMERA" }));
 };
 
-/**
- * Turns Developer options on before the app mounts, which is what a dropped
- * clip needs: the drop and the settings row that clears it are gated together.
- */
+/** Turns Developer options on before the app mounts. */
 const enableDeveloperOptions = () => {
   window.localStorage.setItem(
     STORAGE_KEY,
@@ -345,7 +342,6 @@ describe("App", () => {
   });
 
   it("scans a dropped clip instead of the camera", async () => {
-    enableDeveloperOptions();
     stubBrowser(grantedCamera);
     render(<App />);
     acceptFirstRunScreens();
@@ -379,6 +375,19 @@ describe("App", () => {
     act(() => videoSource.clearVideoFile());
     expect(await screen.findByTestId("camera-view")).toBeInTheDocument();
     expect(screen.queryByTestId("video-file-view")).not.toBeInTheDocument();
+  });
+
+  it("goes back to the camera from the pill on the glass, with developer options off", async () => {
+    stubBrowser(grantedCamera);
+    render(<App />);
+    acceptFirstRunScreens();
+    await reachModelReady();
+    act(() => dropClipOnWindow());
+    fireEvent.click(await screen.findByTestId("video-file-indicator"));
+    expect(await screen.findByTestId("camera-view")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("video-file-indicator"),
+    ).not.toBeInTheDocument();
   });
 
   it("skips the camera error screen while a clip is playing", async () => {

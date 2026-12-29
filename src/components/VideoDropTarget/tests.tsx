@@ -60,15 +60,15 @@ describe("VideoDropTarget", () => {
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 
-  it("ignores a dropped clip while developer options are off", () => {
+  it("takes a clip with developer options off", () => {
     renderTarget();
     dropClipOnWindow();
-    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).toHaveBeenCalled();
   });
 
   // Refusing the drag instead would hand the drop to the browser, which
   // navigates away from the file and ends the session.
-  it("still cancels the drop while developer options are off", () => {
+  it("cancels the drop", () => {
     renderTarget();
     expect(dropClipOnWindow()).toBe(false);
   });

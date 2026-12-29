@@ -221,19 +221,18 @@ describe("DeveloperScreen", () => {
     expect(screen.getByTestId("video-file-value")).toHaveTextContent("Camera");
   });
 
-  // The CLEAR button is one of the rows the master switch hides, so a clip left
-  // running would strand the session on canned footage with a reload as the way
-  // out.
-  it("returns a picked clip to the camera when the master switch goes off", async () => {
+  // A clip needs no developer options, so the switch has no say over it.
+  it("leaves a picked clip playing when the master switch goes off", async () => {
     const user = renderEnabled();
     await user.upload(
       screen.getByTestId("video-file-input"),
       new File(["x"], "drive.mp4", { type: "video/mp4" }),
     );
     await user.click(screen.getByText("Enable developer options"));
-    expect(screen.queryByText("Video file")).not.toBeInTheDocument();
     await user.click(screen.getByText("Enable developer options"));
-    expect(screen.getByTestId("video-file-value")).toHaveTextContent("Camera");
+    expect(screen.getByTestId("video-file-value")).toHaveTextContent(
+      "drive.mp4",
+    );
   });
 
   // Turning the switch off on the camera must not churn the feed: a swap

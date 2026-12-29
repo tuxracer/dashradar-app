@@ -479,9 +479,8 @@ export const DeveloperScreen = ({
     },
     {
       key: "videoFile",
-      // Sits with the developer rows, and so does the drop gesture it mirrors:
-      // this row holds the only way back to the camera, so a clip that could
-      // arrive with the master switch off would have no way out.
+      // The picker for a phone, which has no drag gesture. A dropped clip
+      // needs no developer options; the status bar's pill clears either.
       row: (
         <div className="flex min-h-16 items-center justify-between gap-6 py-4">
           <button
@@ -626,16 +625,7 @@ export const DeveloperScreen = ({
           <ToggleRow
             label="Enable developer options"
             on={developerOptions}
-            onToggle={() => {
-              // Switching off takes a picked clip back to the camera with it.
-              // The row holding the only CLEAR button is one of the ones about
-              // to disappear, so a clip left running would strand the session
-              // on canned footage with a reload as the way out.
-              if (developerOptions && source) {
-                clearVideoFile();
-              }
-              toggleDeveloperOptions();
-            }}
+            onToggle={toggleDeveloperOptions}
           />
         </div>
 
