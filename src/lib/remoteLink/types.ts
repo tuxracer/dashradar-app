@@ -99,6 +99,11 @@ export type RemoteScanStages = {
   readMs: number;
   /** Where the pixels were read from: the camera frame's format, or "canvas". */
   readFrom?: string;
+  /** For a camera read: copying the frame out, then shrinking and converting it. */
+  copyMs?: number;
+  convertMs?: number;
+  /** The commit the phone is running, since a stale build reads like a slow one. */
+  build?: string;
   encodeMs: number;
   /** The whole wait for the answer: both trips and everything the host did. */
   requestMs: number;
@@ -115,6 +120,9 @@ export const isRemoteScanStages = (value: unknown): value is RemoteScanStages =>
   isNumber(value.bytes) &&
   isNumber(value.readMs) &&
   (value.readFrom === undefined || isString(value.readFrom)) &&
+  (value.copyMs === undefined || isNumber(value.copyMs)) &&
+  (value.convertMs === undefined || isNumber(value.convertMs)) &&
+  (value.build === undefined || isString(value.build)) &&
   isNumber(value.encodeMs) &&
   isNumber(value.requestMs) &&
   (value.host === undefined || isRemoteHostTiming(value.host)) &&

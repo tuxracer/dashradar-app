@@ -19,6 +19,8 @@ export const Detail = ({ label, value }: { label: string; value: string }) => (
  */
 const stageRows = ({
   readMs,
+  copyMs,
+  convertMs,
   encodeMs,
   requestMs,
   host,
@@ -26,6 +28,12 @@ const stageRows = ({
   finishMs,
 }: RemoteScanStages): { label: string; ms: number }[] => [
   { label: "Cut and check the square", ms: readMs },
+  ...(copyMs !== undefined && convertMs !== undefined
+    ? [
+        { label: "· copy the camera frame", ms: copyMs },
+        { label: "· shrink and convert it", ms: convertMs },
+      ]
+    : []),
   { label: "Encode", ms: encodeMs },
   ...(host
     ? [
@@ -65,6 +73,7 @@ export const StageDetails = ({
     {captureMs !== undefined && (
       <Detail label="Capture" value={`${Math.round(captureMs)} ms`} />
     )}
+    {stages.build && <Detail label="Phone build" value={stages.build} />}
     {stages.readFrom && <Detail label="Read from" value={stages.readFrom} />}
     {stageRows(stages).map(({ label, ms }) => (
       <Detail key={label} label={label} value={`${Math.round(ms)} ms`} />

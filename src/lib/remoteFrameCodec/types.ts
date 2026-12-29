@@ -26,6 +26,9 @@ export type ModelInput = {
   format: RemoteFrameFormat;
   /** Where the pixels came from: the camera frame's own format, or "canvas". */
   readFrom: string;
+  /** For a camera read: copying the frame out, then shrinking and converting it. */
+  copyMs?: number;
+  convertMs?: number;
   encode: () => Promise<Blob>;
 };
 

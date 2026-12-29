@@ -7,6 +7,7 @@ import type {
 } from "@/lib/remoteLink";
 import { compareScenes } from "@/lib/sceneChange";
 import type { SceneSignature } from "@/lib/sceneChange";
+import { BUILD_LABEL_LENGTH } from "@/lib/remoteLink";
 import { SCENE_BASELINES_MAX } from "@/workers/detection/consts";
 import { topDetectionIndex } from "@/workers/detection/inference";
 import type { DetectionCrop, WorkerResponse } from "@/workers/detection/types";
@@ -121,6 +122,9 @@ export const createRemoteWorker = ({
       sent = {
         format: input.format,
         readFrom: input.readFrom,
+        copyMs: input.copyMs,
+        convertMs: input.convertMs,
+        build: __COMMIT_SHA__.slice(0, BUILD_LABEL_LENGTH),
         bytes: encoded.size,
         readMs: encodeStart - gateStart,
         encodeMs: requestStart - encodeStart,

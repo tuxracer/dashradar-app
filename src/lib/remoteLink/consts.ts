@@ -50,3 +50,6 @@ export const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
  * range, so the request is unlikely to reach a real device.
  */
 export const LOCAL_NETWORK_PROBE_ADDRESS = "192.168.255.254";
+
+/** Characters of the commit a phone reports as its build, as git abbreviates one. */
+export const BUILD_LABEL_LENGTH = 7;

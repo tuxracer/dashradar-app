@@ -74,7 +74,8 @@ export const createFrameCodec = (): FrameCodec => {
     side,
     source,
   }: DetectRequest): Promise<
-    { pixels: ImageData; readFrom: string } | undefined
+    | { pixels: ImageData; readFrom: string; copyMs: number; convertMs: number }
+    | undefined
   > => {
     if (!video || typeof VideoFrame === "undefined") {
       return undefined;
@@ -119,25 +120,26 @@ export const createFrameCodec = (): FrameCodec => {
       if (planes.byteLength < bytes) {
         planes = new Uint8Array(bytes);
       }
+      const copyStart = performance.now();
       const layout = await camera.copyTo(planes, { rect });
+      const convertStart = performance.now();
       const fullRange = camera.colorSpace.fullRange ?? false;
       const matrix = matrixOf(camera);
+      const rgba = rgbaFromYuv(
+        {
+          data: planes,
+          layout,
+          format: camera.format,
+          side: edge,
+          matrix,
+          fullRange,
+        },
+        INPUT_SIZE,
+      );
       return {
-        pixels: new ImageData(
-          rgbaFromYuv(
-            {
-              data: planes,
-              layout,
-              format: camera.format,
-              side: edge,
-              matrix,
-              fullRange,
-            },
-            INPUT_SIZE,
-          ),
-          INPUT_SIZE,
-          INPUT_SIZE,
-        ),
+        copyMs: convertStart - copyStart,
+        convertMs: performance.now() - convertStart,
+        pixels: new ImageData(rgba, INPUT_SIZE, INPUT_SIZE),
         readFrom: `camera ${camera.format} ${matrix} ${fullRange ? "full" : "limited"}`,
       };
     } finally {
@@ -166,6 +168,8 @@ export const createFrameCodec = (): FrameCodec => {
           signature: sceneSignature(camera.pixels),
           format: encoding,
           readFrom: camera.readFrom,
+          copyMs: camera.copyMs,
+          convertMs: camera.convertMs,
           encode,
         };
       }
