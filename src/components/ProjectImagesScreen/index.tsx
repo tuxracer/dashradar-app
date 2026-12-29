@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AnnotationBoxes } from "@/components/AnnotationBoxes";
+import { BoxCloseUp, CloseUpButton } from "@/components/BoxCloseUp";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import {
@@ -285,6 +286,39 @@ const OpenedPicture = ({
         )}
       </div>
     </>
+  );
+};
+
+type CloseUpProps = {
+  image: ProjectImage;
+  readUrls?: OpenedPictureProps["readUrls"];
+  onClose: () => void;
+};
+
+/**
+ * The close-up over one project image, from what Roboflow says is boxed on it
+ * and the full picture it serves. Keyed by image where it is used.
+ */
+const CloseUp = ({ image, readUrls, onClose }: CloseUpProps) => {
+  const [details, setDetails] = useState<ProjectImageDetails>();
+  const { id } = image;
+  useEffect(() => {
+    let cancelled = false;
+    void readUrls?.(id).then((answer) => {
+      if (!cancelled) {
+        setDetails(answer);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, readUrls]);
+  return (
+    <BoxCloseUp
+      src={details?.original ?? image.original}
+      annotation={details?.annotation}
+      onClose={onClose}
+    />
   );
 };
 
@@ -629,6 +663,8 @@ export const ProjectImagesScreen = ({
   // Whether the opened picture has been tapped up to the panel's full width.
   const [large, setLarge] = useState(false);
   const [drawing, setDrawing] = useState<string>();
+  // The image the close-up is open over, if it is.
+  const [closeUp, setCloseUp] = useState<string>();
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<{ text: string; failed: boolean }>();
   useEffect(() => {
@@ -1146,6 +1182,12 @@ export const ProjectImagesScreen = ({
                   </button>
                 );
               })}
+              {selected.labels.length > 0 && (
+                <CloseUpButton
+                  compact
+                  onClick={() => setCloseUp(selected.id)}
+                />
+              )}
               {drawable && (
                 <button
                   type="button"
@@ -1207,6 +1249,14 @@ export const ProjectImagesScreen = ({
           saving={sending}
           onSave={annotate}
           onCancel={() => setDrawing(undefined)}
+        />
+      )}
+      {selected && closeUp === selected.id && (
+        <CloseUp
+          key={selected.id}
+          image={selected}
+          readUrls={readMeasured}
+          onClose={() => setCloseUp(undefined)}
         />
       )}
       {reviewing !== undefined && (

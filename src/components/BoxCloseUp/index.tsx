@@ -1,0 +1,105 @@
+import { useState } from "react";
+import { ChevronRight, X, ZoomIn } from "lucide-react";
+import { DetectionCrop, detectionCrop } from "@/components/ProjectReview";
+import type { ProjectAnnotation } from "@/lib/roboflowUpload";
+import { CLOSE_UP_TEXT, MODEL_SEES_TEXT } from "./consts";
+
+export * from "./consts";
+
+/**
+ * Each box on a picture as its own region at the size the model gets it,
+ * leaving out any with no area.
+ */
+export const closeUpsOf = (annotation: ProjectAnnotation) =>
+  annotation.boxes.flatMap((box) => {
+    const boxes = [box];
+    const crop = detectionCrop({ ...annotation, boxes });
+    return crop ? [{ crop, boxes }] : [];
+  });
+
+type CloseUpButtonProps = {
+  /** Whether the row is shared, which leaves room for the icon alone in portrait. */
+  compact: boolean;
+  onClick: () => void;
+};
+
+/** The button on an opened picture's row of actions that opens its close-up. */
+export const CloseUpButton = ({ compact, onClick }: CloseUpButtonProps) => (
+  <button
+    type="button"
+    data-testid="close-up-open"
+    onClick={onClick}
+    className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border border-white/40 text-base font-bold tracking-[0.14em] text-white transition active:scale-[0.97] motion-reduce:transition-none ${
+      compact ? "shrink-0" : "flex-1"
+    }`}
+  >
+    <ZoomIn className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+    <span className={compact ? "hidden landscape:inline" : ""}>
+      {CLOSE_UP_TEXT}
+    </span>
+  </button>
+);
+
+type BoxCloseUpProps = {
+  /**
+   * The full picture, once there is an address for it. Never a thumbnail,
+   * which holds fewer pixels than the model was given.
+   */
+  src?: string;
+  /** What is boxed on it, once that is known. */
+  annotation?: ProjectAnnotation;
+  onClose: () => void;
+};
+
+/**
+ * One box of a picture filling the screen, at the pixels the model gets of
+ * it, for judging how much detail there is to detect or to learn from.
+ */
+export const BoxCloseUp = ({ src, annotation, onClose }: BoxCloseUpProps) => {
+  const closeUps = annotation ? closeUpsOf(annotation) : [];
+  const [index, setIndex] = useState(0);
+  const at = index % Math.max(closeUps.length, 1);
+  const shown = closeUps.at(at);
+  return (
+    <div
+      data-testid="close-up"
+      className="fixed inset-0 z-[60] flex animate-rise-in flex-col bg-surface motion-reduce:animate-none"
+    >
+      <div className="flex items-center gap-4 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] landscape:pr-[max(1rem,env(safe-area-inset-right))]">
+        <button
+          type="button"
+          data-testid="close-up-done"
+          onClick={onClose}
+          className="flex min-h-14 shrink-0 items-center gap-2 rounded-xl border border-white/25 px-4 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
+        >
+          <X className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+          DONE
+        </button>
+        <span
+          data-testid="close-up-detail"
+          className="min-w-0 flex-1 truncate text-base font-semibold tabular-nums tracking-[0.1em] text-white/90"
+        >
+          {shown &&
+            `${MODEL_SEES_TEXT} ${shown.crop.width} × ${shown.crop.height}`}
+        </span>
+        {closeUps.length > 1 && (
+          <button
+            type="button"
+            data-testid="close-up-next"
+            onClick={() => setIndex(at + 1)}
+            className="flex min-h-14 shrink-0 items-center gap-2 rounded-xl border border-hud-amber px-4 text-base font-bold tabular-nums tracking-[0.12em] text-hud-amber transition active:scale-[0.97] motion-reduce:transition-none"
+          >
+            {at + 1} / {closeUps.length}
+            <ChevronRight className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+          </button>
+        )}
+      </div>
+      <div className="relative mb-[max(1rem,env(safe-area-inset-bottom))] min-h-0 flex-1">
+        {src && shown && (
+          // Keyed by box, so each one arrives rather than morphing.
+          <DetectionCrop key={at} src={src} {...shown} />
+        )}
+      </div>
+    </div>
+  );
+};

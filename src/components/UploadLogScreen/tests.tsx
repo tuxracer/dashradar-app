@@ -206,7 +206,7 @@ describe("UploadLogScreen", () => {
       [entry(1, { original: true, boxes })],
       async () => new Blob(["full"], { type: "image/jpeg" }),
     );
-    await user.click(await screen.findByTestId("upload-log-close-up-open"));
+    await user.click(await screen.findByTestId("close-up-open"));
     const size = async () => {
       const canvas = await screen.findByTestId("review-crop");
       return [canvas.getAttribute("width"), canvas.getAttribute("height")];
@@ -217,7 +217,7 @@ describe("UploadLogScreen", () => {
     await user.click(screen.getByTestId("close-up-next"));
     expect(await size()).toEqual(["128", "64"]);
     await user.click(screen.getByTestId("close-up-done"));
-    expect(screen.queryByTestId("upload-log-close-up")).toBeNull();
+    expect(screen.queryByTestId("close-up")).toBeNull();
   });
 
   it("offers no close-up without a kept picture or without anything boxed", async () => {
@@ -227,9 +227,9 @@ describe("UploadLogScreen", () => {
       entry(1, { original: true }),
     ]);
     await screen.findByTestId("upload-log-detail");
-    expect(screen.queryByTestId("upload-log-close-up-open")).toBeNull();
+    expect(screen.queryByTestId("close-up-open")).toBeNull();
     await user.click(screen.getAllByTestId("upload-log-tile")[1]);
-    expect(screen.queryByTestId("upload-log-close-up-open")).toBeNull();
+    expect(screen.queryByTestId("close-up-open")).toBeNull();
   });
 
   it("offers to send frames from another project here, and sends them once confirmed", async () => {

@@ -130,6 +130,33 @@ afterEach(() => {
 });
 
 describe("ProjectImagesScreen", () => {
+  it("opens what is boxed on an image on its own, at the size the model gets it", async () => {
+    const user = renderProject(projectOf(1, boxed), {
+      readProjectImage: async () => ({
+        original: "https://given/o.jpg",
+        annotation: {
+          width: 1024,
+          height: 1024,
+          boxes: [{ label: "police", xmin: 0, ymin: 0, xmax: 256, ymax: 128 }],
+        },
+      }),
+    });
+    await user.click(await screen.findByTestId("close-up-open"));
+    const canvas = await screen.findByTestId("review-crop");
+    expect([
+      canvas.getAttribute("width"),
+      canvas.getAttribute("height"),
+    ]).toEqual(["128", "64"]);
+    await user.click(screen.getByTestId("close-up-done"));
+    expect(screen.queryByTestId("close-up")).toBeNull();
+  });
+
+  it("offers no close-up of an image with nothing boxed", async () => {
+    renderProject(projectOf(1));
+    await screen.findByTestId("project-detail");
+    expect(screen.queryByTestId("close-up-open")).toBeNull();
+  });
+
   it("lists the project's images and opens the first", async () => {
     renderProject(projectOf(3));
     expect(await screen.findAllByTestId("project-tile")).toHaveLength(3);

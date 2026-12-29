@@ -2,19 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronLeft,
-  ChevronRight,
   CloudOff,
   CloudUpload,
   PenLine,
   Trash2,
-  X,
-  ZoomIn,
 } from "lucide-react";
 import { clamp } from "remeda";
+import { BoxCloseUp, CloseUpButton, closeUpsOf } from "@/components/BoxCloseUp";
 import { BoxEditor } from "@/components/BoxEditor";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import { LogTabs, ProjectImagesScreen } from "@/components/ProjectImagesScreen";
-import { DetectionCrop, detectionCrop } from "@/components/ProjectReview";
 import type { LogTab } from "@/components/ProjectImagesScreen";
 import { RATING_ICON, RATING_TEXT } from "@/components/UploadToast";
 import { useSampleUpload } from "@/context/SampleUploadContext";
@@ -22,14 +19,13 @@ import { useSettings } from "@/context/SettingsContext";
 import type {
   CopyProgress,
   LoggedUpload,
+  ProjectAnnotation,
   Rating,
   UploadLogPage,
 } from "@/lib/roboflowUpload";
 import type { NormalizedBox } from "@/types";
 import {
-  CLOSE_UP_TEXT,
   CONFIDENCE_WORD,
-  MODEL_SEES_TEXT,
   DELETE_CONFIRM_MESSAGE,
   DELETE_FAILED_TEXT,
   DELETED_TEXT,
@@ -266,76 +262,28 @@ const Drawing = ({ frame, readOriginal, ...editor }: DrawingProps) => {
 };
 
 /**
- * A frame's boxes as regions of its picture at the size the model gets them,
- * leaving out any with no area. The frame is the square the detector scanned,
- * so a picture one unit on a side makes its normalized boxes the annotation.
+ * A frame's boxes as an annotation of its picture. The frame is the square
+ * the detector scanned, so a picture one unit on a side makes its normalized
+ * boxes the pixels they are written in.
  */
-export const closeUpsOf = (frame: LoggedUpload) =>
-  boxesShown(frame).flatMap((box) => {
-    const boxes = [{ ...box, label: "" }];
-    const crop = detectionCrop({ width: 1, height: 1, boxes });
-    return crop ? [{ crop, boxes }] : [];
-  });
+export const annotationOf = (frame: LoggedUpload): ProjectAnnotation => ({
+  width: 1,
+  height: 1,
+  boxes: boxesShown(frame).map((box) => ({ ...box, label: "" })),
+});
 
 type CloseUpProps = OpenedPictureProps & {
   onClose: () => void;
 };
 
-/**
- * One box of a logged frame filling the screen, at the pixels the model got
- * of it, for judging how much detail there was to detect. Drawn only from the
- * kept picture: the thumbnail holds fewer pixels than the model was given.
- */
-const CloseUp = ({ frame, readOriginal, onClose }: CloseUpProps) => {
-  const full = useFullPicture(frame, readOriginal);
-  const closeUps = closeUpsOf(frame);
-  const [index, setIndex] = useState(0);
-  const at = index % Math.max(closeUps.length, 1);
-  const shown = closeUps.at(at);
-  return (
-    <div
-      data-testid="upload-log-close-up"
-      className="fixed inset-0 z-[60] flex animate-rise-in flex-col bg-surface motion-reduce:animate-none"
-    >
-      <div className="flex items-center gap-4 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] landscape:pr-[max(1rem,env(safe-area-inset-right))]">
-        <button
-          type="button"
-          data-testid="close-up-done"
-          onClick={onClose}
-          className="flex min-h-14 shrink-0 items-center gap-2 rounded-xl border border-white/25 px-4 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
-        >
-          <X className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-          DONE
-        </button>
-        {shown && (
-          <span
-            data-testid="close-up-detail"
-            className="min-w-0 flex-1 truncate text-base font-semibold tabular-nums tracking-[0.1em] text-white/90"
-          >
-            {MODEL_SEES_TEXT} {shown.crop.width} × {shown.crop.height}
-          </span>
-        )}
-        {closeUps.length > 1 && (
-          <button
-            type="button"
-            data-testid="close-up-next"
-            onClick={() => setIndex(at + 1)}
-            className="flex min-h-14 shrink-0 items-center gap-2 rounded-xl border border-hud-amber px-4 text-base font-bold tabular-nums tracking-[0.12em] text-hud-amber transition active:scale-[0.97] motion-reduce:transition-none"
-          >
-            {at + 1} / {closeUps.length}
-            <ChevronRight className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-          </button>
-        )}
-      </div>
-      <div className="relative mb-[max(1rem,env(safe-area-inset-bottom))] min-h-0 flex-1">
-        {full && shown && (
-          // Keyed by box, so each one arrives rather than morphing.
-          <DetectionCrop key={at} src={full} {...shown} />
-        )}
-      </div>
-    </div>
-  );
-};
+/** The close-up over one logged frame, drawn from the picture kept with it. */
+const CloseUp = ({ frame, readOriginal, onClose }: CloseUpProps) => (
+  <BoxCloseUp
+    src={useFullPicture(frame, readOriginal)}
+    annotation={annotationOf(frame)}
+    onClose={onClose}
+  />
+);
 
 type UploadLogScreenProps = {
   onClose: () => void;
@@ -460,7 +408,8 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   // Drawn boxes are written in the kept picture's pixels, so one is needed.
   const drawable = deletable && selected.original === true;
   const viewable =
-    selected?.original === true && closeUpsOf(selected).length > 0;
+    selected?.original === true &&
+    closeUpsOf(annotationOf(selected)).length > 0;
   /** Runs one request, then says how it ended and reads the log again. */
   const send = (sent: Promise<void>) => {
     setSending(true);
@@ -735,23 +684,10 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
                 );
               })}
               {viewable && (
-                <button
-                  type="button"
-                  data-testid="upload-log-close-up-open"
+                <CloseUpButton
+                  compact={ratable || deletable}
                   onClick={() => setCloseUp(selected.seq)}
-                  className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border border-white/40 text-base font-bold tracking-[0.14em] text-white transition active:scale-[0.97] motion-reduce:transition-none ${
-                    ratable || deletable ? "shrink-0" : "flex-1"
-                  }`}
-                >
-                  <ZoomIn className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                  <span
-                    className={
-                      ratable || deletable ? "hidden landscape:inline" : ""
-                    }
-                  >
-                    {CLOSE_UP_TEXT}
-                  </span>
-                </button>
+                />
               )}
               {drawable && (
                 <button
