@@ -33,18 +33,7 @@ A few limits worth knowing:
 
 ## What happens on each scan
 
-```mermaid
-flowchart TD
-    subgraph Computer
-        D[Run the model]
-    end
-    subgraph Phone
-        A[Camera frame] --> B[Cut the square] --> C[Encode as JPEG]
-        F[Show the result]
-    end
-    C -- picture --> D
-    D -- detections --> F
-```
+![One remote scan: the phone takes a camera frame, cuts the square and encodes it, the computer runs the model, and the phone shows the result.](images/remote-scan.svg)
 
 The picture and the detections travel directly between the two devices. In more detail:
 
