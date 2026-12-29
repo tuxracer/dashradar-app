@@ -280,23 +280,17 @@ const closeUpOffered = (frame: LoggedUpload): boolean =>
 type CloseUpProps = OpenedPictureProps & {
   onTurn: (by: 1 | -1) => void;
   fromEnd: boolean;
+  onRemove?: () => void;
+  sending: boolean;
   onClose: () => void;
 };
 
 /** The close-up over one logged frame, drawn from the picture kept with it. */
-const CloseUp = ({
-  frame,
-  readOriginal,
-  onTurn,
-  fromEnd,
-  onClose,
-}: CloseUpProps) => (
+const CloseUp = ({ frame, readOriginal, ...viewer }: CloseUpProps) => (
   <BoxCloseUp
     src={useFullPicture(frame, readOriginal)}
     annotation={annotationOf(frame)}
-    onTurn={onTurn}
-    fromEnd={fromEnd}
-    onClose={onClose}
+    {...viewer}
   />
 );
 
@@ -426,12 +420,16 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   // Whether the row of tools is short enough to keep its words in portrait.
   const wordy =
     [viewable, drawable, deletable].filter(Boolean).length <= WORDY_TOOLS_MAX;
-  /** Moves the close-up to the nearest frame that way that has one. */
-  const turnCloseUp = (by: 1 | -1) => {
+  /** The nearest frame that way from the opened one that has a close-up. */
+  const closeUpNear = (by: 1 | -1) => {
     const from = frames.findIndex(({ seq }) => seq === selected?.seq);
     const within = by > 0 ? frames.slice(from + 1) : frames.slice(0, from);
-    const to =
-      by > 0 ? within.find(closeUpOffered) : within.findLast(closeUpOffered);
+    return by > 0
+      ? within.find(closeUpOffered)
+      : within.findLast(closeUpOffered);
+  };
+  const turnCloseUp = (by: 1 | -1) => {
+    const to = closeUpNear(by);
     if (to) {
       setPicked(to.seq);
       setCloseUp({ of: to.seq, fromEnd: by < 0 });
@@ -488,8 +486,14 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     ) {
       return;
     }
+    // A close-up open over the frame moves on to its neighbor, or closes.
+    const onward = closeUp && (closeUpNear(1) ?? closeUpNear(-1));
     send(
       upload.deleteLogged(selected).then((failure) => {
+        if (!failure && closeUp) {
+          setPicked(onward?.seq);
+          setCloseUp(onward && { of: onward.seq, fromEnd: false });
+        }
         setToast({
           text: failure ? DELETE_FAILED_TEXT : DELETED_TEXT,
           failed: failure !== undefined,
@@ -772,6 +776,8 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
           readOriginal={upload?.readOriginal}
           fromEnd={closeUp.fromEnd}
           onTurn={turnCloseUp}
+          onRemove={deletable ? remove : undefined}
+          sending={sending}
           onClose={() => setCloseUp(undefined)}
         />
       )}

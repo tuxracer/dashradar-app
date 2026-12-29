@@ -8,7 +8,7 @@ import {
   UploadLogScreen,
 } from "@/components/UploadLogScreen";
 import { SampleUploadProvider } from "@/context/SampleUploadContext";
-import { SettingsProvider } from "@/context/SettingsContext";
+import { SettingsProvider, STORAGE_KEY } from "@/context/SettingsContext";
 import type { LoggedUpload, RoboflowUploader } from "@/lib/roboflowUpload";
 
 const entry = (
@@ -37,6 +37,7 @@ const renderLog = (
     skipped: 0,
     of: 0,
   }),
+  remove: RoboflowUploader["remove"] = async () => undefined,
 ) => {
   const readLog = vi.fn(async (limit: number) => ({
     entries: log.slice(0, limit),
@@ -53,7 +54,7 @@ const renderLog = (
     flush: () => {},
     rate: async () => "rated" as const,
     annotate,
-    remove: async () => undefined,
+    remove,
     readOriginal,
     readProject: async () => ({ images: [] }),
     readProjectImage: async () => undefined,
@@ -255,6 +256,47 @@ describe("UploadLogScreen", () => {
     await vi.waitFor(async () => expect(await size()).toEqual(["64", "64"]));
     swipe(-1);
     expect(await size()).toEqual(["128", "64"]);
+  });
+
+  it("deletes the frame from its close-up and moves on to the next one", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const remove = vi.fn(async () => undefined);
+    // Deleting is offered only while the upload is set up.
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        developerOptions: true,
+        roboflowUpload: true,
+        roboflowProject: "ws/proj",
+        roboflowApiKey: "KEY",
+      }),
+    );
+    const { user } = renderLog(
+      [
+        entry(2, {
+          original: true,
+          boxes: [{ xmin: 0, ymin: 0, xmax: 0.125, ymax: 0.125 }],
+        }),
+        entry(1, {
+          original: true,
+          boxes: [{ xmin: 0, ymin: 0, xmax: 0.125, ymax: 0.5 }],
+        }),
+      ],
+      async () => new Blob(["full"], { type: "image/jpeg" }),
+      undefined,
+      undefined,
+      undefined,
+      remove,
+    );
+    await user.click(await screen.findByTestId("close-up-open"));
+    await user.click(screen.getByTestId("close-up-remove"));
+    expect(remove).toHaveBeenCalledWith(expect.objectContaining({ seq: 2 }));
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("review-crop").getAttribute("height")).toBe(
+        "256",
+      ),
+    );
+    confirm.mockRestore();
   });
 
   it("offers no close-up without a kept picture or without anything boxed", async () => {

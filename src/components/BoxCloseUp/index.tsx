@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronRight, X, ZoomIn } from "lucide-react";
+import { ChevronRight, Trash2, X, ZoomIn } from "lucide-react";
 import {
   DetectionCrop,
   detectionCrop,
@@ -54,6 +54,10 @@ type BoxCloseUpProps = {
   onTurn?: (by: 1 | -1) => void;
   /** Starts on the last box, for a picture reached by swiping back. */
   fromEnd?: boolean;
+  /** Asks to delete the picture, which the caller confirms first. */
+  onRemove?: () => void;
+  /** Whether a request is out, which holds the delete button until it ends. */
+  sending?: boolean;
   onClose: () => void;
 };
 
@@ -68,6 +72,8 @@ export const BoxCloseUp = ({
   annotation,
   onTurn,
   fromEnd = false,
+  onRemove,
+  sending = false,
   onClose,
 }: BoxCloseUpProps) => {
   const closeUps = annotation ? closeUpsOf(annotation) : [];
@@ -107,6 +113,17 @@ export const BoxCloseUp = ({
           {shown &&
             `${MODEL_SEES_TEXT} ${shown.crop.width} × ${shown.crop.height}`}
         </span>
+        {onRemove && (
+          <button
+            type="button"
+            data-testid="close-up-remove"
+            disabled={sending}
+            onClick={onRemove}
+            className="flex min-h-14 min-w-14 shrink-0 items-center justify-center rounded-xl border border-red-500/70 text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+          >
+            <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+          </button>
+        )}
         {closeUps.length > 1 && (
           <button
             type="button"

@@ -295,6 +295,8 @@ type CloseUpProps = {
   readUrls?: OpenedPictureProps["readUrls"];
   onTurn: (by: 1 | -1) => void;
   fromEnd: boolean;
+  onRemove?: () => void;
+  sending: boolean;
   onClose: () => void;
 };
 
@@ -840,6 +842,8 @@ export const ProjectImagesScreen = ({
       return;
     }
     const { id } = selected;
+    // A close-up open over the image moves on to its neighbor, or closes.
+    const onward = closeUp && (closeUpNear(1) ?? closeUpNear(-1));
     send(
       (logged
         ? upload.deleteLogged(logged)
@@ -847,6 +851,10 @@ export const ProjectImagesScreen = ({
       ).then((failed) => {
         if (!failed) {
           drop(id);
+        }
+        if (!failed && closeUp) {
+          pick(onward?.id);
+          setCloseUp(onward && { of: onward.id, fromEnd: false });
         }
         setToast({
           text: failed ? DELETE_FAILED_TEXT : DELETED_TEXT,
@@ -866,12 +874,15 @@ export const ProjectImagesScreen = ({
       ),
     );
   };
-  /** Moves the close-up to the nearest image that way with something boxed. */
-  const turnCloseUp = (by: 1 | -1) => {
+  /** The nearest image that way from the opened one with something boxed. */
+  const closeUpNear = (by: 1 | -1) => {
     const from = images.findIndex(({ id }) => id === selected?.id);
     const within = by > 0 ? images.slice(from + 1) : images.slice(0, from);
     const boxed = ({ labels }: ProjectImage) => labels.length > 0;
-    const to = by > 0 ? within.find(boxed) : within.findLast(boxed);
+    return by > 0 ? within.find(boxed) : within.findLast(boxed);
+  };
+  const turnCloseUp = (by: 1 | -1) => {
+    const to = closeUpNear(by);
     if (to) {
       pick(to.id);
       setCloseUp({ of: to.id, fromEnd: by < 0 });
@@ -1298,6 +1309,8 @@ export const ProjectImagesScreen = ({
           readUrls={readMeasured}
           fromEnd={closeUp.fromEnd}
           onTurn={turnCloseUp}
+          onRemove={usable ? remove : undefined}
+          sending={held}
           onClose={() => setCloseUp(undefined)}
         />
       )}
