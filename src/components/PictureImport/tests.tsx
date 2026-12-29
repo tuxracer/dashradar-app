@@ -1,6 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PictureImport, squareSlide } from "@/components/PictureImport";
+import {
+  IMPORT_SCAN_MS_KEY,
+  PictureImport,
+  readScanEstimate,
+  squareSlide,
+} from "@/components/PictureImport";
 import { SampleUploadProvider } from "@/context/SampleUploadContext";
 import { SettingsProvider, STORAGE_KEY } from "@/context/SettingsContext";
 import { createRoboflowUploader } from "@/lib/roboflowUpload";
@@ -57,6 +62,25 @@ const renderImport = ({
 afterEach(() => {
   vi.unstubAllGlobals();
   window.localStorage.clear();
+});
+
+describe("readScanEstimate", () => {
+  it("falls back until a scan has been timed, and ignores a stored value that is not a time", () => {
+    const fallback = readScanEstimate();
+    window.localStorage.setItem(IMPORT_SCAN_MS_KEY, "nonsense");
+    expect(readScanEstimate()).toBe(fallback);
+    window.localStorage.setItem(IMPORT_SCAN_MS_KEY, "-5");
+    expect(readScanEstimate()).toBe(fallback);
+  });
+
+  it("is what the last finished scan took", async () => {
+    renderImport();
+    await screen.findByTestId("box-editor");
+    expect(window.localStorage.getItem(IMPORT_SCAN_MS_KEY)).not.toBeNull();
+    expect(readScanEstimate()).toBe(
+      Number(window.localStorage.getItem(IMPORT_SCAN_MS_KEY)),
+    );
+  });
 });
 
 describe("squareSlide", () => {

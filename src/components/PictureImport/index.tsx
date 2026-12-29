@@ -16,7 +16,8 @@ import {
   IMPORT_FAILURE_HINT,
   IMPORT_FOUND_HINT,
   IMPORT_NONE_HINT,
-  IMPORT_WAVE_MS,
+  IMPORT_SCAN_FALLBACK_MS,
+  IMPORT_SCAN_MS_KEY,
   IMPORT_FRAME_HINT,
   IMPORT_HINT,
   IMPORT_SCANNING_TEXT,
@@ -35,11 +36,35 @@ const PANEL =
   "flex shrink-0 flex-col gap-3 px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 landscape:w-64 landscape:py-[max(1.25rem,env(safe-area-inset-top))] landscape:pl-5 landscape:pr-[max(1.25rem,env(safe-area-inset-right))]";
 
 /**
- * The second look's wave of tiles, crossing the picture again and again for
- * as long as it is mounted, which is while the detector is reading it. The
- * loop ends with the scan, and never starts under reduced motion.
+ * How long the last picture scan took on this device, model load included,
+ * or the fallback before there has been one. Kept across launches, since the
+ * load is most of it and that does not change between sessions.
  */
-const ScanWave = () => {
+export const readScanEstimate = (): number => {
+  try {
+    const stored = Number(window.localStorage.getItem(IMPORT_SCAN_MS_KEY));
+    return Number.isFinite(stored) && stored > 0
+      ? stored
+      : IMPORT_SCAN_FALLBACK_MS;
+  } catch {
+    return IMPORT_SCAN_FALLBACK_MS;
+  }
+};
+
+const writeScanEstimate = (durationMs: number) => {
+  try {
+    window.localStorage.setItem(IMPORT_SCAN_MS_KEY, String(durationMs));
+  } catch {
+    // Storage refused it; the next scan estimates from the old figure.
+  }
+};
+
+/**
+ * The second look's wave of tiles, crossing the picture once over the time
+ * the scan is expected to take. It never repeats: a scan that runs long is
+ * left with a clear picture, and the loop is parked once the wave is across.
+ */
+const ScanWave = ({ durationMs }: { durationMs: number }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const context = canvas.current?.getContext("2d");
@@ -47,18 +72,19 @@ const ScanWave = () => {
       return;
     }
     const startedAt = performance.now();
-    let frameId = requestAnimationFrame(function step(now: number) {
-      drawPatchWave(
-        context,
-        INPUT_SIZE,
-        ((now - startedAt) % IMPORT_WAVE_MS) / IMPORT_WAVE_MS,
-      );
-      frameId = requestAnimationFrame(step);
+    let frameId: number | undefined = requestAnimationFrame(function step(
+      now: number,
+    ) {
+      const progress = (now - startedAt) / durationMs;
+      drawPatchWave(context, INPUT_SIZE, progress);
+      frameId = progress < 1 ? requestAnimationFrame(step) : undefined;
     });
     return () => {
-      cancelAnimationFrame(frameId);
+      if (frameId !== undefined) {
+        cancelAnimationFrame(frameId);
+      }
     };
-  }, []);
+  }, [durationMs]);
   return (
     <canvas
       ref={canvas}
@@ -281,6 +307,8 @@ const SquareLabeler = ({
   // Whether the detector's pass was cut short, so nothing is claimed of it.
   const [skipped, setSkipped] = useState(false);
   const url = useDataUrl(file);
+  // Read once, so the wave's length does not change under it.
+  const [expectedMs] = useState(readScanEstimate);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<UploadFailure>();
 
@@ -288,6 +316,7 @@ const SquareLabeler = ({
     const abort = new AbortController();
     scanning.current = abort;
     const { current } = scanWith;
+    const startedAt = performance.now();
     void current
       .scan(file, {
         model: resolveModels(current.modelIds)[0],
@@ -296,6 +325,7 @@ const SquareLabeler = ({
       })
       .then((boxes) => {
         if (!abort.signal.aborted) {
+          writeScanEstimate(performance.now() - startedAt);
           setFound(boxes);
         }
       });
@@ -335,7 +365,7 @@ const SquareLabeler = ({
                   className="absolute inset-0 h-full w-full"
                 />
               )}
-              <ScanWave />
+              <ScanWave durationMs={expectedMs} />
             </div>
           </div>
           <div className={PANEL}>

@@ -26,8 +26,14 @@ export const IMPORT_FAILURE_HINT: Record<UploadFailure, string> = {
 /** What the screen reads while the detector looks the picture over first. */
 export const IMPORT_SCANNING_TEXT = "LOOKING FOR VEHICLES";
 
-/** How long the wave takes to cross the picture once while it is being read. */
-export const IMPORT_WAVE_MS = 1_200;
+/**
+ * How long the wave takes to cross the picture before any scan has been
+ * timed on this device. After the first, it runs for what the last one took.
+ */
+export const IMPORT_SCAN_FALLBACK_MS = 3_000;
+
+/** localStorage key holding how long the last picture scan took, in ms. */
+export const IMPORT_SCAN_MS_KEY = "pictureScanMs";
 
 /** What the drawing screen says once the detector has boxed something. */
 export const IMPORT_FOUND_HINT =
