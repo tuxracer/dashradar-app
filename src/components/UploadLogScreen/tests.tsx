@@ -250,8 +250,11 @@ describe("UploadLogScreen", () => {
     // The last one: nothing further to turn to.
     swipe(1);
     expect(await size()).toEqual(["64", "256"]);
+    // Back into the first frame at its last box, the one next to this.
     swipe(-1);
-    await vi.waitFor(async () => expect(await size()).toEqual(["128", "64"]));
+    await vi.waitFor(async () => expect(await size()).toEqual(["64", "64"]));
+    swipe(-1);
+    expect(await size()).toEqual(["128", "64"]);
   });
 
   it("offers no close-up without a kept picture or without anything boxed", async () => {

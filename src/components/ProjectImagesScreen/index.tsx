@@ -293,6 +293,7 @@ type CloseUpProps = {
   image: ProjectImage;
   readUrls?: OpenedPictureProps["readUrls"];
   onTurn: (by: 1 | -1) => void;
+  fromEnd: boolean;
   onClose: () => void;
 };
 
@@ -300,7 +301,13 @@ type CloseUpProps = {
  * The close-up over one project image, from what Roboflow says is boxed on it
  * and the full picture it serves. Keyed by image where it is used.
  */
-const CloseUp = ({ image, readUrls, onTurn, onClose }: CloseUpProps) => {
+const CloseUp = ({
+  image,
+  readUrls,
+  onTurn,
+  fromEnd,
+  onClose,
+}: CloseUpProps) => {
   const [details, setDetails] = useState<ProjectImageDetails>();
   const { id } = image;
   useEffect(() => {
@@ -319,6 +326,7 @@ const CloseUp = ({ image, readUrls, onTurn, onClose }: CloseUpProps) => {
       src={details?.original ?? image.original}
       annotation={details?.annotation}
       onTurn={onTurn}
+      fromEnd={fromEnd}
       onClose={onClose}
     />
   );
@@ -666,7 +674,7 @@ export const ProjectImagesScreen = ({
   const [large, setLarge] = useState(false);
   const [drawing, setDrawing] = useState<string>();
   // The image the close-up is open over, if it is.
-  const [closeUp, setCloseUp] = useState<string>();
+  const [closeUp, setCloseUp] = useState<{ of: string; fromEnd: boolean }>();
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<{ text: string; failed: boolean }>();
   useEffect(() => {
@@ -861,7 +869,7 @@ export const ProjectImagesScreen = ({
     const to = by > 0 ? within.find(boxed) : within.findLast(boxed);
     if (to) {
       pick(to.id);
-      setCloseUp(to.id);
+      setCloseUp({ of: to.id, fromEnd: by < 0 });
     }
   };
   const more = images.length > shown;
@@ -1209,7 +1217,9 @@ export const ProjectImagesScreen = ({
               {selected.labels.length > 0 && (
                 <CloseUpButton
                   compact
-                  onClick={() => setCloseUp(selected.id)}
+                  onClick={() =>
+                    setCloseUp({ of: selected.id, fromEnd: false })
+                  }
                 />
               )}
               {drawable && (
@@ -1275,11 +1285,12 @@ export const ProjectImagesScreen = ({
           onCancel={() => setDrawing(undefined)}
         />
       )}
-      {selected && closeUp === selected.id && (
+      {selected && closeUp?.of === selected.id && (
         <CloseUp
           key={selected.id}
           image={selected}
           readUrls={readMeasured}
+          fromEnd={closeUp.fromEnd}
           onTurn={turnCloseUp}
           onClose={() => setCloseUp(undefined)}
         />

@@ -54,6 +54,8 @@ type BoxCloseUpProps = {
   annotation?: ProjectAnnotation;
   /** A swipe past this picture's last box, or back past its first. */
   onTurn?: (by: 1 | -1) => void;
+  /** Starts on the last box, for a picture reached by swiping back. */
+  fromEnd?: boolean;
   onClose: () => void;
 };
 
@@ -61,17 +63,21 @@ type BoxCloseUpProps = {
  * One box of a picture filling the screen, at the pixels the model gets of
  * it, for judging how much detail there is to detect or to learn from. A
  * swipe turns to the picture's next box, and past its last to the next
- * picture's. Keyed by picture where it is used, so each starts on its first.
+ * picture's. Keyed by picture where it is used, so each starts afresh.
  */
 export const BoxCloseUp = ({
   src,
   annotation,
   onTurn,
+  fromEnd = false,
   onClose,
 }: BoxCloseUpProps) => {
   const closeUps = annotation ? closeUpsOf(annotation) : [];
-  const [index, setIndex] = useState(0);
-  const at = index % Math.max(closeUps.length, 1);
+  // Counted back from the end while negative: the boxes may not be known yet
+  // when a picture is opened on its last one.
+  const [index, setIndex] = useState(fromEnd ? -1 : 0);
+  const count = Math.max(closeUps.length, 1);
+  const at = ((index % count) + count) % count;
   const shown = closeUps.at(at);
   const down = useRef<{ id: number; x: number }>(undefined);
   const turn = (by: 1 | -1) => {

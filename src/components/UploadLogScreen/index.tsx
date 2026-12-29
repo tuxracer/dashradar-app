@@ -278,15 +278,23 @@ const closeUpOffered = (frame: LoggedUpload): boolean =>
 
 type CloseUpProps = OpenedPictureProps & {
   onTurn: (by: 1 | -1) => void;
+  fromEnd: boolean;
   onClose: () => void;
 };
 
 /** The close-up over one logged frame, drawn from the picture kept with it. */
-const CloseUp = ({ frame, readOriginal, onTurn, onClose }: CloseUpProps) => (
+const CloseUp = ({
+  frame,
+  readOriginal,
+  onTurn,
+  fromEnd,
+  onClose,
+}: CloseUpProps) => (
   <BoxCloseUp
     src={useFullPicture(frame, readOriginal)}
     annotation={annotationOf(frame)}
     onTurn={onTurn}
+    fromEnd={fromEnd}
     onClose={onClose}
   />
 );
@@ -313,7 +321,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   // The frame the drawing screen is open over, if it is.
   const [drawing, setDrawing] = useState<number>();
   // The frame the close-up is open over, if it is.
-  const [closeUp, setCloseUp] = useState<number>();
+  const [closeUp, setCloseUp] = useState<{ of: number; fromEnd: boolean }>();
   // Counts the ratings and deletions made here, which change the log without
   // moving either of the uploader's counts the read below otherwise follows.
   const [edits, setEdits] = useState(0);
@@ -422,7 +430,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
       by > 0 ? within.find(closeUpOffered) : within.findLast(closeUpOffered);
     if (to) {
       setPicked(to.seq);
-      setCloseUp(to.seq);
+      setCloseUp({ of: to.seq, fromEnd: by < 0 });
     }
   };
   /** Runs one request, then says how it ended and reads the log again. */
@@ -701,7 +709,9 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
               {viewable && (
                 <CloseUpButton
                   compact={ratable || deletable}
-                  onClick={() => setCloseUp(selected.seq)}
+                  onClick={() =>
+                    setCloseUp({ of: selected.seq, fromEnd: false })
+                  }
                 />
               )}
               {drawable && (
@@ -746,11 +756,12 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
           onCancel={() => setDrawing(undefined)}
         />
       )}
-      {selected && closeUp === selected.seq && (
+      {selected && closeUp?.of === selected.seq && (
         <CloseUp
           key={selected.seq}
           frame={selected}
           readOriginal={upload?.readOriginal}
+          fromEnd={closeUp.fromEnd}
           onTurn={turnCloseUp}
           onClose={() => setCloseUp(undefined)}
         />
