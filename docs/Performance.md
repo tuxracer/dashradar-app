@@ -453,7 +453,7 @@ The network row is not measured directly. The computer times its own work and se
 
 **On Wi-Fi it splits three ways.** The network, the phone's own work and the computer each take about a third. The network row is still more than two round trips and 48 kB should need on a local network, and where the rest goes has not been found.
 
-**WebP costs encode time for a saving nobody has measured.** It took 37 to 62 ms to encode against JPEG's 4 ms. Its frames here were not smaller, but every frame was of a different scene (JPEGs ran from 43 to 77 kB), so the two formats have not been compared on one picture.
+**WebP cost encode time and was removed.** The phone once offered WebP as well as JPEG. It took 37 to 62 ms to encode against JPEG's 4 ms, and its frames here were not smaller, though every frame was of a different scene (JPEGs ran from 43 to 77 kB), so the two were never compared on one picture. Frames are always JPEG now.
 
 **Cutting and checking the square was a canvas stall, and is now about half.** In the readings above the phone drew the model's square into a canvas and read the pixels back, 55 to 60 ms every time. A probe showed that any canvas read of the captured frame stalled 43 to 56 ms on this phone, even one of 16 pixels, while copying the same square out of the camera's own frame took 1 to 3 ms. The phone now reads that frame directly and shrinks and converts it in its own code, and the step measured 27 ms, 25 of it the shrink and convert. That figure moved between 25 and 37 ms from frame to frame. With the summing rewritten in WebAssembly the shrink and convert measured 13 ms and the whole step 14 ms, on a frame busy enough to encode to 73 kB.
 

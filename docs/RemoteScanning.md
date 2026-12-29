@@ -104,7 +104,7 @@ The two behave a little differently. Scanning pauses while the phone's screen is
 
 | Row | What it tells you |
 | --- | --- |
-| Frame sent | The format, the size, and how many pieces it went in |
+| Frame sent | The size, and how many pieces it went in |
 | Phone build, Computer build | Which commit each side is running |
 | Read from | `camera` if the fast read was used, `canvas` if it fell back |
 | Cut and check the square | Reading the square and checking the scene, with the two halves of the read shown underneath |
