@@ -426,29 +426,36 @@ Every drive now asks the camera for 3840x2160, where it once asked for 1024x1024
 
 The check that settles it is the usual one: a dash-mounted phone in the sun for a full drive, comparing round trip drift and battery draw between the two settings. Add a device section here when that is done.
 
-## Remote scanning, one frame
+## Remote scanning
 
-With remote scanning on, a paired computer runs the model and the phone only captures, encodes and sends. A remote reply gets almost no rest before the next capture, so the scan interval is the time one frame takes end to end. The Remote scanning screen breaks the last answered frame into stages, and this is the first reading taken from it, on 2026-12-28.
+With remote scanning on, a paired computer runs the model and the phone only captures, encodes and sends. A remote reply gets almost no rest before the next capture, so the scan interval is the time one frame takes end to end. The Remote scanning screen and the host page both break the last answered frame into stages, and these four readings were taken from them on 2026-12-28.
 
-The phone's status bar showed 5G and no Wi-Fi, and the frame was a 43 kB JPEG. Which phone and which computer were not recorded, and this is a single frame, not an average.
+Each column is a single frame, not an average, and which phone and which computer were not recorded. The first three were direct connections across the internet with the phone on cellular; the last had both devices on one Wi-Fi network.
 
-| Stage                           | Time   |
-| ------------------------------- | ------ |
-| Capture                         | 5 ms   |
-| Cut the square, check the scene | 60 ms  |
-| Encode                          | 4 ms   |
-| Network, both ways              | 409 ms |
-| Decode on the computer          | 3 ms   |
-| Model on the computer           | 63 ms  |
-| Other work on the computer      | 37 ms  |
-| Cutout and saved frame          | 0 ms   |
-| Total after capture             | 576 ms |
+| Stage                           | Cellular, JPEG 43 kB | Cellular, WebP 44 kB | Cellular, WebP 28 kB | Wi-Fi, WebP 48 kB |
+| ------------------------------- | -------------------- | -------------------- | -------------------- | ----------------- |
+| Cut the square, check the scene | 60 ms                | 56 ms                | 57 ms                | 55 ms             |
+| Encode                          | 4 ms                 | 57 ms                | 62 ms                | 37 ms             |
+| Network, both ways              | 409 ms               | 375 ms               | 254 ms               | 111 ms            |
+| Decode on the computer          | 3 ms                 | 6 ms                 | 5 ms                 | 6 ms              |
+| Model on the computer           | 63 ms                | 71 ms                | 58 ms                | 61 ms             |
+| Other work on the computer      | 37 ms                | 44 ms                | 30 ms                | 42 ms             |
+| Total after capture             | 576 ms               | 609 ms               | 466 ms               | 312 ms            |
+| Connection round trip           | not shown yet        | 61 ms                | 31 ms                | 13 ms             |
 
-The network row is not measured directly. The computer times its own work and sends that back with the answer, and the row is what remains of the phone's wait once that is taken out, so it also holds any queueing on either side.
+Capture was 3 to 6 ms wherever it was shown, because the detection image was off and only the square was captured. The cutout and saved frame took 0 ms in every reading.
 
-**The network is the cost, not the model.** Transit is about 70% of the total and the model about 10%, so a faster model on the computer would not be noticed. Both sides offered public addresses, which fits a phone on cellular reaching the computer across the internet instead of over a shared Wi-Fi network. That is a reading of the screenshot, not something the screen reports, and the same frame with the phone on the computer's Wi-Fi has not been taken yet.
+The network row is not measured directly. The computer times its own work and sends that back with the answer, and the row is what remains of the phone's wait once that is taken out, so it also holds any queueing on either side. The connection round trip is the connection's own figure with no frame in it.
 
-**The phone's own largest cost is cutting and checking the square.** It draws the model's square into a canvas and reads the pixels back for the scene check, on the main thread. Capture is small because the detection image was off, so only the square was captured.
+**The model is never the cost.** It is 60 to 70 ms of every reading, so a faster model on the computer would not be noticed.
+
+**On cellular, the frame's bytes are the cost.** The network row is four to eight times the connection's round trip, so latency does not explain it. The 28 kB frame crossed about 120 ms faster than the 44 kB one, which points at the phone's uplink, though those two frames were taken under different conditions and are not a rate. The pairing library adds one round trip of its own to any frame over about 16 kB, where it asks the other side to accept the transfer before sending it. That is 30 to 60 ms here and the smaller part.
+
+**On Wi-Fi it splits three ways.** The network, the phone's own work and the computer each take about a third. The network row is still more than two round trips and 48 kB should need on a local network, and where the rest goes has not been found.
+
+**WebP was not worth it.** At the current quality its frames were no smaller than the JPEG and took 37 to 62 ms to encode against 4 ms.
+
+**The phone's own largest fixed cost is cutting and checking the square.** It draws the model's square into a canvas and reads the pixels back for the scene check, on the main thread, and it was 55 to 60 ms every time.
 
 ## Adding a device
 
