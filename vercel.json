@@ -41,5 +41,15 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/host",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pair/:pairing",
+      "destination": "/index.html"
+    }
   ]
 }

@@ -549,7 +549,7 @@ export const DeveloperScreen = ({
             <span className="text-sm font-medium text-white/45">
               {remotePaired
                 ? "Sends frames to the paired computer to scan."
-                : "Open dashradar.app/#host on a computer to pair."}
+                : "Open dashradar.app/host on a computer to pair."}
             </span>
           </span>
           {remotePaired && (

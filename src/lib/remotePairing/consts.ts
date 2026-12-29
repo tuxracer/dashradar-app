@@ -1,8 +1,11 @@
-/** URL fragment that puts this page in host mode, scanning for a paired phone. */
-export const HOST_HASH = "#host";
+/** Path that opens the app in host mode, scanning for a paired phone. */
+export const HOST_PATH = "/host";
 
-/** Start of the URL fragment a host's QR code hands to a phone. */
-export const PAIR_HASH_PREFIX = "#pair=";
+/**
+ * Start of the path a host's QR code hands to a phone. Each path here needs a
+ * matching rewrite in vercel.json, or a first visit to it is a 404.
+ */
+export const PAIR_PATH_PREFIX = "/pair/";
 
 /** Where a phone keeps the host it is paired with. */
 export const PAIRING_STORAGE_KEY = "remotePairing";

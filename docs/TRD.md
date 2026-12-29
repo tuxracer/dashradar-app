@@ -82,7 +82,7 @@ A look takes a scan's turn instead of adding one, so the GPU's busy share is unc
 
 ### Remote scanning (prototype)
 
-A developer-only mode that has a computer run the model in place of the phone. Opening the app at `/#host` on the computer shows a pairing QR code; the phone scans it, confirms, and from then on sends each scan's 512x512 square to the host as a JPEG and gets the detections back. The phone still owns the camera, the sweep, the second look, and the scene gate, so nothing about what is scanned changes, only where the model runs.
+A developer-only mode that has a computer run the model in place of the phone. Opening the app at `/host` on the computer shows a pairing QR code; the phone scans it, confirms, and from then on sends each scan's 512x512 square to the host as a JPEG and gets the detections back. The phone still owns the camera, the sweep, the second look, and the scene gate, so nothing about what is scanned changes, only where the model runs.
 
 The two sides meet through [Trystero](https://trystero.dev/), which uses public relays to introduce them and then carries everything over a direct WebRTC data channel. The pairing's secret encrypts the introduction. There is no TURN relay configured, so a network that blocks direct connections leaves the phone scanning locally.
 

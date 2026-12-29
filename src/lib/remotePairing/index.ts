@@ -1,10 +1,10 @@
 import {
-  HOST_HASH,
+  HOST_PATH,
   HOST_PAIRING_STORAGE_KEY,
   PAIRING_ID_BYTES,
   PAIRING_STORAGE_KEY,
   PAIR_CONFIRM_MESSAGE,
-  PAIR_HASH_PREFIX,
+  PAIR_PATH_PREFIX,
 } from "./consts";
 import type { RemotePairing } from "./types";
 import { isRemotePairing } from "./types";
@@ -38,15 +38,15 @@ const write = (key: string, pairing: RemotePairing): boolean => {
 
 /** The link a host shows as a QR code. */
 export const pairingUrl = (origin: string, pairing: RemotePairing): string =>
-  `${origin}/${PAIR_HASH_PREFIX}${pairing.room}.${pairing.secret}`;
+  `${origin}${PAIR_PATH_PREFIX}${pairing.room}.${pairing.secret}`;
 
-/** The pairing a URL fragment carries, if it is a well-formed pairing link. */
-export const parsePairingHash = (hash: string): RemotePairing | undefined => {
-  if (!hash.startsWith(PAIR_HASH_PREFIX)) {
+/** The pairing a URL path carries, if it is a well-formed pairing link. */
+export const parsePairingPath = (path: string): RemotePairing | undefined => {
+  if (!path.startsWith(PAIR_PATH_PREFIX)) {
     return undefined;
   }
-  const [room, secret, ...rest] = hash
-    .slice(PAIR_HASH_PREFIX.length)
+  const [room, secret, ...rest] = path
+    .slice(PAIR_PATH_PREFIX.length)
     .split(".");
   const pairing = { room, secret };
   return rest.length === 0 && isRemotePairing(pairing) ? pairing : undefined;
@@ -75,37 +75,20 @@ export const hostPairing = (): RemotePairing => {
   return minted;
 };
 
-export const isHostMode = (): boolean => window.location.hash === HOST_HASH;
+export const isHostMode = (): boolean => window.location.pathname === HOST_PATH;
 
 /**
- * Take a pairing off the URL this page was opened with, after asking. The
- * fragment is removed either way, so a reload neither asks again nor leaves the
+ * Take a pairing off the URL this page was opened with, after asking. The page
+ * moves to the root either way, so a reload neither asks again nor leaves the
  * secret in the address bar.
  */
 export const acceptPairingFromUrl = (): void => {
-  const pairing = parsePairingHash(window.location.hash);
+  const pairing = parsePairingPath(window.location.pathname);
   if (!pairing) {
     return;
   }
-  window.history.replaceState(
-    null,
-    "",
-    window.location.pathname + window.location.search,
-  );
+  window.history.replaceState(null, "", "/");
   if (window.confirm(PAIR_CONFIRM_MESSAGE)) {
     write(PAIRING_STORAGE_KEY, pairing);
   }
-};
-
-/**
- * Reload when the fragment changes to one this module acts on. Editing only the
- * fragment of an open page does not load it again, and both modes are decided
- * at startup.
- */
-export const reloadOnRemoteHash = (): void => {
-  window.addEventListener("hashchange", () => {
-    if (isHostMode() || parsePairingHash(window.location.hash)) {
-      window.location.reload();
-    }
-  });
 };
