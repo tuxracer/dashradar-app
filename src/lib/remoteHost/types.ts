@@ -1,4 +1,8 @@
-import type { ConnectionPath, RemoteScanStages } from "@/lib/remoteLink";
+import type {
+  ConnectionPath,
+  RemoteScanStages,
+  VideoStats,
+} from "@/lib/remoteLink";
 import type { DetectionErrorCode } from "@/workers/detection/types";
 
 /** idle: no phone has asked for a model yet. */
@@ -29,6 +33,13 @@ export type RemoteHostSnapshot = {
   network:
     | { median: number; least: number; most: number; frames: number }
     | undefined;
+  /**
+   * The element playing the phone's video stream while it sends one, for the
+   * page to show. Scans are cut from what this element is displaying.
+   */
+  videoElement: HTMLVideoElement | undefined;
+  /** What that stream is carrying, and how many scans a second it is getting. */
+  video: (VideoStats & { scansPerSecond: number }) | undefined;
   /** The route the connection to the phone is using. */
   path: ConnectionPath | undefined;
 };

@@ -70,6 +70,30 @@ To avoid it, the phone cuts each JPEG into pieces of 14,000 bytes or less. Each 
 
 The pieces have to be given to Trystero as raw bytes. Given a `Blob`, it reads it in a way that can let pieces leave out of order.
 
+## Video mode
+
+Everything above describes sending one picture per scan. The Remote scanning screen has a switch for a second way: send the computer a video stream and let it scan on its own.
+
+The reason is latency. With pictures, each scan waits for a full trip to the computer and back, so on a slow connection the phone cannot scan faster than the connection allows. With video, the computer always has a recent frame and scans as fast as its GPU can, whatever the connection is doing. Each answer is still about as old as before. There are just more of them.
+
+How it works:
+
+1. The phone adds the camera's stream to the connection it already has with the computer. The browser's video encoder shrinks it by a whole number, to the smallest size whose short edge is still at least 512 pixels (960x540 from a 4K camera).
+2. The phone tells the computer which squares of the view it is scanning. With the sweep on there are two or more, side by side.
+3. The computer scans those squares in turn, always from the newest frame, and sends each result to the phone the moment it is ready. Nobody asks for them.
+4. On the phone, the detection engine runs exactly as before. Each time it asks for a scan of a square, it is handed the computer's next result for that square. A result is used once and is dropped if it has sat for more than a moment.
+
+A closer look at a sighting still goes as a picture. It needs the camera's full-resolution pixels, which the shrunken video does not carry.
+
+If the stream stops answering, the phone goes back to sending pictures by itself, and returns to video when results arrive again. Until the computer's first result, frames also go as pictures.
+
+Things to know about video mode:
+
+- The picture is compressed harder than the JPEGs are, most of all when the whole view is moving. What that does to detections of distant vehicles has not been measured.
+- The encoder is told to drop frames before it shrinks the picture when the connection is short, because a scan needs every pixel and can do without a frame. If the picture does arrive smaller than 512 pixels on its short edge, the computer refuses to scan it.
+- The phone uploads the whole camera view continuously, not only the squares it would have sent, and keeps doing so while the settings screen is open.
+- The host page shows the video it is receiving, its size, frame rate and bitrate, and how many scans a second it is getting. The phone's screen shows what it is sending and whether the encoder is being held back.
+
 ## When something goes wrong
 
 The phone always loads the model too, even while a computer is doing the scanning. That is what makes failures harmless: there is always something ready to scan the frame.
@@ -130,6 +154,8 @@ Across the internet with the phone on cellular, the network is the biggest part,
 The model itself is about 60 ms in both cases. Nothing in this code will make that shorter.
 
 ## What is still open
+
+- Video mode is new and unmeasured: its effect on detections, its scan rate on cellular, and its data use all need readings.
 
 - Smaller frames for cellular. Upload is the slow part there, and lowering the JPEG quality would cut the bytes. It would also lose fine detail, and that has not been checked against detections of distant vehicles.
 - The engine waits for a new camera frame before each scan. That wait can be up to a frame long and does not show in the breakdown.

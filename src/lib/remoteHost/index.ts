@@ -7,31 +7,43 @@ import type { DetectionModel } from "@/lib/detectionModels";
 import {
   BUILD_LABEL_LENGTH,
   HELLO_ACTION,
+  MS_PER_SECOND,
   isRemoteHello,
   isRemotePieceMeta,
   isRemoteScanMeta,
+  isRemoteWatch,
   joinFrame,
   joinPairedRoom,
   modelKey,
   PIECE_ACTION,
   PIECE_WAIT_MS,
+  preferFreshVideo,
   readConnectionPath,
+  readVideoStats,
+  RESULT_ACTION,
   SCAN_ACTION,
   STATUS_ACTION,
+  viewKey,
+  WATCH_ACTION,
 } from "@/lib/remoteLink";
 import type {
   RemoteHostStatus,
   RemoteScanMeta,
+  RemoteVideoResult,
+  RemoteWatch,
   RemoteScanReply,
   RemoteScanStages,
 } from "@/lib/remoteLink";
 import type { RemotePairing } from "@/lib/remotePairing";
 import { waitForServiceWorkerControl } from "@/lib/serviceWorker";
+import { INPUT_SIZE } from "@/workers/detection/consts";
 import { DetectionError, isWorkerResponse } from "@/workers/detection/types";
 import {
   HOST_STATS_INTERVAL_MS,
   INITIAL_HOST_SNAPSHOT,
   NETWORK_WINDOW,
+  VIDEO_FRAME_POLL_MS,
+  VIDEO_IDLE_MS,
 } from "./consts";
 import type { RemoteHost, RemoteHostSnapshot } from "./types";
 
@@ -52,6 +64,27 @@ const frameBytes = (data: unknown): Uint8Array<ArrayBuffer> | undefined => {
   }
   return undefined;
 };
+
+const rest = (ms: number) =>
+  new Promise<void>((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+
+/**
+ * Wait for the video to show a frame it was not showing at `shownAt`. The
+ * browser's own callback says so at once; the timer covers a browser that
+ * does not call back for a video it is not painting. False when none came.
+ */
+const newVideoFrame = (video: HTMLVideoElement, shownAt: number) =>
+  new Promise<boolean>((resolve) => {
+    const timer = window.setTimeout(() => {
+      resolve(video.currentTime !== shownAt);
+    }, VIDEO_FRAME_POLL_MS);
+    video.requestVideoFrameCallback(() => {
+      window.clearTimeout(timer);
+      resolve(true);
+    });
+  });
 
 /**
  * The computer's side of a pairing: loads whichever model the phone asks for
@@ -87,6 +120,145 @@ export const createRemoteHost = ({
       string,
       { id: number; parts: Map<number, Uint8Array> }
     >();
+    const watch = room.makeAction(WATCH_ACTION);
+    const result = room.makeAction<RemoteVideoResult>(RESULT_ACTION);
+    /** The squares each phone in video mode wants scanned. */
+    const watching = new Map<string, RemoteWatch>();
+    /** The element playing each phone's stream; replacing one ends its loop. */
+    const playing = new Map<string, HTMLVideoElement>();
+    let videoScans = 0;
+    let videoScansAtLastSample = 0;
+    watch.onMessage((data, { peerId }) => {
+      if (isRemoteWatch(data)) {
+        watching.set(peerId, data);
+      }
+    });
+
+    /**
+     * Scan one phone's video stream for as long as it plays: the newest frame
+     * each time, the watched squares in turn, one frame in the worker at once.
+     * Each result is sent as soon as it is ready, with nobody having asked.
+     */
+    const scanVideo = async (peerId: string, video: HTMLVideoElement) => {
+      let turn = 0;
+      let shownAt = -1;
+      while (!stopped && playing.get(peerId) === video) {
+        const serving = session;
+        const wanted = watching.get(peerId);
+        const size = { width: video.videoWidth, height: video.videoHeight };
+        if (
+          !serving?.ready ||
+          !wanted ||
+          wanted.centers.length === 0 ||
+          // Never enlarged: a stream smaller than the input is not scanned,
+          // and the phone goes back to sending pictures.
+          Math.min(size.width, size.height) < INPUT_SIZE
+        ) {
+          await rest(VIDEO_IDLE_MS);
+          continue;
+        }
+        if (!(await newVideoFrame(video, shownAt))) {
+          continue;
+        }
+        shownAt = video.currentTime;
+        const started = performance.now();
+        let frame: ImageBitmap;
+        try {
+          frame = await createImageBitmap(video);
+        } catch {
+          await rest(VIDEO_IDLE_MS);
+          continue;
+        }
+        // The model or the stream may have changed while the frame was read.
+        if (session !== serving || playing.get(peerId) !== video) {
+          frame.close();
+          continue;
+        }
+        const decodeMs = performance.now() - started;
+        const center = wanted.centers[turn % wanted.centers.length];
+        turn += 1;
+        const reply = new Promise<RemoteScanReply>((resolve, reject) => {
+          serving.waiting.push({ resolve, reject });
+        });
+        serving.worker.postMessage(
+          {
+            type: "detect",
+            frame,
+            includeCrop: false,
+            includeFrame: false,
+            center,
+            confidenceThreshold: wanted.confidenceThreshold,
+            // No scene gate here: the phone's engine keeps its own.
+            forceScan: true,
+          },
+          [frame],
+        );
+        try {
+          const answered = await reply;
+          videoScans += 1;
+          result
+            .send(
+              JSON.parse(
+                JSON.stringify({
+                  ...answered,
+                  key: viewKey(center),
+                  video: size,
+                  host: {
+                    decodeMs,
+                    totalMs: performance.now() - started,
+                    build: __COMMIT_SHA__.slice(0, BUILD_LABEL_LENGTH),
+                  },
+                }),
+              ),
+              { target: peerId },
+            )
+            .catch(() => undefined);
+        } catch {
+          // The session ended under the frame; the loop meets its replacement.
+          await rest(VIDEO_IDLE_MS);
+        }
+      }
+    };
+
+    const stopVideo = (peerId: string) => {
+      const video = playing.get(peerId);
+      playing.delete(peerId);
+      watching.delete(peerId);
+      if (video) {
+        video.srcObject = null;
+      }
+      if (snapshot$.value.videoElement === video) {
+        publish({ videoElement: undefined, video: undefined });
+      }
+    };
+
+    room.onPeerStream((stream, { peerId }) => {
+      stopVideo(peerId);
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      playing.set(peerId, video);
+      preferFreshVideo();
+      // A stream the phone takes away ends its tracks, which ends the loop.
+      stream.getVideoTracks().forEach((track) => {
+        track.addEventListener("ended", () => {
+          if (playing.get(peerId) === video) {
+            stopVideo(peerId);
+          }
+        });
+      });
+      // Taking the track off the connection does not end it, only removes it.
+      stream.addEventListener("removetrack", () => {
+        if (playing.get(peerId) === video) {
+          stopVideo(peerId);
+        }
+      });
+      video.play().catch(() => undefined);
+      publish({ videoElement: video });
+      void scanVideo(peerId, video);
+    });
+
     let pieceArrived: (() => void) | undefined;
     piece.onMessage((data, { peerId, metadata }) => {
       const bytes = frameBytes(data);
@@ -293,6 +465,7 @@ export const createRemoteHost = ({
     });
     room.onPeerLeave(({ peerId }) => {
       gathering.delete(peerId);
+      stopVideo(peerId);
       countPeers();
     });
 
@@ -369,6 +542,17 @@ export const createRemoteHost = ({
       if (scans !== snapshot$.value.scans) {
         publish({ scans, inferenceMs, stages, network: networkSummary() });
       }
+      const scansPerSecond =
+        ((videoScans - videoScansAtLastSample) * MS_PER_SECOND) /
+        HOST_STATS_INTERVAL_MS;
+      videoScansAtLastSample = videoScans;
+      if (snapshot$.value.videoElement) {
+        void readVideoStats("inbound-rtp").then((stats) => {
+          if (!stopped && snapshot$.value.videoElement) {
+            publish({ video: stats && { ...stats, scansPerSecond } });
+          }
+        });
+      }
       void readConnectionPath().then((path) => {
         // The stats answer late, and the round trip rarely moves between reads.
         if (
@@ -386,6 +570,7 @@ export const createRemoteHost = ({
       }
       stopped = true;
       window.clearInterval(stats);
+      [...playing.keys()].forEach(stopVideo);
       endSession(new DetectionError("WORKER_CRASHED"));
       void room.leave();
       snapshot$.next(INITIAL_HOST_SNAPSHOT);

@@ -131,6 +131,12 @@ export type RemoteScanStages = {
   model: FrameTiming;
   /** The cutout and the saved frame, made here after the answer arrived. */
   finishMs: number;
+  /**
+   * Set when the answer came from the video stream: the size of the frame the
+   * host cut it from. Nothing was read, encoded or sent for it here, and
+   * `requestMs` is how long the scan waited for the host's next result.
+   */
+  video?: Size;
 };
 
 export const isRemoteScanStages = (value: unknown): value is RemoteScanStages =>
@@ -145,10 +151,52 @@ export const isRemoteScanStages = (value: unknown): value is RemoteScanStages =>
   isNumber(value.requestMs) &&
   (value.host === undefined || isRemoteHostTiming(value.host)) &&
   isFrameTiming(value.model) &&
-  isNumber(value.finishMs);
+  isNumber(value.finishMs) &&
+  (value.video === undefined || isFrameSize(value.video));
 
-/** NO_HOST: nothing is ready to take the frame. BAD_REPLY: the answer was not one. */
-export type RemoteScanErrorCode = "NO_HOST" | "BAD_REPLY";
+/** What a phone in video mode asks the host to keep scanning. */
+export type RemoteWatch = {
+  /** The center of each full-height square, in normalized frame coordinates. */
+  centers: FramePoint[];
+  confidenceThreshold: number;
+};
+
+export const isRemoteWatch = (value: unknown): value is RemoteWatch =>
+  isPlainObject(value) &&
+  Array.isArray(value.centers) &&
+  value.centers.every(isFramePoint) &&
+  isNumber(value.confidenceThreshold);
+
+/** One scan of the video stream, pushed by the host as soon as it is done. */
+export type RemoteVideoResult = RemoteScanReply & {
+  /** `viewKey` of the square that was scanned. */
+  key: string;
+  /** The size of the video frame the square was cut from. */
+  video: Size;
+};
+
+export const isRemoteVideoResult = (
+  value: unknown,
+): value is RemoteVideoResult =>
+  isRemoteScanReply(value) &&
+  "key" in value &&
+  isString(value.key) &&
+  "video" in value &&
+  isFrameSize(value.video);
+
+/** What a video stream is carrying right now, from the connection's own stats. */
+export type VideoStats = {
+  width: number;
+  height: number;
+  framesPerSecond: number | undefined;
+  /** Undefined until two samples exist to measure it between. */
+  megabitsPerSecond: number | undefined;
+  /** Why the encoder is holding quality back, such as "bandwidth"; sender only. */
+  limitedBy: string | undefined;
+};
+
+/** NO_HOST: nothing is ready to take the frame. BAD_REPLY: the answer was not one. NO_VIDEO: the host stopped answering from the stream. */
+export type RemoteScanErrorCode = "NO_HOST" | "BAD_REPLY" | "NO_VIDEO";
 
 export class RemoteScanError extends Error {
   readonly code: RemoteScanErrorCode;
@@ -270,6 +318,22 @@ export type RemoteClient = {
   ) => Promise<RemoteScanReply>;
   /** Keep an answered frame's stage timings for the details screen. */
   report: (stages: RemoteScanStages) => void;
+  /** The camera's stream, which video mode sends; undefined while there is none. */
+  setStream: (stream: MediaStream | undefined) => void;
+  /** Whether full-view scans are answered from a video stream instead of sent frames. */
+  setVideoMode: (on: boolean) => void;
+  /** Whether a scan of a full-height square can be answered from the stream right now. */
+  streaming: () => boolean;
+  /**
+   * The host's next result for the full-height square centered here. Rejects
+   * when none comes in time, after which `streaming` is false until one does.
+   */
+  latest: (
+    center: FramePoint | undefined,
+    confidenceThreshold: number,
+  ) => Promise<RemoteVideoResult>;
+  /** What the outgoing video stream is carrying; undefined while there is none. */
+  video: () => Promise<VideoStats | undefined>;
   /** Where the link stands, for the status the driver sees. */
   status: () => RemoteLinkStatus;
   /** Everything known about the latest connection attempt, for the details screen. */

@@ -1,5 +1,9 @@
 import { FRAME_PIECE_BYTES } from "@/lib/remoteLink";
-import type { ConnectionPath, RemoteScanStages } from "@/lib/remoteLink";
+import type {
+  ConnectionPath,
+  RemoteScanStages,
+  VideoStats,
+} from "@/lib/remoteLink";
 import { BYTES_PER_KB, ROUTE_NAME } from "./consts";
 
 export * from "./consts";
@@ -67,6 +71,40 @@ export const StageDetails = ({
   captureMs?: number;
 }) => {
   const pieces = Math.max(1, Math.ceil(stages.bytes / FRAME_PIECE_BYTES));
+  // Answered from the video stream: nothing was read, encoded or sent for it.
+  if (stages.video) {
+    const { requestMs, host, model, finishMs } = stages;
+    const rows = [
+      { label: "Waited for the computer's next answer", ms: requestMs },
+      ...(host
+        ? [
+            {
+              label: "Read the video frame on the computer",
+              ms: host.decodeMs,
+            },
+            { label: "Model on the computer", ms: model.inferenceMs },
+            {
+              label: "Other work on the computer",
+              ms: host.totalMs - host.decodeMs - model.inferenceMs,
+            },
+          ]
+        : []),
+      { label: "Cutout and saved frame", ms: finishMs },
+    ];
+    return (
+      <>
+        <Detail
+          label="Scanned from"
+          value={`video, ${stages.video.width}x${stages.video.height}`}
+        />
+        {stages.build && <Detail label="Phone build" value={stages.build} />}
+        {host?.build && <Detail label="Computer build" value={host.build} />}
+        {rows.map(({ label, ms }) => (
+          <Detail key={label} label={label} value={`${Math.round(ms)} ms`} />
+        ))}
+      </>
+    );
+  }
   return (
     <>
       <Detail
@@ -108,4 +146,33 @@ export const PathDetails = ({ path }: { path: ConnectionPath | undefined }) => (
       }
     />
   </>
+);
+
+/** What a video stream is carrying, as one `Detail` row. */
+export const VideoDetails = ({
+  label,
+  video,
+}: {
+  label: string;
+  video: VideoStats | undefined;
+}) => (
+  <Detail
+    label={label}
+    value={
+      video
+        ? [
+            `${video.width}x${video.height}`,
+            video.framesPerSecond === undefined
+              ? undefined
+              : `${Math.round(video.framesPerSecond)} frames a second`,
+            video.megabitsPerSecond === undefined
+              ? undefined
+              : `${video.megabitsPerSecond.toFixed(1)} Mbit/s`,
+            video.limitedBy && `held back by ${video.limitedBy}`,
+          ]
+            .filter(Boolean)
+            .join(", ")
+        : "none"
+    }
+  />
 );

@@ -38,3 +38,9 @@ export const FAILURE_HELP: Record<
     text: "The computer could not load or run the model. Its screen says why.",
   },
 };
+
+/** The two ways of getting the camera to the computer, in display order. */
+export const SEND_MODES: readonly { video: boolean; label: string }[] = [
+  { video: false, label: "PICTURES" },
+  { video: true, label: "VIDEO" },
+];

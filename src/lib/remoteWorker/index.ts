@@ -80,56 +80,73 @@ export const createRemoteWorker = ({
     let sceneDelta: number | undefined;
     let sent: Omit<RemoteScanStages, "host" | "model" | "finishMs"> | undefined;
     try {
-      const gateStart = performance.now();
-      const input = await codec.readInput(request);
-      if (terminated) {
-        frame.close();
-        return;
+      if (side === undefined && client.streaming()) {
+        // A full-height square in video mode: the host is already scanning the
+        // stream, so nothing is read, encoded or sent for this frame. The scan
+        // takes the host's next result for the square.
+        const waitStart = performance.now();
+        const result = await client.latest(center, request.confidenceThreshold);
+        reply = result;
+        sent = {
+          build: __COMMIT_SHA__.slice(0, BUILD_LABEL_LENGTH),
+          bytes: 0,
+          readMs: 0,
+          encodeMs: 0,
+          requestMs: performance.now() - waitStart,
+          video: result.video,
+        };
+      } else {
+        const gateStart = performance.now();
+        const input = await codec.readInput(request);
+        if (terminated) {
+          frame.close();
+          return;
+        }
+        const baseline = baselines.get(view);
+        const scene = baseline
+          ? compareScenes(baseline, input.signature)
+          : undefined;
+        if (!request.forceScan && scene && !scene.changed) {
+          frame.close();
+          emit({
+            type: "scan-skipped",
+            gateMs: performance.now() - gateStart,
+            delta: scene.delta,
+            remote: true,
+          });
+          return;
+        }
+        sceneDelta = scene?.delta;
+        const encodeStart = performance.now();
+        const encoded = await input.encode();
+        if (terminated) {
+          frame.close();
+          return;
+        }
+        const requestStart = performance.now();
+        reply = await client.scan(
+          encoded,
+          {
+            center,
+            side,
+            source: source ?? { width: frame.width, height: frame.height },
+            confidenceThreshold: request.confidenceThreshold,
+            last: lastStages,
+          },
+          requestStart - encodeStart,
+        );
+        sent = {
+          readFrom: input.readFrom,
+          copyMs: input.copyMs,
+          convertMs: input.convertMs,
+          build: __COMMIT_SHA__.slice(0, BUILD_LABEL_LENGTH),
+          bytes: encoded.size,
+          readMs: encodeStart - gateStart,
+          encodeMs: requestStart - encodeStart,
+          requestMs: performance.now() - requestStart,
+        };
+        rememberScene(view, input.signature);
       }
-      const baseline = baselines.get(view);
-      const scene = baseline
-        ? compareScenes(baseline, input.signature)
-        : undefined;
-      if (!request.forceScan && scene && !scene.changed) {
-        frame.close();
-        emit({
-          type: "scan-skipped",
-          gateMs: performance.now() - gateStart,
-          delta: scene.delta,
-          remote: true,
-        });
-        return;
-      }
-      sceneDelta = scene?.delta;
-      const encodeStart = performance.now();
-      const encoded = await input.encode();
-      if (terminated) {
-        frame.close();
-        return;
-      }
-      const requestStart = performance.now();
-      reply = await client.scan(
-        encoded,
-        {
-          center,
-          side,
-          source: source ?? { width: frame.width, height: frame.height },
-          confidenceThreshold: request.confidenceThreshold,
-          last: lastStages,
-        },
-        requestStart - encodeStart,
-      );
-      sent = {
-        readFrom: input.readFrom,
-        copyMs: input.copyMs,
-        convertMs: input.convertMs,
-        build: __COMMIT_SHA__.slice(0, BUILD_LABEL_LENGTH),
-        bytes: encoded.size,
-        readMs: encodeStart - gateStart,
-        encodeMs: requestStart - encodeStart,
-        requestMs: performance.now() - requestStart,
-      };
-      rememberScene(view, input.signature);
     } catch {
       // Nothing to report from here: the failure shows as this frame's reply
       // arriving without `remote`, and the client stops offering the host.

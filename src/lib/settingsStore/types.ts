@@ -150,6 +150,11 @@ export type Settings = {
    */
   rawConfidence: boolean;
   /**
+   * Whether a paired computer is sent a video stream to scan on its own, in
+   * place of one picture a scan.
+   */
+  remoteVideo: boolean;
+  /**
    * Whether the engine mirrors its session log to the console, for tethered Web
    * Inspector sessions.
    */
@@ -228,6 +233,7 @@ export type DeveloperOptions = Pick<
   | "sweepScan"
   | "cameraPreview"
   | "rawConfidence"
+  | "remoteVideo"
   | "consoleDiagnostics"
   | "saveDetections"
   | "tapToSaveFrame"
@@ -340,6 +346,7 @@ const FIELD_VALIDATORS: {
   sweepScan: isBoolean,
   cameraPreview: isBoolean,
   rawConfidence: isBoolean,
+  remoteVideo: isBoolean,
   consoleDiagnostics: isBoolean,
   saveDetections: isBoolean,
   tapToSaveFrame: isBoolean,

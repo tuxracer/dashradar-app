@@ -70,3 +70,45 @@ export const FRAME_PIECE_BYTES = 14_000;
  * They are sent first on an ordered channel, so this only bounds a fault.
  */
 export const PIECE_WAIT_MS = 500;
+
+/** Phone to host: which squares of the video to keep scanning. */
+export const WATCH_ACTION = "watch";
+
+/** Host to phone: what one scan of the video found, sent without being asked. */
+export const RESULT_ACTION = "result";
+
+/**
+ * Ceiling on the video stream's bitrate. Generous for its size, because what
+ * the model has to find is a distant vehicle a few dozen pixels across, and
+ * that is the first detail a starved encoder smears.
+ */
+export const VIDEO_MAX_BITRATE = 2_500_000;
+
+/**
+ * Frames a second the stream carries. A host scans about this many, so more
+ * would spend upload on frames nobody reads.
+ */
+export const VIDEO_MAX_FRAME_RATE = 15;
+
+/**
+ * Oldest a pushed result may be when a scan picks it up. Past this the scan
+ * waits for the next one, so a scan is never answered from before it began by
+ * more than a result's own spacing.
+ */
+export const VIDEO_RESULT_MAX_AGE_MS = 400;
+
+/** How long a square stays on the watch list after the last scan that asked for it. */
+export const WATCH_KEEP_MS = 5_000;
+
+/** How long after adding the stream its encoder settings are applied again, in case the first try was too early. */
+export const SENDER_RETRY_MS = 1_000;
+
+/** How often a video's stats are sampled at most, which is what its bitrate is measured over. */
+export const VIDEO_STATS_MIN_GAP_MS = 500;
+
+/** Bits in a byte, and bits in a megabit, for reporting a bitrate. */
+export const BITS_PER_BYTE = 8;
+export const BITS_PER_MEGABIT = 1_000_000;
+
+/** The middle of the frame on either axis, where a square with no center sits. */
+export const FRAME_MIDDLE = 0.5;

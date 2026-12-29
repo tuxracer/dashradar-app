@@ -1,6 +1,17 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { LocalNetworkAsk, useLocalNetwork } from "@/components/LocalNetworkAsk";
-import { Detail, PathDetails, StageDetails } from "@/components/RemoteReadout";
+import {
+  Detail,
+  PathDetails,
+  StageDetails,
+  VideoDetails,
+} from "@/components/RemoteReadout";
 import { LockedTarget } from "@/components/ShareTarget";
 import { WORDMARK } from "@/lib/branding";
 import { createDetectionWorker } from "@/lib/detectionWorker";
@@ -49,6 +60,20 @@ export const HostScreen = () => {
   );
 
   useEffect(() => host.start(), [host]);
+
+  // The host owns the element its scans are cut from; this page only shows it.
+  const videoSlot = useRef<HTMLDivElement>(null);
+  const { videoElement } = snapshot;
+  useEffect(() => {
+    const slot = videoSlot.current;
+    if (!slot || !videoElement) {
+      return;
+    }
+    slot.replaceChildren(videoElement);
+    return () => {
+      slot.replaceChildren();
+    };
+  }, [videoElement]);
 
   // A sleeping computer stops answering, and the phone is driving on it.
   useEffect(() => {
@@ -137,16 +162,40 @@ export const HostScreen = () => {
                 : "--"}
             </dd>
           </dl>
+          <div
+            ref={videoSlot}
+            className={
+              videoElement ? "[&>video]:w-full [&>video]:rounded-xl" : "hidden"
+            }
+          />
           {connected && (
             <div className="flex flex-col gap-1">
               <span className="text-[11px] font-semibold tracking-[0.28em] text-white/45">
-                {snapshot.stages ? "LAST FRAME SCANNED" : "CONNECTION"}
+                {videoElement
+                  ? "VIDEO FROM THE PHONE"
+                  : snapshot.stages
+                    ? "LAST FRAME SCANNED"
+                    : "CONNECTION"}
               </span>
               <dl
                 data-testid="host-stages"
                 className="flex flex-col divide-y divide-white/10"
               >
-                {snapshot.stages && <StageDetails stages={snapshot.stages} />}
+                {videoElement && (
+                  <>
+                    <VideoDetails
+                      label="Video arriving"
+                      video={snapshot.video}
+                    />
+                    <Detail
+                      label="Scans of the video"
+                      value={`${Math.round(snapshot.video?.scansPerSecond ?? 0)} a second`}
+                    />
+                  </>
+                )}
+                {!videoElement && snapshot.stages && (
+                  <StageDetails stages={snapshot.stages} />
+                )}
                 {snapshot.network && (
                   <Detail
                     label={`Network, last ${snapshot.network.frames} frames`}

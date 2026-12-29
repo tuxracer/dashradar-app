@@ -64,6 +64,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   // On for every driver: without it the sides of the road are never read.
   sweepScan: true,
   cameraPreview: false,
+  remoteVideo: false,
   rawConfidence: false,
   consoleDiagnostics: false,
   saveDetections: false,

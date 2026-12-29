@@ -76,6 +76,7 @@ export const DetectionProvider = ({
     viewMode,
     voting,
     developerOptions,
+    remoteVideo,
   } = useSettings();
   // Pinned at mount, not tracked: a model change applies by reloading the page,
   // so a selection changed underneath a live session must not reach it. The pin
@@ -113,6 +114,9 @@ export const DetectionProvider = ({
     }
     return remoteClient.connect();
   }, [remoteClient, developerOptions]);
+  useEffect(() => {
+    remoteClient?.setVideoMode(remoteVideo);
+  }, [remoteClient, remoteVideo]);
   // One codec for every worker the engine spawns across its recycles.
   const [codec] = useState(() =>
     remoteClient ? createFrameCodec() : undefined,
@@ -229,15 +233,21 @@ export const DetectionProvider = ({
     (video: HTMLVideoElement) => {
       videoRef.current = video;
       codec?.setVideo(video);
+      // Video mode sends the camera's own stream. A clip playing from a file
+      // has none, and its frames go as pictures.
+      remoteClient?.setStream(
+        video.srcObject instanceof MediaStream ? video.srcObject : undefined,
+      );
       engine.setInputs({ video });
     },
-    [engine, codec],
+    [engine, codec, remoteClient],
   );
   const detachVideo = useCallback(() => {
     videoRef.current = undefined;
     codec?.setVideo(undefined);
+    remoteClient?.setStream(undefined);
     engine.setInputs({ video: undefined });
-  }, [engine, codec]);
+  }, [engine, codec, remoteClient]);
 
   const saveCurrentFrame = useCallback(async () => {
     const video = videoRef.current;

@@ -4,20 +4,33 @@ import type { Room } from "trystero";
 import { isNumber, isPlainObject, isString } from "remeda";
 import type { DetectionModel } from "@/lib/detectionModels";
 import type { RemotePairing } from "@/lib/remotePairing";
+import { INPUT_SIZE } from "@/workers/detection/consts";
+import type { FramePoint } from "@/workers/detection/inference";
 import {
   ACTION_ERROR_KINDS,
+  BITS_PER_BYTE,
+  BITS_PER_MEGABIT,
   FRAME_PIECE_BYTES,
   HELLO_ACTION,
   ICE_ATTEMPTS_KEPT,
   LOCAL_NETWORK_PERMISSIONS,
   LOCAL_NETWORK_PROBE_ADDRESS,
+  FRAME_MIDDLE,
   MS_PER_SECOND,
   PIECE_ACTION,
   PRIVATE_IPV4,
   REMOTE_APP_ID,
   REMOTE_SCAN_TIMEOUT_MS,
+  RESULT_ACTION,
   SCAN_ACTION,
+  SENDER_RETRY_MS,
   STATUS_ACTION,
+  VIDEO_MAX_BITRATE,
+  VIDEO_MAX_FRAME_RATE,
+  VIDEO_RESULT_MAX_AGE_MS,
+  VIDEO_STATS_MIN_GAP_MS,
+  WATCH_ACTION,
+  WATCH_KEEP_MS,
 } from "./consts";
 import type {
   ConnectionPath,
@@ -29,11 +42,15 @@ import type {
   RemoteLinkStatus,
   RemotePieceMeta,
   RemoteScanMeta,
+  RemoteVideoResult,
+  RemoteWatch,
+  VideoStats,
 } from "./types";
 import {
   isRemoteHostStatus,
   isRemoteScanError,
   isRemoteScanReply,
+  isRemoteVideoResult,
   RemoteScanError,
 } from "./types";
 
@@ -241,6 +258,206 @@ export const readConnectionPath = async (): Promise<
   }
 };
 
+/** The last sample of a video's byte count, which a bitrate is measured from. */
+let lastVideoSample:
+  | { bytes: number; at: number; rate: number | undefined }
+  | undefined;
+
+/**
+ * Read a video stream's size, frame rate and bitrate out of a connection's
+ * stats entries. `kind` picks the sending or the receiving side's entry, and
+ * `previous` is the byte count the bitrate is measured from.
+ */
+export const videoStatsFrom = (
+  stats: readonly unknown[],
+  kind: "outbound-rtp" | "inbound-rtp",
+  previous: { bytes: number; at: number } | undefined,
+  now: number,
+): { stats: VideoStats; bytes: number } | undefined => {
+  const entry = stats
+    .filter(isPlainObject)
+    .find((candidate) => candidate.type === kind && candidate.kind === "video");
+  if (!entry || !isNumber(entry.frameWidth) || !isNumber(entry.frameHeight)) {
+    return undefined;
+  }
+  const counted =
+    kind === "outbound-rtp" ? entry.bytesSent : entry.bytesReceived;
+  const bytes = isNumber(counted) ? counted : 0;
+  const seconds = previous ? (now - previous.at) / MS_PER_SECOND : 0;
+  return {
+    bytes,
+    stats: {
+      width: entry.frameWidth,
+      height: entry.frameHeight,
+      framesPerSecond: isNumber(entry.framesPerSecond)
+        ? entry.framesPerSecond
+        : undefined,
+      megabitsPerSecond:
+        previous && seconds > 0
+          ? ((bytes - previous.bytes) * BITS_PER_BYTE) /
+            seconds /
+            BITS_PER_MEGABIT
+          : undefined,
+      limitedBy:
+        isString(entry.qualityLimitationReason) &&
+        entry.qualityLimitationReason !== "none"
+          ? entry.qualityLimitationReason
+          : undefined,
+    },
+  };
+};
+
+/** What the video stream on the open connection is carrying, sent or received. */
+export const readVideoStats = async (
+  kind: "outbound-rtp" | "inbound-rtp",
+): Promise<VideoStats | undefined> => {
+  if (latestConnection?.connectionState !== "connected") {
+    return undefined;
+  }
+  try {
+    const report = await latestConnection.getStats();
+    const entries: unknown[] = [];
+    report.forEach((entry: unknown) => entries.push(entry));
+    const now = performance.now();
+    const read = videoStatsFrom(entries, kind, lastVideoSample, now);
+    if (!read) {
+      lastVideoSample = undefined;
+      return undefined;
+    }
+    // Sampled too soon after the last, the bitrate would be measured over
+    // almost nothing, so the last one stands.
+    if (lastVideoSample && now - lastVideoSample.at < VIDEO_STATS_MIN_GAP_MS) {
+      return { ...read.stats, megabitsPerSecond: lastVideoSample.rate };
+    }
+    lastVideoSample = {
+      bytes: read.bytes,
+      at: now,
+      rate: read.stats.megabitsPerSecond,
+    };
+    return read.stats;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Tell the encoder of a track this page is sending how to treat it: scaled
+ * down by a whole number to the smallest size that still holds the model's
+ * input, at a capped bitrate and frame rate, and giving up frames before
+ * pixels when the link is short, since a scan needs every pixel of the square
+ * and can do without a frame. Returns false while the sender is not ready.
+ */
+const configureVideoSender = (track: MediaStreamTrack): boolean => {
+  const sender = latestConnection
+    ?.getSenders()
+    .find((candidate) => candidate.track === track);
+  if (!sender) {
+    return false;
+  }
+  const parameters = sender.getParameters();
+  const [encoding] = parameters.encodings;
+  const { width, height } = track.getSettings();
+  if (!encoding || !width || !height) {
+    return false;
+  }
+  encoding.scaleResolutionDownBy = Math.max(
+    1,
+    Math.floor(Math.min(width, height) / INPUT_SIZE),
+  );
+  encoding.maxBitrate = VIDEO_MAX_BITRATE;
+  encoding.maxFramerate = VIDEO_MAX_FRAME_RATE;
+  parameters.degradationPreference = "maintain-resolution";
+  sender.setParameters(parameters).catch(() => undefined);
+  return true;
+};
+
+/**
+ * Ask the browser to show received video as soon as it arrives. It buffers
+ * frames to smooth playback, which is delay a scan has no use for.
+ */
+export const preferFreshVideo = (): void => {
+  latestConnection?.getReceivers().forEach((receiver) => {
+    if (receiver.track.kind === "video") {
+      // Newer than the DOM typings, and ignored where unknown.
+      Object.assign(receiver, { jitterBufferTarget: 0, playoutDelayHint: 0 });
+    }
+  });
+};
+
+/** Names one full-height square of the frame by where its center sits. */
+export const viewKey = (center: FramePoint | undefined): string =>
+  `${center?.x ?? FRAME_MIDDLE}:${center?.y ?? FRAME_MIDDLE}`;
+
+/**
+ * Where results a host pushes wait for the scans that will use them. A result
+ * is handed out once, to the scan already waiting for its square or else the
+ * next to ask, and one that has sat longer than `maxAgeMs` is dropped so a
+ * scan is never answered with a picture of the road from well before it.
+ */
+export const createResultInbox = <Result>({
+  maxAgeMs,
+  timeoutMs,
+  now = () => performance.now(),
+}: {
+  maxAgeMs: number;
+  timeoutMs: number;
+  now?: () => number;
+}) => {
+  const held = new Map<string, { result: Result; at: number }>();
+  const waiting = new Map<
+    string,
+    { resolve: (result: Result) => void; reject: (error: Error) => void }
+  >();
+  return {
+    offer: (key: string, result: Result): void => {
+      const waiter = waiting.get(key);
+      if (waiter) {
+        waiting.delete(key);
+        waiter.resolve(result);
+        return;
+      }
+      held.set(key, { result, at: now() });
+    },
+    /** The square's next result. Rejects after `timeoutMs`, or when a second scan asks for the same square. */
+    take: (key: string): Promise<Result> => {
+      const ready = held.get(key);
+      held.delete(key);
+      if (ready && now() - ready.at <= maxAgeMs) {
+        return Promise.resolve(ready.result);
+      }
+      waiting.get(key)?.reject(new RemoteScanError("NO_VIDEO"));
+      return new Promise<Result>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (waiting.get(key) === waiter) {
+            waiting.delete(key);
+          }
+          reject(new RemoteScanError("NO_VIDEO"));
+        }, timeoutMs);
+        const waiter = {
+          resolve: (result: Result) => {
+            clearTimeout(timer);
+            resolve(result);
+          },
+          reject: (error: Error) => {
+            clearTimeout(timer);
+            reject(error);
+          },
+        };
+        waiting.set(key, waiter);
+      });
+    },
+    /** Drop everything held and fail every scan still waiting. */
+    clear: (): void => {
+      held.clear();
+      const failed = [...waiting.values()];
+      waiting.clear();
+      failed.forEach(({ reject }) => {
+        reject(new RemoteScanError("NO_VIDEO"));
+      });
+    },
+  };
+};
+
 /**
  * RTCPeerConnection that records into `attempts`. Built on demand, since the
  * class it extends does not exist where the tests run.
@@ -441,6 +658,21 @@ export const createRemoteClient = ({
   let reportedFallback = false;
   let lastFrame: RemoteLinkDetails["lastFrame"];
   let lastScan: RemoteLinkDetails["lastScan"];
+  /** The camera's stream and whether video mode is asked for; both outlive a room. */
+  let stream: MediaStream | undefined;
+  let videoMode = false;
+  /**
+   * Whether the host is answering from the stream. False until its first
+   * result, and again from a scan it failed to answer until its next one.
+   */
+  let videoHealthy = false;
+  const inbox = createResultInbox<RemoteVideoResult>({
+    maxAgeMs: VIDEO_RESULT_MAX_AGE_MS,
+    timeoutMs: REMOTE_SCAN_TIMEOUT_MS,
+  });
+  /** The squares scans have asked for lately, and when each was last asked for. */
+  const watched = new Map<string, { center: FramePoint; at: number }>();
+  let watchedThreshold: number | undefined;
   /** The joined room, and which peer in it last reported ready. */
   let session:
     | {
@@ -455,6 +687,11 @@ export const createRemoteClient = ({
         roomErrorCode: string | undefined;
         failedScans: number;
         greet: (peerId: string) => void;
+        /** The stream the host is being sent, and the host it was added for. */
+        sent: { stream: MediaStream; host: string } | undefined;
+        addStream: (sending: MediaStream, host: string) => Promise<void>;
+        removeStream: (sending: MediaStream) => void;
+        watch: (host: string, watch: RemoteWatch) => void;
         request: (
           frame: Uint8Array,
           options: {
@@ -466,8 +703,128 @@ export const createRemoteClient = ({
       }
     | undefined;
 
+  /**
+   * Make the stream the host is sent match what is wanted: the camera's, while
+   * video mode is on and a host is ready, and none otherwise. Run on every
+   * change to any of those three.
+   */
+  const syncStream = (): void => {
+    const joined = session;
+    if (!joined) {
+      return;
+    }
+    const host = joined.host;
+    const wanted =
+      videoMode && stream && host !== undefined ? { stream, host } : undefined;
+    const { sent } = joined;
+    if (sent?.stream === wanted?.stream && sent?.host === wanted?.host) {
+      return;
+    }
+    if (sent) {
+      joined.removeStream(sent.stream);
+      inbox.clear();
+      watched.clear();
+    }
+    joined.sent = wanted;
+    // Not until the host's first result: until then frames go as pictures,
+    // which is also how the host learns which squares to scan.
+    videoHealthy = false;
+    if (!wanted) {
+      return;
+    }
+    const [track] = wanted.stream.getVideoTracks();
+    const configure = () => {
+      // Only while this is still the stream being sent.
+      if (session === joined && joined.sent === wanted && track) {
+        configureVideoSender(track);
+      }
+    };
+    void joined.addStream(wanted.stream, wanted.host).then(configure, () => {
+      if (joined.sent === wanted) {
+        joined.sent = undefined;
+      }
+    });
+    // Again a moment later: the sender only takes settings once the two sides
+    // have agreed on the new track.
+    window.setTimeout(configure, SENDER_RETRY_MS);
+  };
+
+  const sendWatch = (): void => {
+    const sent = session?.sent;
+    if (!session || !sent || watchedThreshold === undefined) {
+      return;
+    }
+    session.watch(sent.host, {
+      centers: [...watched.values()].map(({ center }) => center),
+      confidenceThreshold: watchedThreshold,
+    });
+  };
+
+  /**
+   * Put a square on the list the host scans, or keep it there, and tell the
+   * host when the list changed. Returns the square's key.
+   */
+  const noteWatch = (
+    center: FramePoint | undefined,
+    confidenceThreshold: number,
+  ): string => {
+    const key = viewKey(center);
+    const now = performance.now();
+    let changed = !watched.has(key) || watchedThreshold !== confidenceThreshold;
+    watched.set(key, {
+      center: center ?? { x: FRAME_MIDDLE, y: FRAME_MIDDLE },
+      at: now,
+    });
+    watchedThreshold = confidenceThreshold;
+    for (const [other, { at }] of watched) {
+      if (now - at > WATCH_KEEP_MS) {
+        watched.delete(other);
+        changed = true;
+      }
+    }
+    if (changed) {
+      sendWatch();
+    }
+    return key;
+  };
+
   return {
     ready: () => session?.host !== undefined,
+    setStream: (next) => {
+      stream = next;
+      syncStream();
+    },
+    setVideoMode: (on) => {
+      videoMode = on;
+      syncStream();
+    },
+    streaming: () => session?.sent !== undefined && videoHealthy,
+    latest: async (center, confidenceThreshold) => {
+      const joined = session;
+      if (!joined?.sent) {
+        throw new RemoteScanError("NO_VIDEO");
+      }
+      const key = noteWatch(center, confidenceThreshold);
+      try {
+        const result = await inbox.take(key);
+        if (!reportedScan) {
+          reportedScan = true;
+          track("remote_scan", { role: "phone" });
+        }
+        return result;
+      } catch (error) {
+        // The stream stopped answering. Frames go as pictures until it speaks
+        // again, and the watch is repeated in case the host never heard it.
+        joined.failedScans += 1;
+        videoHealthy = false;
+        sendWatch();
+        throw error;
+      }
+    },
+    video: () =>
+      session?.sent
+        ? readVideoStats("outbound-rtp")
+        : Promise.resolve(undefined),
     status: () =>
       remoteLinkStatus({
         joined: session !== undefined,
@@ -498,6 +855,11 @@ export const createRemoteClient = ({
       if (!sentIn || host === undefined) {
         throw new RemoteScanError("NO_HOST");
       }
+      // A full-height square sent as a picture while the stream is not
+      // answering still goes on the host's list, which is what starts it.
+      if (sentIn.sent && meta.side === undefined) {
+        noteWatch(meta.center, meta.confidenceThreshold);
+      }
       try {
         // As bytes, which Trystero frames without the wait a Blob costs it, so
         // a frame's pieces leave in the order they are handed over.
@@ -526,6 +888,7 @@ export const createRemoteClient = ({
         if (session === sentIn && sentIn.host === host) {
           sentIn.host = undefined;
           sentIn.greet(host);
+          syncStream();
         }
         throw error;
       }
@@ -536,6 +899,8 @@ export const createRemoteClient = ({
       const status = room.makeAction(STATUS_ACTION);
       const scan = room.makeAction(SCAN_ACTION, { kind: "request" });
       const piece = room.makeAction(PIECE_ACTION);
+      const watch = room.makeAction<RemoteWatch>(WATCH_ACTION);
+      const result = room.makeAction(RESULT_ACTION);
       let frameId = 0;
       const joined: NonNullable<typeof session> = {
         host: undefined,
@@ -545,6 +910,14 @@ export const createRemoteClient = ({
         roomError: undefined,
         roomErrorCode: undefined,
         failedScans: 0,
+        sent: undefined,
+        addStream: (sending, host) => room.addStream(sending, { target: host }),
+        removeStream: (sending) => {
+          room.removeStream(sending);
+        },
+        watch: (host, wanted) => {
+          watch.send(wanted, { target: host }).catch(() => undefined);
+        },
         greet: (peerId) => {
           // A hello that cannot be delivered needs no handling: the peer left,
           // and its replacement is greeted when it joins.
@@ -576,6 +949,13 @@ export const createRemoteClient = ({
         },
       };
       session = joined;
+      result.onMessage((data, { peerId }) => {
+        if (peerId !== joined.sent?.host || !isRemoteVideoResult(data)) {
+          return;
+        }
+        videoHealthy = true;
+        inbox.offer(data.key, data);
+      });
       room.onPeerJoin(({ peerId }) => {
         joined.peers.add(peerId);
         joined.greet(peerId);
@@ -596,6 +976,7 @@ export const createRemoteClient = ({
           joined.hostError = undefined;
           joined.hostState = undefined;
         }
+        syncStream();
       });
       status.onMessage((data, { peerId }) => {
         if (!isRemoteHostStatus(data)) {
@@ -607,6 +988,7 @@ export const createRemoteClient = ({
           joined.hostState = undefined;
           joined.roomError = undefined;
           joined.roomErrorCode = undefined;
+          syncStream();
           return;
         }
         if (joined.host === peerId) {
@@ -614,11 +996,15 @@ export const createRemoteClient = ({
         }
         joined.hostState = data.error ? "error" : "loading";
         joined.hostError = data.error;
+        syncStream();
       });
+      syncStream();
       return () => {
         if (session === joined) {
           session = undefined;
         }
+        inbox.clear();
+        watched.clear();
         void room.leave();
       };
     },

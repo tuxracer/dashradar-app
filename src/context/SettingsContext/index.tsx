@@ -72,6 +72,7 @@ export const SettingsProvider = ({ children }: SettingsProviderProps) => {
       toggleProfileOperations: () => store.toggle("profileOperations"),
       toggleCameraPreview: () => store.toggle("cameraPreview"),
       toggleRawConfidence: () => store.toggle("rawConfidence"),
+      toggleRemoteVideo: () => store.toggle("remoteVideo"),
       openSettings: () => store.setSettingsOpen(true),
       openRecording: () => store.setSettingsOpen(true, "recording"),
       openRemote: () => store.setSettingsOpen(true, "remote"),

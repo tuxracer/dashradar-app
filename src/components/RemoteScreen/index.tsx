@@ -7,6 +7,7 @@ import {
   Detail,
   PathDetails,
   StageDetails,
+  VideoDetails,
 } from "@/components/RemoteReadout";
 import { READOUT_INTERVAL_MS } from "@/components/RoundTripIndicator";
 import { useDetection } from "@/context/DetectionContext";
@@ -14,12 +15,14 @@ import { useSettings } from "@/context/SettingsContext";
 import type {
   ConnectionPath,
   RemoteLinkDetails,
+  VideoStats,
   RemoteLinkStatus,
 } from "@/lib/remoteLink";
 import { clearPairing } from "@/lib/remotePairing";
 import {
   FAILURE_HELP,
   LINK_STAGES,
+  SEND_MODES,
   STEP_HEADLINE,
   UNPAIR_CONFIRM_MESSAGE,
 } from "./consts";
@@ -90,7 +93,7 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
   const { remoteLink, getDebugSnapshot } = useDetection();
   // Read once: scanning is paused while this screen is open, so it cannot change.
   const [lastScan] = useState(getDebugSnapshot);
-  const { developerOptions } = useSettings();
+  const { developerOptions, remoteVideo, toggleRemoteVideo } = useSettings();
   const [link, setLink] = useState<
     { status: RemoteLinkStatus; details: RemoteLinkDetails } | undefined
   >(() =>
@@ -100,6 +103,7 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
   );
   const localNetwork = useLocalNetwork(false);
   const [path, setPath] = useState<ConnectionPath>();
+  const [video, setVideo] = useState<VideoStats>();
   // A readout, so it is sampled on a clock; the link has no change event.
   useEffect(() => {
     if (!remoteLink) {
@@ -111,6 +115,11 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
         // The stats answer late, possibly after the screen has gone.
         if (!closed) {
           setPath(next);
+        }
+      });
+      void remoteLink.video().then((next) => {
+        if (!closed) {
+          setVideo(next);
         }
       });
     };
@@ -228,6 +237,41 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                 </p>
               )}
 
+              <div className="flex flex-col gap-3">
+                <span className="flex flex-col gap-1">
+                  <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+                    Send to the computer
+                  </span>
+                  <span className="text-sm font-medium text-white/45">
+                    Video lets it scan without waiting on the connection.
+                  </span>
+                </span>
+                <div className="flex gap-2">
+                  {SEND_MODES.map(({ video: asVideo, label }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      data-testid={`remote-send-${label.toLowerCase()}`}
+                      onClick={() => {
+                        if (asVideo !== remoteVideo) {
+                          track("remote_send_mode", {
+                            mode: asVideo ? "video" : "pictures",
+                          });
+                          toggleRemoteVideo();
+                        }
+                      }}
+                      className={`h-14 flex-1 rounded-xl text-base font-semibold tracking-[0.12em] transition-colors motion-reduce:transition-none ${
+                        remoteVideo === asVideo
+                          ? "bg-hud-amber text-surface"
+                          : "bg-white/10 text-white/70"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {stages && (
                 <div className="flex flex-col gap-1">
                   <span className="text-[11px] font-semibold tracking-[0.28em] text-white/45">
@@ -268,6 +312,9 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                         : "none yet"
                     }
                   />
+                  {remoteVideo && (
+                    <VideoDetails label="Video being sent" video={video} />
+                  )}
                   <PathDetails path={path} />
                   <Detail
                     label="Last error"

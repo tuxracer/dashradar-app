@@ -158,6 +158,7 @@ export const createSettingsStore = (): SettingsStore => {
           secondLook: stored.secondLook,
           sweepScan: stored.sweepScan,
           cameraPreview: stored.cameraPreview,
+          remoteVideo: stored.remoteVideo,
           rawConfidence: stored.rawConfidence,
           consoleDiagnostics: stored.consoleDiagnostics,
           saveDetections: stored.saveDetections,

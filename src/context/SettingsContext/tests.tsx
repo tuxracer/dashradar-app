@@ -113,6 +113,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "remoteVideo",
+    toggle: "toggleRemoteVideo",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "profileOperations",
     toggle: "toggleProfileOperations",
     fresh: false,
@@ -219,6 +225,7 @@ describe("SettingsContext", () => {
       secondLook: true,
       sweepScan: true,
       cameraPreview: false,
+      remoteVideo: false,
       rawConfidence: false,
       consoleDiagnostics: false,
       saveDetections: false,

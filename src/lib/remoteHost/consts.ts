@@ -12,6 +12,8 @@ export const INITIAL_HOST_SNAPSHOT: RemoteHostSnapshot = {
   inferenceMs: 0,
   stages: undefined,
   network: undefined,
+  videoElement: undefined,
+  video: undefined,
   path: undefined,
 };
 
@@ -23,3 +25,12 @@ export const HOST_STATS_INTERVAL_MS = 500;
 
 /** How many recent frames the host's network summary covers. */
 export const NETWORK_WINDOW = 30;
+
+/** How long the video loop rests when it has nothing to scan. */
+export const VIDEO_IDLE_MS = 250;
+
+/**
+ * How long the video loop waits to be told of a new frame before checking the
+ * clock on the video itself, in case the browser never says.
+ */
+export const VIDEO_FRAME_POLL_MS = 100;

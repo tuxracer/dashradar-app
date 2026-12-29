@@ -56,6 +56,17 @@ const setup = ({ ready = true }: { ready?: boolean } = {}) => {
     details: vi.fn(),
     path: vi.fn(() => Promise.resolve(undefined)),
     report: vi.fn<RemoteClient["report"]>(),
+    setStream: vi.fn(),
+    setVideoMode: vi.fn(),
+    streaming: vi.fn(() => false),
+    latest: vi.fn<RemoteClient["latest"]>(() =>
+      Promise.resolve({
+        ...replyWith(),
+        key: "0.5:0.5",
+        video: { width: 960, height: 540 },
+      }),
+    ),
+    video: vi.fn(() => Promise.resolve(undefined)),
     status: vi.fn(() => ({ step: "ready" as const })),
   };
   const crop = { close: vi.fn() } as unknown as ImageBitmap;
@@ -166,6 +177,50 @@ describe("createRemoteWorker", () => {
     expect(client.scan.mock.calls[1][1].last).toBe(
       client.report.mock.calls[0][0],
     );
+  });
+
+  it("answers a full-height square from the video stream, sending nothing", async () => {
+    const { detect, client, codec, replies } = setup();
+    client.streaming.mockReturnValue(true);
+    const center = { x: 0.25, y: 0.5 };
+    const { frame } = detect({ center });
+    await settle();
+    expect(client.latest).toHaveBeenCalledWith(center, 0.5);
+    expect(codec.readInput).not.toHaveBeenCalled();
+    expect(client.scan).not.toHaveBeenCalled();
+    expect(replies[0]).toMatchObject({
+      type: "detections",
+      detections: [detection],
+      remote: true,
+    });
+    expect(client.report.mock.calls[0][0]).toMatchObject({
+      video: { width: 960, height: 540 },
+    });
+    expect(frame.close).toHaveBeenCalled();
+  });
+
+  it("still sends a closer look as a picture while video is streaming", async () => {
+    const { detect, client } = setup();
+    client.streaming.mockReturnValue(true);
+    detect({ side: 700 });
+    await settle();
+    expect(client.latest).not.toHaveBeenCalled();
+    expect(client.scan).toHaveBeenCalledTimes(1);
+  });
+
+  it("scans a frame here when the video stream does not answer it", async () => {
+    const { detect, client, local, replies } = setup();
+    client.streaming.mockReturnValue(true);
+    client.latest.mockRejectedValueOnce(new Error("NO_VIDEO"));
+    const request = detect();
+    await settle();
+    expect(replies).toEqual([]);
+    expect(local.postMessage).toHaveBeenCalledTimes(1);
+    expect(local.postMessage.mock.calls[0][0]).toMatchObject({
+      type: "detect",
+      frame: request.frame,
+      forceScan: true,
+    });
   });
 
   it("hands the same frame to the local worker when the host fails it", async () => {

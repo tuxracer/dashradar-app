@@ -1,11 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   candidateAddresses,
   connectionPathFrom,
+  createResultInbox,
   joinFrame,
   privateAddress,
   remoteLinkStatus,
   splitFrame,
+  videoStatsFrom,
   summarizeCandidates,
 } from ".";
 import type { RemoteLinkFacts } from ".";
@@ -232,5 +234,142 @@ describe("splitFrame", () => {
     const frame = bytes(200);
     expect(splitFrame(frame, 300)).toEqual([frame]);
     expect(splitFrame(bytes(0), 300)).toHaveLength(1);
+  });
+});
+
+describe("createResultInbox", () => {
+  const setup = () => {
+    let clock = 0;
+    const inbox = createResultInbox<string>({
+      maxAgeMs: 400,
+      timeoutMs: 1_500,
+      now: () => clock,
+    });
+    return {
+      inbox,
+      advance: (ms: number) => {
+        clock += ms;
+      },
+    };
+  };
+
+  it("hands a result to the scan already waiting for its square", async () => {
+    const { inbox } = setup();
+    const taken = inbox.take("left");
+    inbox.offer("right", "other square");
+    inbox.offer("left", "first");
+    await expect(taken).resolves.toBe("first");
+  });
+
+  it("hands a held result out once, then waits for the next", async () => {
+    const { inbox } = setup();
+    inbox.offer("left", "first");
+    await expect(inbox.take("left")).resolves.toBe("first");
+    const next = inbox.take("left");
+    inbox.offer("left", "second");
+    await expect(next).resolves.toBe("second");
+  });
+
+  it("keeps only the newest result for a square nobody has asked about", async () => {
+    const { inbox } = setup();
+    inbox.offer("left", "older");
+    inbox.offer("left", "newer");
+    await expect(inbox.take("left")).resolves.toBe("newer");
+  });
+
+  it("drops a result that sat too long and waits for a fresh one", async () => {
+    const { inbox, advance } = setup();
+    inbox.offer("left", "stale");
+    advance(401);
+    const taken = inbox.take("left");
+    inbox.offer("left", "fresh");
+    await expect(taken).resolves.toBe("fresh");
+  });
+
+  it("fails a scan the host never answers, and every scan on clear", async () => {
+    vi.useFakeTimers();
+    try {
+      const { inbox } = setup();
+      const unanswered = inbox.take("left");
+      const failed = expect(unanswered).rejects.toMatchObject({
+        code: "NO_VIDEO",
+      });
+      await vi.advanceTimersByTimeAsync(1_500);
+      await failed;
+
+      const cleared = inbox.take("right");
+      const dropped = expect(cleared).rejects.toMatchObject({
+        code: "NO_VIDEO",
+      });
+      inbox.clear();
+      await dropped;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("videoStatsFrom", () => {
+  const sent = (bytesSent: number, extra: Record<string, unknown> = {}) => [
+    { type: "outbound-rtp", kind: "audio", bytesSent: 1 },
+    {
+      type: "outbound-rtp",
+      kind: "video",
+      frameWidth: 960,
+      frameHeight: 540,
+      framesPerSecond: 15,
+      bytesSent,
+      ...extra,
+    },
+  ];
+
+  it("reads the video entry's size and frame rate, with no bitrate from one sample", () => {
+    expect(videoStatsFrom(sent(1_000), "outbound-rtp", undefined, 0)).toEqual({
+      bytes: 1_000,
+      stats: {
+        width: 960,
+        height: 540,
+        framesPerSecond: 15,
+        megabitsPerSecond: undefined,
+        limitedBy: undefined,
+      },
+    });
+  });
+
+  it("measures the bitrate between two samples", () => {
+    const read = videoStatsFrom(
+      sent(350_000),
+      "outbound-rtp",
+      { bytes: 100_000, at: 1_000 },
+      2_000,
+    );
+    // 250,000 bytes in one second.
+    expect(read?.stats.megabitsPerSecond).toBe(2);
+  });
+
+  it("names what is holding the encoder back, and nothing when nothing is", () => {
+    expect(
+      videoStatsFrom(
+        sent(1, { qualityLimitationReason: "bandwidth" }),
+        "outbound-rtp",
+        undefined,
+        0,
+      )?.stats.limitedBy,
+    ).toBe("bandwidth");
+    expect(
+      videoStatsFrom(
+        sent(1, { qualityLimitationReason: "none" }),
+        "outbound-rtp",
+        undefined,
+        0,
+      )?.stats.limitedBy,
+    ).toBeUndefined();
+  });
+
+  it("reports nothing while no video is flowing", () => {
+    expect(videoStatsFrom([], "outbound-rtp", undefined, 0)).toBeUndefined();
+    expect(
+      videoStatsFrom(sent(1), "inbound-rtp", undefined, 0),
+    ).toBeUndefined();
   });
 });

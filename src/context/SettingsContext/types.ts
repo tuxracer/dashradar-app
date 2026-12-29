@@ -67,6 +67,7 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleProfileOperations: () => void;
   toggleCameraPreview: () => void;
   toggleRawConfidence: () => void;
+  toggleRemoteVideo: () => void;
   openSettings: () => void;
   /** Opens the panel straight onto the recording screen. */
   openRecording: () => void;
