@@ -220,7 +220,9 @@ export const createRemoteHost = ({
         // The phone scans a refused frame itself.
         throw new DetectionError("INFERENCE_FAILED");
       }
+      const received = performance.now();
       const frame = await createImageBitmap(jpeg);
+      const decodeMs = performance.now() - received;
       // The model may have been swapped or the host stopped while it decoded.
       if (session !== serving) {
         frame.close();
@@ -244,7 +246,13 @@ export const createRemoteHost = ({
         },
         [frame],
       );
-      return JSON.parse(JSON.stringify(await reply));
+      const answered = await reply;
+      return JSON.parse(
+        JSON.stringify({
+          ...answered,
+          host: { decodeMs, totalMs: performance.now() - received },
+        }),
+      );
     });
 
     const stats = window.setInterval(() => {

@@ -5,7 +5,11 @@ import { LocalNetworkAsk, useLocalNetwork } from "@/components/LocalNetworkAsk";
 import { READOUT_INTERVAL_MS } from "@/components/RoundTripIndicator";
 import { useDetection } from "@/context/DetectionContext";
 import { useSettings } from "@/context/SettingsContext";
-import type { RemoteLinkDetails, RemoteLinkStatus } from "@/lib/remoteLink";
+import type {
+  RemoteLinkDetails,
+  RemoteLinkStatus,
+  RemoteScanStages,
+} from "@/lib/remoteLink";
 import { clearPairing } from "@/lib/remotePairing";
 import {
   BYTES_PER_KB,
@@ -42,6 +46,40 @@ const handleUnpair = () => {
   track("remote_unpair");
   window.location.reload();
 };
+
+/**
+ * One answered frame as the rows of its breakdown, in the order the time was
+ * spent. The network's row is what the wait for the answer leaves once the
+ * computer's own total is taken out, so a host that does not time itself gets
+ * one row for both.
+ */
+const stageRows = ({
+  readMs,
+  encodeMs,
+  requestMs,
+  host,
+  model,
+  finishMs,
+}: RemoteScanStages): { label: string; ms: number }[] => [
+  { label: "Cut and check the square", ms: readMs },
+  { label: "Encode", ms: encodeMs },
+  ...(host
+    ? [
+        { label: "Network, both ways", ms: requestMs - host.totalMs },
+        { label: "Decode on the computer", ms: host.decodeMs },
+        { label: "Model on the computer", ms: model.inferenceMs },
+        {
+          label: "Other work on the computer",
+          ms: host.totalMs - host.decodeMs - model.inferenceMs,
+        },
+      ]
+    : [{ label: "Network and the computer", ms: requestMs }]),
+  { label: "Cutout and saved frame", ms: finishMs },
+  {
+    label: "Total after capture",
+    ms: readMs + encodeMs + requestMs + finishMs,
+  },
+];
 
 const Detail = ({ label, value }: { label: string; value: string }) => (
   <div className="flex items-baseline justify-between gap-6 py-2">
@@ -114,6 +152,7 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
     ? progress(link.status)
     : { done: 0, failedAt: undefined };
   const failure = link?.status.failure;
+  const stages = link?.details.lastScan;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-surface">
@@ -243,6 +282,32 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                   ))}
                 </div>
               </div>
+
+              {stages && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-[11px] font-semibold tracking-[0.28em] text-white/45">
+                    LAST FRAME THE COMPUTER SCANNED
+                  </span>
+                  <dl
+                    data-testid="remote-stages"
+                    className="flex flex-col divide-y divide-white/10"
+                  >
+                    {lastScan.remote && (
+                      <Detail
+                        label="Capture"
+                        value={`${Math.round(lastScan.captureMs)} ms`}
+                      />
+                    )}
+                    {stageRows(stages).map(({ label, ms }) => (
+                      <Detail
+                        key={label}
+                        label={label}
+                        value={`${Math.round(ms)} ms`}
+                      />
+                    ))}
+                  </dl>
+                </div>
+              )}
 
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] font-semibold tracking-[0.28em] text-white/45">

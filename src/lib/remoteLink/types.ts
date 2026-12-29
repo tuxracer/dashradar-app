@@ -53,16 +53,48 @@ export const isRemoteScanMeta = (value: unknown): value is RemoteScanMeta =>
   isFrameSize(value.source) &&
   isNumber(value.confidenceThreshold);
 
+/** The host's own clock on one frame, from its arrival to its answer leaving. */
+export type RemoteHostTiming = {
+  /** Turning the received bytes back into a picture. */
+  decodeMs: number;
+  /** Arrival to answer, the decode and the model's run included. */
+  totalMs: number;
+};
+
+export const isRemoteHostTiming = (value: unknown): value is RemoteHostTiming =>
+  isPlainObject(value) && isNumber(value.decodeMs) && isNumber(value.totalMs);
+
 export type RemoteScanReply = {
   detections: RawDetection[];
   timing: FrameTiming;
+  /** Missing from a host running a build that does not time itself. */
+  host?: RemoteHostTiming;
 };
 
 export const isRemoteScanReply = (value: unknown): value is RemoteScanReply =>
   isPlainObject(value) &&
   Array.isArray(value.detections) &&
   value.detections.every(isRawDetection) &&
-  isFrameTiming(value.timing);
+  isFrameTiming(value.timing) &&
+  (value.host === undefined || isRemoteHostTiming(value.host));
+
+/**
+ * Where one answered frame's time went on this device and on the host. The
+ * network's share is not measured directly: it is what is left of `requestMs`
+ * once the host's own total is taken out.
+ */
+export type RemoteScanStages = {
+  /** Drawing the model's square and checking it against the scene gate. */
+  readMs: number;
+  encodeMs: number;
+  /** The whole wait for the answer: both trips and everything the host did. */
+  requestMs: number;
+  host: RemoteHostTiming | undefined;
+  /** The model's run on the host, as its worker timed it. */
+  model: FrameTiming;
+  /** The cutout and the saved frame, made here after the answer arrived. */
+  finishMs: number;
+};
 
 /** NO_HOST: nothing is ready to take the frame. BAD_REPLY: the answer was not one. */
 export type RemoteScanErrorCode = "NO_HOST" | "BAD_REPLY";
@@ -149,6 +181,8 @@ export type RemoteLinkDetails = {
   failedScans: number;
   /** The last frame sent: its encoded type, size, and time to encode. */
   lastFrame: { type: string; bytes: number; encodeMs: number } | undefined;
+  /** The last frame the host answered, stage by stage. */
+  lastScan: RemoteScanStages | undefined;
 };
 
 /** A phone's link to its paired host. */
@@ -166,6 +200,8 @@ export type RemoteClient = {
     /** How long the frame took to encode, kept for the details screen. */
     encodeMs: number,
   ) => Promise<RemoteScanReply>;
+  /** Keep an answered frame's stage timings for the details screen. */
+  report: (stages: RemoteScanStages) => void;
   /** Where the link stands, for the status the driver sees. */
   status: () => RemoteLinkStatus;
   /** Everything known about the latest connection attempt, for the details screen. */

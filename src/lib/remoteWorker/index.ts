@@ -1,6 +1,10 @@
 import type { DetectionWorkerLike } from "@/lib/detectionEngine";
 import type { DetectRequest, FrameCodec } from "@/lib/remoteFrameCodec";
-import type { RemoteClient, RemoteScanReply } from "@/lib/remoteLink";
+import type {
+  RemoteClient,
+  RemoteScanReply,
+  RemoteScanStages,
+} from "@/lib/remoteLink";
 import { compareScenes } from "@/lib/sceneChange";
 import type { SceneSignature } from "@/lib/sceneChange";
 import { SCENE_BASELINES_MAX } from "@/workers/detection/consts";
@@ -71,6 +75,11 @@ export const createRemoteWorker = ({
     const view = `${center?.x ?? ""}:${center?.y ?? ""}:${side ?? ""}`;
     let reply: RemoteScanReply | undefined;
     let sceneDelta: number | undefined;
+    let sent: Pick<RemoteScanStages, "readMs" | "encodeMs" | "requestMs"> = {
+      readMs: 0,
+      encodeMs: 0,
+      requestMs: 0,
+    };
     try {
       const gateStart = performance.now();
       const input = codec.readInput(request);
@@ -95,6 +104,7 @@ export const createRemoteWorker = ({
         frame.close();
         return;
       }
+      const requestStart = performance.now();
       reply = await client.scan(
         encoded,
         {
@@ -103,8 +113,13 @@ export const createRemoteWorker = ({
           source: source ?? { width: frame.width, height: frame.height },
           confidenceThreshold: request.confidenceThreshold,
         },
-        performance.now() - encodeStart,
+        requestStart - encodeStart,
       );
+      sent = {
+        readMs: encodeStart - gateStart,
+        encodeMs: requestStart - encodeStart,
+        requestMs: performance.now() - requestStart,
+      };
       rememberScene(view, input.signature);
     } catch {
       // Nothing to report from here: the failure shows as this frame's reply
@@ -125,6 +140,7 @@ export const createRemoteWorker = ({
     // Both need the whole frame, as in the worker: boxes are normalized to it,
     // so a cutout from the model's square would land somewhere else.
     const { detections, timing } = reply;
+    const finishStart = performance.now();
     const topIndex = topDetectionIndex(detections);
     let crop: DetectionCrop | undefined;
     if (request.includeCrop !== false && !source && topIndex !== undefined) {
@@ -141,6 +157,12 @@ export const createRemoteWorker = ({
       crop?.image.close();
       return;
     }
+    client.report({
+      ...sent,
+      host: reply.host,
+      model: timing,
+      finishMs: performance.now() - finishStart,
+    });
     emit({
       type: "detections",
       detections,

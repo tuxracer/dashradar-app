@@ -54,6 +54,7 @@ const setup = ({ ready = true }: { ready?: boolean } = {}) => {
     scan: vi.fn<RemoteClient["scan"]>(() => Promise.resolve(replyWith())),
     connect: vi.fn(),
     details: vi.fn(),
+    report: vi.fn<RemoteClient["report"]>(),
     status: vi.fn(() => ({ step: "ready" as const })),
   };
   const crop = { close: vi.fn() } as unknown as ImageBitmap;
@@ -138,11 +139,25 @@ describe("createRemoteWorker", () => {
     expect(frame.close).toHaveBeenCalled();
   });
 
+  it("reports an answered frame's stages, with the host's own timing", async () => {
+    const { detect, client } = setup();
+    const host = { decodeMs: 4, totalMs: 30 };
+    client.scan.mockResolvedValueOnce({ ...replyWith(), host });
+    detect();
+    await settle();
+    expect(client.report).toHaveBeenCalledTimes(1);
+    expect(client.report.mock.calls[0][0]).toMatchObject({
+      host,
+      model: replyWith().timing,
+    });
+  });
+
   it("hands the same frame to the local worker when the host fails it", async () => {
     const { detect, local, client, replies } = setup();
     client.scan.mockRejectedValueOnce(new Error("timeout"));
     const request = detect();
     await settle();
+    expect(client.report).not.toHaveBeenCalled();
     expect(replies).toEqual([]);
     expect(local.postMessage).toHaveBeenCalledTimes(1);
     const [forwarded, transfer] = local.postMessage.mock.calls[0];

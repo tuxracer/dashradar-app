@@ -326,6 +326,7 @@ export const createRemoteClient = ({
   let reportedScan = false;
   let reportedFallback = false;
   let lastFrame: RemoteLinkDetails["lastFrame"];
+  let lastScan: RemoteLinkDetails["lastScan"];
   /** The joined room, and which peer in it last reported ready. */
   let session:
     | {
@@ -364,7 +365,11 @@ export const createRemoteClient = ({
       ice: iceDetails(),
       failedScans: session?.failedScans ?? 0,
       lastFrame,
+      lastScan,
     }),
+    report: (stages) => {
+      lastScan = stages;
+    },
     scan: async (jpeg, meta, encodeMs) => {
       lastFrame = { type: jpeg.type, bytes: jpeg.size, encodeMs };
       // One read: the await below must be judged against the session and host
