@@ -9,6 +9,7 @@ import type {
 } from "@/lib/roboflowUpload";
 import { INPUT_SIZE } from "@/workers/detection/consts";
 import { SWIPE_MIN_PX } from "./consts";
+import { useArrowKeys } from "@/utils/useArrowKeys";
 
 export * from "./consts";
 
@@ -212,15 +213,16 @@ export const ProjectReview = ({
     }
   }, [ahead]);
 
-  if (!image) {
-    return null;
-  }
   const turn = (by: number) => {
     const to = index + by;
     if (to >= 0 && to < images.length) {
       onIndex(to);
     }
   };
+  useArrowKeys(turn);
+  if (!image) {
+    return null;
+  }
   const src =
     image.original && broken !== image.original
       ? image.original

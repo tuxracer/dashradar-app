@@ -7,6 +7,7 @@ import {
 } from "@/components/ProjectReview";
 import type { ProjectAnnotation } from "@/lib/roboflowUpload";
 import { CLOSE_UP_TEXT, MODEL_SEES_TEXT } from "./consts";
+import { useArrowKeys } from "@/utils/useArrowKeys";
 
 export * from "./consts";
 
@@ -91,6 +92,7 @@ export const BoxCloseUp = ({
       onTurn?.(by);
     }
   };
+  useArrowKeys(turn);
   return (
     <div
       data-testid="close-up"
