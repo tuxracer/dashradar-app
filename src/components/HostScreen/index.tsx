@@ -4,7 +4,7 @@ import { WORDMARK } from "@/lib/branding";
 import { createDetectionWorker } from "@/lib/detectionWorker";
 import { qrPath } from "@/lib/qrPath";
 import { createRemoteHost } from "@/lib/remoteHost";
-import { describeIce } from "@/lib/remoteLink";
+import { iceDetails } from "@/lib/remoteLink";
 import type { RemoteHostSnapshot } from "@/lib/remoteHost";
 import { hostPairing, pairingUrl } from "@/lib/remotePairing";
 import { screenWakeLock } from "@/lib/wakeLock";
@@ -56,6 +56,8 @@ export const HostScreen = () => {
     };
   }, []);
 
+  // Read at render: the snapshot republishes whenever the link reports an error.
+  const ice = iceDetails();
   const connected = snapshot.peers > 0;
   const serving = connected && snapshot.model === "ready";
 
@@ -96,10 +98,19 @@ export const HostScreen = () => {
               {modelLine(snapshot)}
             </span>
             {snapshot.linkError && (
-              <span className="text-base font-medium text-hud-amber">
-                Link: {snapshot.linkError}
-                {describeIce() ? ` · ${describeIce()}` : ""}
-              </span>
+              <div className="flex flex-col gap-2 text-sm font-medium text-hud-amber">
+                <span className="text-base">Link: {snapshot.linkError}</span>
+                <span>
+                  {ice.attempts} attempts, {ice.connectedAttempts} connected.
+                  Latest: {ice.states.join(" → ") || "not attempted"}
+                </span>
+                <span className="break-all font-mono text-white/70">
+                  This computer: {ice.ourAddresses.join(", ") || "none"}
+                </span>
+                <span className="break-all font-mono text-white/70">
+                  The phone: {ice.theirAddresses.join(", ") || "none"}
+                </span>
+              </div>
             )}
           </div>
           <dl className="grid grid-cols-2 gap-x-8 gap-y-1 tabular-nums">

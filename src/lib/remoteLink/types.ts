@@ -117,6 +117,23 @@ export type RemoteLinkFacts = {
   iceState: string | undefined;
 };
 
+/** What the connection attempts on this page gathered and how they went. */
+export type IceDetails = {
+  /** Attempts that got as far as hearing from the other side. */
+  attempts: number;
+  /** How many of those ever connected. */
+  connectedAttempts: number;
+  /** Each iceConnectionState the latest attempt passed through, in order. */
+  states: string[];
+  /** Address kinds this device offered in the latest attempt, such as "host×2 srflx×1". */
+  ours: string;
+  /** Address kinds the other side offered. */
+  theirs: string;
+  /** This device's offered addresses, each with its kind. */
+  ourAddresses: string[];
+  theirAddresses: string[];
+};
+
 /**
  * The raw facts behind a status, shown when someone asks why the link is down.
  * Which kinds of address each side offered is what separates a blocked local
@@ -127,12 +144,7 @@ export type RemoteLinkDetails = {
   roomError: string | undefined;
   /** What the host said was wrong with its model. */
   hostError: string | undefined;
-  /** iceConnectionState of the latest attempt. */
-  iceState: string | undefined;
-  /** Address kinds this device offered, such as "host×2 srflx×1". */
-  ours: string;
-  /** Address kinds the host offered. */
-  theirs: string;
+  ice: IceDetails;
   /** Frames that fell back to this device since the page loaded. */
   failedScans: number;
 };

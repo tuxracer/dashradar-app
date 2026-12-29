@@ -24,3 +24,6 @@ export const ACTION_ERROR_KINDS: readonly string[] = [
   "aborted",
   "rejected",
 ];
+
+/** Connection attempts remembered for the details screen; the link retries all drive. */
+export const ICE_ATTEMPTS_KEPT = 20;

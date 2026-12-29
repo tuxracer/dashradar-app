@@ -47,6 +47,32 @@ const Detail = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
+/**
+ * The addresses one side offered. Two devices on the same network should each
+ * show an address in the same range; when they do not, that is the answer.
+ */
+const AddressList = ({
+  title,
+  addresses,
+}: {
+  title: string;
+  addresses: readonly string[];
+}) =>
+  addresses.length > 0 && (
+    <div className="flex flex-col gap-1">
+      <span className="text-[11px] font-semibold tracking-[0.28em] text-white/45">
+        {title}
+      </span>
+      <ul className="flex flex-col font-mono text-sm text-white/85">
+        {addresses.map((address) => (
+          <li key={address} className="break-all py-1">
+            {address}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
 type RemoteScreenProps = {
   onClose: () => void;
 };
@@ -199,16 +225,22 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                     }
                   />
                   <Detail
-                    label="Connection state"
-                    value={link.details.iceState ?? "not attempted"}
+                    label="Connection attempts"
+                    value={`${link.details.ice.attempts}, ${link.details.ice.connectedAttempts} connected`}
                   />
                   <Detail
-                    label="Addresses this phone offered"
-                    value={link.details.ours}
+                    label="Latest attempt"
+                    value={
+                      link.details.ice.states.join(" → ") || "not attempted"
+                    }
                   />
                   <Detail
-                    label="Addresses the computer offered"
-                    value={link.details.theirs}
+                    label="This phone offered"
+                    value={link.details.ice.ours}
+                  />
+                  <Detail
+                    label="The computer offered"
+                    value={link.details.ice.theirs}
                   />
                   <Detail
                     label="Frames scanned here instead"
@@ -216,6 +248,15 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                   />
                 </dl>
               </div>
+
+              <AddressList
+                title="THIS PHONE'S ADDRESSES"
+                addresses={link.details.ice.ourAddresses}
+              />
+              <AddressList
+                title="THE COMPUTER'S ADDRESSES"
+                addresses={link.details.ice.theirAddresses}
+              />
 
               <button
                 type="button"

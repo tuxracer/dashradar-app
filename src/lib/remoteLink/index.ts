@@ -7,12 +7,14 @@ import type { RemotePairing } from "@/lib/remotePairing";
 import {
   ACTION_ERROR_KINDS,
   HELLO_ACTION,
+  ICE_ATTEMPTS_KEPT,
   REMOTE_APP_ID,
   REMOTE_SCAN_TIMEOUT_MS,
   SCAN_ACTION,
   STATUS_ACTION,
 } from "./consts";
 import type {
+  IceDetails,
   RemoteClient,
   RemoteHello,
   RemoteLinkFacts,
@@ -59,15 +61,58 @@ const sdpCandidates = (sdp: string | undefined): string[] =>
     .map((line) => line.slice(2));
 
 /**
- * What the most recent connection attempt on this page gathered and where it
- * ended. A failed connection reports nothing else about why, and which kinds
- * of address each side offered is what separates a blocked local network from
- * a network that needs a relay.
+ * The address and kind of each candidate, one per distinct pair, such as
+ * "192.168.1.20 host". Shown only on this device's own screen.
  */
-const ice = {
-  local: [] as string[],
-  remote: [] as string[],
-  state: undefined as string | undefined,
+export const candidateAddresses = (candidates: Iterable<string>): string[] => {
+  const seen = new Set<string>();
+  for (const candidate of candidates) {
+    const fields = candidate.trim().split(/\s+/);
+    const type = fields[fields.indexOf("typ") + 1];
+    if (fields.indexOf("typ") >= 0 && type && fields[4]) {
+      seen.add(`${fields[4]} ${type}`);
+    }
+  }
+  return [...seen];
+};
+
+/** One RTCPeerConnection's side of the story. */
+type IceAttempt = {
+  local: string[];
+  remote: string[];
+  /** Every iceConnectionState it passed through, in order. */
+  states: string[];
+};
+
+/**
+ * Connections on this page that got as far as hearing from the other side,
+ * oldest first. Trystero prepares spare connections ahead of need, so only one
+ * given a remote description is a real attempt. A failed connection reports
+ * nothing else about why, and what each side offered is what separates a
+ * blocked local network from a network that needs a relay.
+ */
+const attempts: IceAttempt[] = [];
+
+/** What is known about the connection attempts so far. */
+export const iceDetails = (): IceDetails => {
+  const latest = attempts[attempts.length - 1];
+  return {
+    attempts: attempts.length,
+    connectedAttempts: attempts.filter(({ states }) =>
+      states.some((state) => state === "connected" || state === "completed"),
+    ).length,
+    states: latest?.states ?? [],
+    ours: summarizeCandidates(latest?.local ?? []),
+    theirs: summarizeCandidates(latest?.remote ?? []),
+    ourAddresses: candidateAddresses(latest?.local ?? []),
+    theirAddresses: candidateAddresses(latest?.remote ?? []),
+  };
+};
+
+/** The latest attempt's current iceConnectionState; undefined before any. */
+const currentIceState = (): string | undefined => {
+  const states = attempts[attempts.length - 1]?.states;
+  return states?.[states.length - 1];
 };
 
 /**
@@ -106,37 +151,36 @@ export const remoteLinkStatus = ({
   return { step: "searching" };
 };
 
-/** The last connection attempt as one line, or undefined before any. */
-export const describeIce = (): string | undefined =>
-  ice.state === undefined
-    ? undefined
-    : `ice ${ice.state} · ours ${summarizeCandidates(ice.local)} · theirs ${summarizeCandidates(ice.remote)}`;
-
 /**
- * RTCPeerConnection that records into `ice`. Built on demand, since the class
- * it extends does not exist where the tests run.
+ * RTCPeerConnection that records into `attempts`. Built on demand, since the
+ * class it extends does not exist where the tests run.
  */
 const recordingPeerConnection = (): typeof RTCPeerConnection =>
   class extends RTCPeerConnection {
+    readonly attempt: IceAttempt = { local: [], remote: [], states: [] };
+
     constructor(configuration?: RTCConfiguration) {
       super(configuration);
-      ice.local = [];
-      ice.remote = [];
-      ice.state = this.iceConnectionState;
       this.addEventListener("icecandidate", ({ candidate }) => {
         if (candidate?.candidate) {
-          ice.local.push(candidate.candidate);
+          this.attempt.local.push(candidate.candidate);
         }
       });
       this.addEventListener("iceconnectionstatechange", () => {
-        ice.state = this.iceConnectionState;
+        this.attempt.states.push(this.iceConnectionState);
       });
     }
 
     override setRemoteDescription(
       description: RTCSessionDescriptionInit,
     ): Promise<void> {
-      ice.remote.push(...sdpCandidates(description.sdp));
+      if (!attempts.includes(this.attempt)) {
+        attempts.push(this.attempt);
+        if (attempts.length > ICE_ATTEMPTS_KEPT) {
+          attempts.shift();
+        }
+      }
+      this.attempt.remote.push(...sdpCandidates(description.sdp));
       return super.setRemoteDescription(description);
     }
 
@@ -144,7 +188,7 @@ const recordingPeerConnection = (): typeof RTCPeerConnection =>
       candidate?: RTCIceCandidateInit | null,
     ): Promise<void> {
       if (candidate?.candidate) {
-        ice.remote.push(candidate.candidate);
+        this.attempt.remote.push(candidate.candidate);
       }
       return super.addIceCandidate(candidate);
     }
@@ -226,14 +270,12 @@ export const createRemoteClient = ({
         hostState: session?.hostState,
         peers: session?.peers.size ?? 0,
         roomError: session?.roomErrorCode,
-        iceState: ice.state,
+        iceState: currentIceState(),
       }),
     details: () => ({
       roomError: session?.roomError,
       hostError: session?.hostError,
-      iceState: ice.state,
-      ours: summarizeCandidates(ice.local),
-      theirs: summarizeCandidates(ice.remote),
+      ice: iceDetails(),
       failedScans: session?.failedScans ?? 0,
     }),
     scan: async (jpeg, meta) => {

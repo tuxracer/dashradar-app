@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { remoteLinkStatus, summarizeCandidates } from ".";
+import { candidateAddresses, remoteLinkStatus, summarizeCandidates } from ".";
 import type { RemoteLinkFacts } from ".";
 
 describe("summarizeCandidates", () => {
@@ -84,5 +84,18 @@ describe("remoteLinkStatus", () => {
         facts({ peers: 1, hostReady: true, roomError: "peer-connect-failed" }),
       ).step,
     ).toBe("ready");
+  });
+});
+
+describe("candidateAddresses", () => {
+  it("lists each address once with its kind", () => {
+    expect(
+      candidateAddresses([
+        "candidate:1 1 udp 2122260223 192.168.1.20 54321 typ host generation 0",
+        "candidate:5 1 tcp 1518280447 192.168.1.20 9 typ host tcptype active",
+        "candidate:3 1 udp 1686052607 203.0.113.9 54323 typ srflx raddr 0.0.0.0 rport 0",
+        "end-of-candidates",
+      ]),
+    ).toEqual(["192.168.1.20 host", "203.0.113.9 srflx"]);
   });
 });
