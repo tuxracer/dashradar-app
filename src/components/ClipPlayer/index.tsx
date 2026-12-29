@@ -3,6 +3,7 @@ import { ChevronLeft, Download, Trash2 } from "lucide-react";
 import { recordingAmount, recordingStarted } from "@/lib/driveRecorder";
 import type { RecordedSegment } from "@/lib/recordingStore";
 import { clipDeleteConfirm } from "./consts";
+import { useEscapeKey } from "@/utils/useEscapeKey";
 
 export * from "./consts";
 
@@ -66,19 +67,7 @@ export const ClipPlayer = ({
     };
   }, [clip.id, read]);
 
-  // On the capture phase and consuming the event, because the settings panel's
-  // own handler would otherwise close the screen under this one as well.
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") {
-        return;
-      }
-      event.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [onClose]);
+  useEscapeKey(onClose);
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-surface">

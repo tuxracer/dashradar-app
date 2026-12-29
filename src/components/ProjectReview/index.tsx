@@ -10,6 +10,7 @@ import type {
 import { INPUT_SIZE } from "@/workers/detection/consts";
 import { SWIPE_MIN_PX } from "./consts";
 import { useArrowKeys } from "@/utils/useArrowKeys";
+import { useEscapeKey } from "@/utils/useEscapeKey";
 
 export * from "./consts";
 
@@ -220,6 +221,7 @@ export const ProjectReview = ({
     }
   };
   useArrowKeys(turn);
+  useEscapeKey(onClose);
   if (!image) {
     return null;
   }

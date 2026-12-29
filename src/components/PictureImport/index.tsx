@@ -23,6 +23,7 @@ import {
   IMPORT_SCANNING_TEXT,
   IMPORT_SQUARE_TOLERANCE,
 } from "./consts";
+import { useEscapeKey } from "@/utils/useEscapeKey";
 
 export * from "./consts";
 
@@ -182,6 +183,7 @@ const SquarePicker = ({
 }: SquarePickerProps) => {
   const url = useDataUrl(picture);
   const [slide, setSlide] = useState(0.5);
+  useEscapeKey(onCancel);
   const wide = size.width >= size.height;
   const aspect = size.width / size.height;
   const span = wide ? 1 / aspect : aspect;
@@ -306,6 +308,8 @@ const SquareLabeler = ({
   const scanning = useRef<AbortController>(undefined);
   // Whether the detector's pass was cut short, so nothing is claimed of it.
   const [skipped, setSkipped] = useState(false);
+  // Only while the scan is up: the drawing screen has its own.
+  useEscapeKey(onClose, !found);
   const url = useDataUrl(file);
   // Read once, so the wave's length does not change under it.
   const [expectedMs] = useState(readScanEstimate);

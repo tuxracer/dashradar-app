@@ -12,6 +12,7 @@ import {
   EDITOR_TAP_SLOP_PX,
   EDITOR_WHEEL_ZOOM_STEP,
 } from "./consts";
+import { useEscapeKey } from "@/utils/useEscapeKey";
 
 export * from "./consts";
 
@@ -239,6 +240,8 @@ export const BoxEditor = ({
   const [boxes, setBoxes] = useState<readonly NormalizedBox[]>(initial);
   const [selected, setSelected] = useState<number>();
   const [gesture, setGesture] = useState<Gesture>();
+  // Held while a save is out, like the button it stands in for.
+  useEscapeKey(onCancel, !saving);
 
   const onStage = (client: Point): Point => {
     const rect = stageRef.current?.getBoundingClientRect();
