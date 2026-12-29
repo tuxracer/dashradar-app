@@ -9,6 +9,9 @@ pnpm-lock.yaml
 # Session scratch (gitignored via its own nested .gitignore; Prettier ignores it here)
 .remember/
 
+# Agent tooling, including whole checkouts of this repo under worktrees/
+.claude/
+
 # Hand-maintained prose (not subject to Prettier prose-wrap)
 CLAUDE.md
 README.md

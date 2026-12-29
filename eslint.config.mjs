@@ -19,6 +19,8 @@ const eslintConfig = defineConfig([
     "public/sw.js",
     "public/workbox-*.js",
     ".remember/**",
+    // Agent tooling, including whole checkouts of this repo under worktrees/.
+    ".claude/**",
   ]),
   js.configs.recommended,
   tseslint.configs.recommended,

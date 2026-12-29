@@ -310,5 +310,8 @@ export default defineConfig({
     // deliberately absent: leaving them in let an off-convention file be
     // written and still run green, which is how src/App.test.tsx survived.
     include: ["**/tests.[jt]s?(x)"],
+    // Setting exclude replaces the default, so node_modules is restated. The
+    // other entry keeps checkouts under .claude/worktrees from running twice.
+    exclude: ["**/node_modules/**", "**/.claude/**"],
   },
 });
