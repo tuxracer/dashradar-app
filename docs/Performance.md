@@ -459,6 +459,8 @@ The network row is not measured directly. The computer times its own work and se
 
 **Frame size sets the network row on Wi-Fi too.** With the round trip near 12 ms, an 11 kB frame crossed and was answered in 32 ms, frames of 25 to 29 kB in 52 to 100 ms, and a 48 kB one in 111 to 122 ms. The 11 kB frame is the only one small enough to go as a single message, and the gap is more than the one extra round trip the larger transfer is known to add, so the rest of that transfer's cost is still unaccounted for.
 
+**Sending a frame in pieces removed that gap.** The phone now cuts each frame into pieces small enough to go as single messages. On the same Wi-Fi, over 30 frames, the network row was typically 29 ms and ranged from 23 to 114, with a 19 kB frame in two pieces at 26 ms and the whole scan at 160 ms. Across the internet with a 77 ms round trip, nine frames were typically 169 ms and ranged from 95 to 225, against 254 to 409 ms before, though those frames differed in size and the earlier round trips were shorter.
+
 ## Adding a device
 
 Copy the Pixel section's three tables: the setup, the debug panel's stages, and
