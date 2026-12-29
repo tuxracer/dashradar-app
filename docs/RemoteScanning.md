@@ -35,12 +35,12 @@ A few limits worth knowing:
 
 ```mermaid
 flowchart TD
+    subgraph Computer
+        D[Run the model]
+    end
     subgraph Phone
         A[Camera frame] --> B[Cut the square] --> C[Encode as JPEG]
         F[Show the result]
-    end
-    subgraph Computer
-        D[Run the model]
     end
     C -- picture --> D
     D -- detections --> F
