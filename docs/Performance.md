@@ -455,7 +455,9 @@ The network row is not measured directly. The computer times its own work and se
 
 **WebP costs encode time for a saving nobody has measured.** It took 37 to 62 ms to encode against JPEG's 4 ms. Its frames here were not smaller, but every frame was of a different scene (JPEGs ran from 43 to 77 kB), so the two formats have not been compared on one picture.
 
-**The phone's own largest fixed cost is cutting and checking the square.** It draws the model's square into a canvas and reads the pixels back for the scene check, on the main thread, and it was 55 to 60 ms every time.
+**Cutting and checking the square was a canvas stall, and is now about half.** In the readings above the phone drew the model's square into a canvas and read the pixels back, 55 to 60 ms every time. A probe showed that any canvas read of the captured frame stalled 43 to 56 ms on this phone, even one of 16 pixels, while copying the same square out of the camera's own frame took 1 to 3 ms. The phone now reads that frame directly and shrinks and converts it in its own code, and the step measured 27 ms, 25 of it the shrink and convert.
+
+**Frame size sets the network row on Wi-Fi too.** With the round trip near 12 ms, an 11 kB frame crossed and was answered in 32 ms, frames of 25 to 29 kB in 52 to 100 ms, and a 48 kB one in 111 to 122 ms. The 11 kB frame is the only one small enough to go as a single message, and the gap is more than the one extra round trip the larger transfer is known to add, so the rest of that transfer's cost is still unaccounted for.
 
 ## Adding a device
 
