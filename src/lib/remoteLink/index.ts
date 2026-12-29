@@ -9,6 +9,7 @@ import {
   HELLO_ACTION,
   ICE_ATTEMPTS_KEPT,
   LOCAL_NETWORK_PERMISSIONS,
+  LOCAL_NETWORK_PROBE_ADDRESS,
   PRIVATE_IPV4,
   REMOTE_APP_ID,
   REMOTE_SCAN_TIMEOUT_MS,
@@ -196,25 +197,50 @@ const recordingPeerConnection = (): typeof RTCPeerConnection =>
     }
   };
 
-/**
- * Whether the browser lets this page reach the local network: "granted",
- * "prompt", "denied", or "not reported" where the browser has no such
- * permission to ask about. Read for the details screen only.
- */
-export const localNetworkPermission = async (): Promise<string> => {
+/** The browser's local network permission, under whichever name it knows. */
+const queryLocalNetwork = async (): Promise<PermissionStatus | undefined> => {
   for (const name of LOCAL_NETWORK_PERMISSIONS) {
     try {
       // The name is newer than the DOM typings, and a browser that does not
       // know it rejects, which is what moves on to the next one.
-      const status = await navigator.permissions.query(
+      return await navigator.permissions.query(
         Object.assign({}, { name }) as PermissionDescriptor,
       );
-      return status.state;
     } catch {
       continue;
     }
   }
-  return "not reported";
+  return undefined;
+};
+
+/**
+ * Report whether the browser lets this page reach the local network, now and
+ * on every change: "granted", "prompt", "denied", or "not reported" where the
+ * browser has no such permission. Returns the function that stops it.
+ */
+export const watchLocalNetwork = (
+  onState: (state: string) => void,
+): (() => void) => {
+  let cancelled = false;
+  let watched: PermissionStatus | undefined;
+  const report = () => {
+    if (!cancelled) {
+      onState(watched?.state ?? "not reported");
+    }
+  };
+  void queryLocalNetwork().then((status) => {
+    // Stopped while the query was out: nothing to report and nothing to watch.
+    if (cancelled) {
+      return;
+    }
+    watched = status;
+    watched?.addEventListener("change", report);
+    report();
+  });
+  return () => {
+    cancelled = true;
+    watched?.removeEventListener("change", report);
+  };
 };
 
 /**
@@ -230,31 +256,26 @@ export const privateAddress = (
 
 /**
  * Make the browser ask for the local network permission, by attempting the one
- * kind of request that needs it: a fetch to a device on this network, here the
- * paired one. The request itself is expected to fail, since nothing answers
- * there; only the question it raises matters. Resolves to the permission's
- * state afterwards. Call from a tap, which a permission prompt may require.
+ * kind of request that needs it: a fetch to an address on a private network.
+ * The paired device's address when one is known, since that is the device this
+ * is for. The request is expected to fail or go unanswered; only the question
+ * it raises matters, and `watchLocalNetwork` reports the answer.
  */
-export const requestLocalNetwork = async (): Promise<string> => {
+export const requestLocalNetwork = (): void => {
   const { theirAddresses, ourAddresses } = iceDetails();
   const address =
-    privateAddress(theirAddresses) ?? privateAddress(ourAddresses);
-  if (address) {
-    try {
-      await fetch(
-        `http://${address}/`,
-        // Declaring the target as local is what lets an https page make this
-        // request at all; the field is newer than the DOM typings.
-        Object.assign(
-          {},
-          { mode: "no-cors", targetAddressSpace: "local" },
-        ) as RequestInit,
-      );
-    } catch {
-      // Expected: see above.
-    }
-  }
-  return localNetworkPermission();
+    privateAddress(theirAddresses) ??
+    privateAddress(ourAddresses) ??
+    LOCAL_NETWORK_PROBE_ADDRESS;
+  fetch(
+    `http://${address}/`,
+    // Declaring the target as local is what lets an https page make this
+    // request at all; the field is newer than the DOM typings.
+    Object.assign(
+      {},
+      { mode: "no-cors", targetAddressSpace: "local" },
+    ) as RequestInit,
+  ).catch(() => undefined);
 };
 
 /**

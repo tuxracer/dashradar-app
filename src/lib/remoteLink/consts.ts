@@ -40,3 +40,10 @@ export const LOCAL_NETWORK_PERMISSIONS: readonly string[] = [
 
 /** An IPv4 address in one of the ranges reserved for private networks. */
 export const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+
+/**
+ * Where the permission request is aimed before the paired device's address is
+ * known. Any private address raises the question; this one is the last in its
+ * range, so the request is unlikely to reach a real device.
+ */
+export const LOCAL_NETWORK_PROBE_ADDRESS = "192.168.255.254";

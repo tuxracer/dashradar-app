@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { track } from "@vercel/analytics";
 import { Check, ChevronLeft } from "lucide-react";
-import { LocalNetworkAsk } from "@/components/LocalNetworkAsk";
+import { LocalNetworkAsk, useLocalNetwork } from "@/components/LocalNetworkAsk";
 import { READOUT_INTERVAL_MS } from "@/components/RoundTripIndicator";
 import { useDetection } from "@/context/DetectionContext";
 import { useSettings } from "@/context/SettingsContext";
-import { localNetworkPermission } from "@/lib/remoteLink";
 import type { RemoteLinkDetails, RemoteLinkStatus } from "@/lib/remoteLink";
 import { clearPairing } from "@/lib/remotePairing";
 import {
@@ -96,18 +95,7 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
       ? { status: remoteLink.status(), details: remoteLink.details() }
       : undefined,
   );
-  const [localNetwork, setLocalNetwork] = useState<string>();
-  useEffect(() => {
-    let cancelled = false;
-    void localNetworkPermission().then((state) => {
-      if (!cancelled) {
-        setLocalNetwork(state);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const localNetwork = useLocalNetwork(false);
   // A readout, so it is sampled on a clock; the link has no change event.
   useEffect(() => {
     if (!remoteLink) {
@@ -165,7 +153,7 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                   : "Off while developer options are off"}
               </p>
 
-              <LocalNetworkAsk />
+              <LocalNetworkAsk state={localNetwork} />
 
               <ol className="flex flex-col divide-y divide-white/10">
                 {LINK_STAGES.map((stage, index) => {

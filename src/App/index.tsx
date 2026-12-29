@@ -20,6 +20,7 @@ import { ModelLoadScreen } from "@/components/ModelLoadScreen";
 import { RadarBackdrop } from "@/components/RadarBackdrop";
 import { RadarDetectorScreen } from "@/components/RadarDetectorScreen";
 import { HostScreen } from "@/components/HostScreen";
+import { LocalNetworkGate } from "@/components/LocalNetworkGate";
 import { RemoteIndicator } from "@/components/RemoteIndicator";
 import { RoundTripIndicator } from "@/components/RoundTripIndicator";
 import { RecordingIndicator } from "@/components/RecordingIndicator";
@@ -477,6 +478,7 @@ const App = () => {
               <TapToSaveFrame />
               <VerdictButtons />
               <UploadToast />
+              <LocalNetworkGate />
               <RadarScreen />
             </RecordingProvider>
           </VideoSourceProvider>
