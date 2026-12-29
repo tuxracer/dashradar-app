@@ -1,5 +1,9 @@
 import type { RemoteFrameFormat } from "@/lib/remoteFrameCodec";
-import type { RemoteLinkFailure, RemoteLinkStep } from "@/lib/remoteLink";
+import type {
+  ConnectionRoute,
+  RemoteLinkFailure,
+  RemoteLinkStep,
+} from "@/lib/remoteLink";
 
 /** The frame format picker's segments, in display order. */
 export const FRAME_FORMAT_OPTIONS: readonly {
@@ -16,6 +20,13 @@ export const FRAME_FORMAT_NAME: Record<RemoteFrameFormat, string> = {
   jpeg: "JPEG",
   webp: "WebP lossy",
   lossless: "WebP lossless",
+};
+
+/** Each route the connection can take, as the details name it. */
+export const ROUTE_NAME: Record<ConnectionRoute, string> = {
+  local: "direct, same network",
+  internet: "direct, across the internet",
+  relay: "through a relay",
 };
 
 /** Bytes in a kilobyte, for the size of the last frame sent. */

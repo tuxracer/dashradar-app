@@ -170,6 +170,23 @@ export type IceDetails = {
   theirAddresses: string[];
 };
 
+/** local: both ends on one network. internet: direct, across it. relay: through a relay server. */
+export type ConnectionRoute = "local" | "internet" | "relay";
+
+/** The pair of addresses the open connection settled on, from its own stats. */
+export type ConnectionPath = {
+  route: ConnectionRoute;
+  /** The kind of address each end is using, such as "host" or "srflx". */
+  ours: string;
+  theirs: string;
+  /** "udp" or "tcp", when reported. */
+  protocol: string | undefined;
+  /** What this device says it is connected over, such as "cellular"; Chromium only. */
+  network: string | undefined;
+  /** The connection's latest measured round trip, with no frame in it. */
+  roundTripMs: number | undefined;
+};
+
 /**
  * The raw facts behind a status, shown when someone asks why the link is down.
  * Which kinds of address each side offered is what separates a blocked local
@@ -210,6 +227,8 @@ export type RemoteClient = {
   status: () => RemoteLinkStatus;
   /** Everything known about the latest connection attempt, for the details screen. */
   details: () => RemoteLinkDetails;
+  /** The route the open connection is using; undefined while there is none. */
+  path: () => Promise<ConnectionPath | undefined>;
   /** Join the pairing's room; the returned function leaves it. */
   connect: () => () => void;
 };

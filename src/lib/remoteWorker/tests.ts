@@ -54,6 +54,7 @@ const setup = ({ ready = true }: { ready?: boolean } = {}) => {
     scan: vi.fn<RemoteClient["scan"]>(() => Promise.resolve(replyWith())),
     connect: vi.fn(),
     details: vi.fn(),
+    path: vi.fn(() => Promise.resolve(undefined)),
     report: vi.fn<RemoteClient["report"]>(),
     status: vi.fn(() => ({ step: "ready" as const })),
   };

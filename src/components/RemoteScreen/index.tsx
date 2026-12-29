@@ -6,6 +6,7 @@ import { READOUT_INTERVAL_MS } from "@/components/RoundTripIndicator";
 import { useDetection } from "@/context/DetectionContext";
 import { useSettings } from "@/context/SettingsContext";
 import type {
+  ConnectionPath,
   RemoteLinkDetails,
   RemoteLinkStatus,
   RemoteScanStages,
@@ -17,6 +18,7 @@ import {
   FRAME_FORMAT_NAME,
   FRAME_FORMAT_OPTIONS,
   LINK_STAGES,
+  ROUTE_NAME,
   STEP_HEADLINE,
   UNPAIR_CONFIRM_MESSAGE,
 } from "./consts";
@@ -82,6 +84,10 @@ const stageRows = ({
   },
 ];
 
+/** The route in one line, such as "direct, across the internet (srflx to srflx, udp, cellular)". */
+const pathLine = ({ route, ours, theirs, protocol, network }: ConnectionPath) =>
+  `${ROUTE_NAME[route]} (${[`${ours} to ${theirs}`, protocol, network].filter(Boolean).join(", ")})`;
+
 const Detail = ({ label, value }: { label: string; value: string }) => (
   <div className="flex items-baseline justify-between gap-6 py-2">
     <dt className="text-sm font-medium text-white/45">{label}</dt>
@@ -138,15 +144,30 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
       : undefined,
   );
   const localNetwork = useLocalNetwork(false);
+  const [path, setPath] = useState<ConnectionPath>();
   // A readout, so it is sampled on a clock; the link has no change event.
   useEffect(() => {
     if (!remoteLink) {
       return;
     }
+    let closed = false;
+    const readPath = () => {
+      void remoteLink.path().then((next) => {
+        // The stats answer late, possibly after the screen has gone.
+        if (!closed) {
+          setPath(next);
+        }
+      });
+    };
+    readPath();
     const readout = window.setInterval(() => {
       setLink({ status: remoteLink.status(), details: remoteLink.details() });
+      readPath();
     }, READOUT_INTERVAL_MS);
-    return () => window.clearInterval(readout);
+    return () => {
+      closed = true;
+      window.clearInterval(readout);
+    };
   }, [remoteLink]);
 
   const { done, failedAt } = link
@@ -333,6 +354,18 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                       link.details.lastFrame
                         ? `${link.details.lastFrame.type.replace("image/", "")}, ${Math.round(link.details.lastFrame.bytes / BYTES_PER_KB)} kB, ${Math.round(link.details.lastFrame.encodeMs)} ms to encode`
                         : "none yet"
+                    }
+                  />
+                  <Detail
+                    label="Connection path"
+                    value={path ? pathLine(path) : "not connected"}
+                  />
+                  <Detail
+                    label="Connection round trip"
+                    value={
+                      path?.roundTripMs === undefined
+                        ? "not measured"
+                        : `${Math.round(path.roundTripMs)} ms`
                     }
                   />
                   <Detail

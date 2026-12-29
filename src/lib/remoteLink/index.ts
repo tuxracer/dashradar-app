@@ -1,7 +1,7 @@
 import { track } from "@vercel/analytics";
 import { joinRoom } from "trystero";
 import type { Room } from "trystero";
-import { isString } from "remeda";
+import { isNumber, isPlainObject, isString } from "remeda";
 import type { DetectionModel } from "@/lib/detectionModels";
 import type { RemotePairing } from "@/lib/remotePairing";
 import {
@@ -10,6 +10,7 @@ import {
   ICE_ATTEMPTS_KEPT,
   LOCAL_NETWORK_PERMISSIONS,
   LOCAL_NETWORK_PROBE_ADDRESS,
+  MS_PER_SECOND,
   PRIVATE_IPV4,
   REMOTE_APP_ID,
   REMOTE_SCAN_TIMEOUT_MS,
@@ -17,6 +18,7 @@ import {
   STATUS_ACTION,
 } from "./consts";
 import type {
+  ConnectionPath,
   IceDetails,
   RemoteClient,
   RemoteHello,
@@ -155,6 +157,82 @@ export const remoteLinkStatus = ({
   return { step: "searching" };
 };
 
+/** The latest connection to hear from the other side, which is the one in use. */
+let latestConnection: RTCPeerConnection | undefined;
+
+const rememberConnection = (connection: RTCPeerConnection): void => {
+  latestConnection = connection;
+};
+
+/**
+ * Read the route in use out of a connection's stats entries: the candidate
+ * pair its transport selected, and the two candidates that pair names. A relay
+ * at either end makes it relayed, and it is local when both ends use their own
+ * address or the other end's is a private one, which also covers the
+ * peer-reflexive candidates two devices on one network often settle on.
+ */
+export const connectionPathFrom = (
+  stats: readonly unknown[],
+): ConnectionPath | undefined => {
+  const entries = stats.filter(isPlainObject);
+  const byId = (id: unknown) => entries.find((entry) => entry.id === id);
+  const selected = entries.find(
+    (entry) =>
+      entry.type === "transport" && isString(entry.selectedCandidatePairId),
+  )?.selectedCandidatePairId;
+  // Firefox has no transport entry and marks the pair itself.
+  const pair =
+    byId(selected) ??
+    entries.find(
+      (entry) => entry.type === "candidate-pair" && entry.selected === true,
+    );
+  const local = byId(pair?.localCandidateId);
+  const remote = byId(pair?.remoteCandidateId);
+  if (!pair || !isString(local?.candidateType)) {
+    return undefined;
+  }
+  const ours = local.candidateType;
+  const theirs = isString(remote?.candidateType)
+    ? remote.candidateType
+    : "unknown";
+  const sameNetwork =
+    (ours === "host" && theirs === "host") ||
+    (isString(remote?.address) && PRIVATE_IPV4.test(remote.address));
+  return {
+    route:
+      ours === "relay" || theirs === "relay"
+        ? "relay"
+        : sameNetwork
+          ? "local"
+          : "internet",
+    ours,
+    theirs,
+    protocol: isString(local.protocol) ? local.protocol : undefined,
+    network: isString(local.networkType) ? local.networkType : undefined,
+    roundTripMs: isNumber(pair.currentRoundTripTime)
+      ? pair.currentRoundTripTime * MS_PER_SECOND
+      : undefined,
+  };
+};
+
+/** The route the open connection is using; undefined while there is none. */
+export const readConnectionPath = async (): Promise<
+  ConnectionPath | undefined
+> => {
+  if (latestConnection?.connectionState !== "connected") {
+    return undefined;
+  }
+  try {
+    const report = await latestConnection.getStats();
+    const stats: unknown[] = [];
+    report.forEach((entry: unknown) => stats.push(entry));
+    return connectionPathFrom(stats);
+  } catch {
+    // Closed while it was being read.
+    return undefined;
+  }
+};
+
 /**
  * RTCPeerConnection that records into `attempts`. Built on demand, since the
  * class it extends does not exist where the tests run.
@@ -184,6 +262,7 @@ const recordingPeerConnection = (): typeof RTCPeerConnection =>
           attempts.shift();
         }
       }
+      rememberConnection(this);
       this.attempt.remote.push(...sdpCandidates(description.sdp));
       return super.setRemoteDescription(description);
     }
@@ -367,6 +446,7 @@ export const createRemoteClient = ({
       lastFrame,
       lastScan,
     }),
+    path: readConnectionPath,
     report: (stages) => {
       lastScan = stages;
     },

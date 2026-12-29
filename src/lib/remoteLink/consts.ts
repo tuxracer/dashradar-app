@@ -25,6 +25,9 @@ export const ACTION_ERROR_KINDS: readonly string[] = [
   "rejected",
 ];
 
+/** A connection's stats report its round trip in seconds. */
+export const MS_PER_SECOND = 1_000;
+
 /** Connection attempts remembered for the details screen; the link retries all drive. */
 export const ICE_ATTEMPTS_KEPT = 20;
 

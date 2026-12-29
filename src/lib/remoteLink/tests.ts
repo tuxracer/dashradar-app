@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   candidateAddresses,
+  connectionPathFrom,
   privateAddress,
   remoteLinkStatus,
   summarizeCandidates,
@@ -122,5 +123,87 @@ describe("privateAddress", () => {
     expect(privateAddress(["172.217.4.1 host", "24.253.47.28 srflx"])).toBe(
       undefined,
     );
+  });
+});
+
+describe("connectionPathFrom", () => {
+  const stats = (
+    local: Record<string, unknown>,
+    remote: Record<string, unknown>,
+    pair: Record<string, unknown> = {},
+  ) => [
+    { id: "T", type: "transport", selectedCandidatePairId: "P" },
+    // A pair that was tried and not chosen must not be read.
+    {
+      id: "X",
+      type: "candidate-pair",
+      localCandidateId: "L",
+      remoteCandidateId: "R2",
+      currentRoundTripTime: 9,
+    },
+    {
+      id: "P",
+      type: "candidate-pair",
+      localCandidateId: "L",
+      remoteCandidateId: "R",
+      ...pair,
+    },
+    { id: "L", type: "local-candidate", protocol: "udp", ...local },
+    { id: "R", type: "remote-candidate", ...remote },
+    { id: "R2", type: "remote-candidate", candidateType: "relay" },
+  ];
+
+  it("reads the selected pair, with its round trip in milliseconds", () => {
+    expect(
+      connectionPathFrom(
+        stats(
+          { candidateType: "srflx", networkType: "cellular" },
+          { candidateType: "srflx", address: "203.0.113.9" },
+          { currentRoundTripTime: 0.062 },
+        ),
+      ),
+    ).toEqual({
+      route: "internet",
+      ours: "srflx",
+      theirs: "srflx",
+      protocol: "udp",
+      network: "cellular",
+      roundTripMs: 62,
+    });
+  });
+
+  it("calls two own addresses, or a private far address, the same network", () => {
+    expect(
+      connectionPathFrom(
+        stats({ candidateType: "host" }, { candidateType: "host" }),
+      )?.route,
+    ).toBe("local");
+    expect(
+      connectionPathFrom(
+        stats(
+          { candidateType: "host" },
+          { candidateType: "prflx", address: "192.168.1.20" },
+        ),
+      )?.route,
+    ).toBe("local");
+  });
+
+  it("calls a relay at either end relayed", () => {
+    expect(
+      connectionPathFrom(
+        stats({ candidateType: "relay" }, { candidateType: "host" }),
+      )?.route,
+    ).toBe("relay");
+  });
+
+  it("falls back to a pair marked selected, and reports nothing without one", () => {
+    const [, , pair, local, remote] = stats(
+      { candidateType: "host" },
+      { candidateType: "host" },
+      { selected: true },
+    );
+    expect(connectionPathFrom([pair, local, remote])?.route).toBe("local");
+    expect(connectionPathFrom([local, remote])).toBeUndefined();
+    expect(connectionPathFrom([])).toBeUndefined();
   });
 });
