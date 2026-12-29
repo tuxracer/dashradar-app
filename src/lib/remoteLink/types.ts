@@ -322,8 +322,18 @@ export type RemoteClient = {
   setStream: (stream: MediaStream | undefined) => void;
   /** Whether full-view scans are answered from a video stream instead of sent frames. */
   setVideoMode: (on: boolean) => void;
+  /**
+   * Whether video mode is on. While it is, a full-height square is never sent
+   * as a picture: it is answered from the stream or scanned on this device.
+   */
+  videoMode: () => boolean;
   /** Whether a scan of a full-height square can be answered from the stream right now. */
   streaming: () => boolean;
+  /**
+   * Ask the host to keep scanning the full-height square centered here. What a
+   * scan does while the stream is not answering yet, so that it starts.
+   */
+  watch: (center: FramePoint | undefined, confidenceThreshold: number) => void;
   /**
    * The host's next result for the full-height square centered here. Rejects
    * when none comes in time, after which `streaming` is false until one does.

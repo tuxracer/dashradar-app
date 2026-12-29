@@ -733,8 +733,8 @@ export const createRemoteClient = ({
       watched.clear();
     }
     joined.sent = wanted;
-    // Not until the host's first result: until then frames go as pictures,
-    // which is also how the host learns which squares to scan.
+    // Not until the host's first result. Until then full-view scans run on
+    // this device, each one telling the host which square to start on.
     videoHealthy = false;
     if (!wanted) {
       return;
@@ -805,7 +805,13 @@ export const createRemoteClient = ({
       videoMode = on;
       syncStream();
     },
+    videoMode: () => videoMode,
     streaming: () => session?.sent !== undefined && videoHealthy,
+    watch: (center, confidenceThreshold) => {
+      if (session?.sent) {
+        noteWatch(center, confidenceThreshold);
+      }
+    },
     latest: async (center, confidenceThreshold) => {
       const joined = session;
       if (!joined?.sent) {
@@ -820,8 +826,8 @@ export const createRemoteClient = ({
         }
         return result;
       } catch (error) {
-        // The stream stopped answering. Frames go as pictures until it speaks
-        // again, and the watch is repeated in case the host never heard it.
+        // The stream stopped answering. Scans run on this device until it
+        // speaks again, and the watch is repeated in case the host never heard.
         joined.failedScans += 1;
         videoHealthy = false;
         sendWatch();
@@ -861,11 +867,6 @@ export const createRemoteClient = ({
       const host = sentIn?.host;
       if (!sentIn || host === undefined) {
         throw new RemoteScanError("NO_HOST");
-      }
-      // A full-height square sent as a picture while the stream is not
-      // answering still goes on the host's list, which is what starts it.
-      if (sentIn.sent && meta.side === undefined) {
-        noteWatch(meta.center, meta.confidenceThreshold);
       }
       try {
         // As bytes, which Trystero frames without the wait a Blob costs it, so

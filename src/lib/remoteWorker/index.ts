@@ -79,6 +79,13 @@ export const createRemoteWorker = ({
     let reply: RemoteScanReply | undefined;
     let sceneDelta: number | undefined;
     let sent: Omit<RemoteScanStages, "host" | "model" | "finishMs"> | undefined;
+    // Video mode never sends a full-height square as a picture. Until the
+    // stream is answering, the scan runs here, and asks the host to start.
+    if (side === undefined && client.videoMode() && !client.streaming()) {
+      client.watch(center, request.confidenceThreshold);
+      local.postMessage(request, [frame]);
+      return;
+    }
     try {
       if (side === undefined && client.streaming()) {
         // A full-height square in video mode: the host is already scanning the

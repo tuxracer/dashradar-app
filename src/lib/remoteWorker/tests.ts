@@ -58,7 +58,9 @@ const setup = ({ ready = true }: { ready?: boolean } = {}) => {
     report: vi.fn<RemoteClient["report"]>(),
     setStream: vi.fn(),
     setVideoMode: vi.fn(),
+    videoMode: vi.fn(() => false),
     streaming: vi.fn(() => false),
+    watch: vi.fn(),
     latest: vi.fn<RemoteClient["latest"]>(() =>
       Promise.resolve({
         ...replyWith(),
@@ -181,6 +183,7 @@ describe("createRemoteWorker", () => {
 
   it("answers a full-height square from the video stream, sending nothing", async () => {
     const { detect, client, codec, replies } = setup();
+    client.videoMode.mockReturnValue(true);
     client.streaming.mockReturnValue(true);
     const center = { x: 0.25, y: 0.5 };
     const { frame } = detect({ center });
@@ -199,8 +202,21 @@ describe("createRemoteWorker", () => {
     expect(frame.close).toHaveBeenCalled();
   });
 
+  it("scans a full-height square here, never as a picture, until the stream answers", async () => {
+    const { detect, client, local } = setup();
+    client.videoMode.mockReturnValue(true);
+    const center = { x: 0.75, y: 0.5 };
+    const request = detect({ center });
+    await settle();
+    expect(client.scan).not.toHaveBeenCalled();
+    expect(client.latest).not.toHaveBeenCalled();
+    expect(client.watch).toHaveBeenCalledWith(center, 0.5);
+    expect(local.postMessage).toHaveBeenCalledWith(request, [request.frame]);
+  });
+
   it("still sends a closer look as a picture while video is streaming", async () => {
     const { detect, client } = setup();
+    client.videoMode.mockReturnValue(true);
     client.streaming.mockReturnValue(true);
     detect({ side: 700 });
     await settle();
@@ -210,6 +226,7 @@ describe("createRemoteWorker", () => {
 
   it("scans a frame here when the video stream does not answer it", async () => {
     const { detect, client, local, replies } = setup();
+    client.videoMode.mockReturnValue(true);
     client.streaming.mockReturnValue(true);
     client.latest.mockRejectedValueOnce(new Error("NO_VIDEO"));
     const request = detect();

@@ -85,12 +85,12 @@ How it works:
 
 A closer look at a sighting still goes as a picture. It needs the camera's full-resolution pixels, which the shrunken video does not carry.
 
-If the stream stops answering, the phone goes back to sending pictures by itself, and returns to video when results arrive again. Until the computer's first result, frames also go as pictures.
+In video mode the full view is never sent as pictures. Until the computer's first result arrives, and whenever the stream stops answering, the phone scans the full view itself, and goes back to the computer's results as soon as they resume.
 
 Things to know about video mode:
 
 - The picture is compressed harder than the JPEGs are, most of all when the whole view is moving. What that does to detections of distant vehicles has not been measured.
-- The encoder is told to drop frames before it shrinks the picture when the connection is short, because a scan needs every pixel and can do without a frame. If the picture does arrive smaller than 512 pixels on its short edge, the computer refuses to scan it.
+- The encoder is told to drop frames before it shrinks the picture when the connection is short, because a scan needs every pixel and can do without a frame. If the picture does arrive smaller than 512 pixels on its short edge, the computer refuses to scan it and the phone scans for itself.
 - The phone uploads the whole camera view continuously, not only the squares it would have sent, and keeps doing so while the settings screen is open.
 - The host page shows the video it is receiving, its size, frame rate and bitrate, and how many scans a second it is getting. The phone's screen shows what it is sending and whether the encoder is being held back.
 
