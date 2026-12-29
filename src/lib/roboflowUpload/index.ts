@@ -310,12 +310,6 @@ export const drawnLooks = (
   }));
 };
 
-/** A square of a picture brought in from outside, as a scan would read it. */
-export type ImportSquare = DrawnLook & {
-  /** Where the square sits, as fractions of the whole picture. */
-  outline: NormalizedBox;
-};
-
 /**
  * The squares a picture that did not come from the camera is sent as. Each is
  * the picture's whole short edge, which is what a scan reads of a camera
@@ -326,7 +320,7 @@ export type ImportSquare = DrawnLook & {
 export const importSquares = (
   boxes: readonly NormalizedBox[],
   size: { width: number; height: number },
-): ImportSquare[] => {
+): DrawnLook[] => {
   const short = Math.min(size.width, size.height);
   const wide = size.width >= size.height;
   const long = wide ? size.width : size.height;
@@ -352,21 +346,7 @@ export const importSquares = (
     const center = wide ? { x: along, y: 0.5 } : { x: 0.5, y: along };
     const region = centerCropRegion(size.width, size.height, center, short);
     const shown = boxesWithin(boxes, size, region);
-    return shown.length > 0
-      ? [
-          {
-            center,
-            side: short,
-            boxes: shown,
-            outline: {
-              xmin: region.sx / size.width,
-              ymin: region.sy / size.height,
-              xmax: (region.sx + region.side) / size.width,
-              ymax: (region.sy + region.side) / size.height,
-            },
-          },
-        ]
-      : [];
+    return shown.length > 0 ? [{ center, side: short, boxes: shown }] : [];
   });
 };
 

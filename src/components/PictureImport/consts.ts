@@ -1,8 +1,18 @@
 import type { UploadFailure } from "@/lib/roboflowUpload";
 
-/** What the drawing screen over a dropped picture asks for. */
+/** What the first step asks of a picture that is not square. */
+export const IMPORT_FRAME_HINT =
+  "Only the bright square is kept, the way the camera reads one square of its view. Tap or drag to move it.";
+
+/**
+ * How far a picture's shape may be from square and still skip that step, as a
+ * fraction of its height.
+ */
+export const IMPORT_SQUARE_TOLERANCE = 0.01;
+
+/** What the drawing screen over the kept square asks for. */
 export const IMPORT_HINT =
-  "Drag a box around each patrol vehicle. Only the white square uploads.";
+  "Drag a box around each patrol vehicle. Delete any box that is not one.";
 
 /** What that screen says instead once an upload has failed. */
 export const IMPORT_FAILURE_HINT: Record<UploadFailure, string> = {
@@ -15,3 +25,14 @@ export const IMPORT_FAILURE_HINT: Record<UploadFailure, string> = {
 
 /** What the screen reads while the detector looks the picture over first. */
 export const IMPORT_SCANNING_TEXT = "LOOKING FOR VEHICLES";
+
+/** How long the wave takes to cross the picture once while it is being read. */
+export const IMPORT_WAVE_MS = 1_200;
+
+/** What the drawing screen says once the detector has boxed something. */
+export const IMPORT_FOUND_HINT =
+  "These are what the detector found. Fix or delete any that are wrong, draw what it missed, then upload.";
+
+/** What it says when the detector boxed nothing. */
+export const IMPORT_NONE_HINT =
+  "The detector found nothing. Drag a box around each patrol vehicle, then upload.";

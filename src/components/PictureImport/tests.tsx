@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PictureImport } from "@/components/PictureImport";
+import { PictureImport, squareSlide } from "@/components/PictureImport";
 import { SampleUploadProvider } from "@/context/SampleUploadContext";
 import { SettingsProvider, STORAGE_KEY } from "@/context/SettingsContext";
 import { createRoboflowUploader } from "@/lib/roboflowUpload";
@@ -46,6 +46,7 @@ const renderImport = ({
           file={FILE}
           onClose={onClose}
           scan={async () => [...(await found)]}
+          cut={async (picture) => picture}
         />
       </SampleUploadProvider>
     </SettingsProvider>,
@@ -54,7 +55,24 @@ const renderImport = ({
 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   window.localStorage.clear();
+});
+
+describe("squareSlide", () => {
+  it("centers the square on the point", () => {
+    expect(squareSlide(0.5, 0.5)).toBeCloseTo(0.5);
+    expect(squareSlide(0.4, 0.5)).toBeCloseTo(0.3);
+  });
+
+  it("stops the square at either end of the picture", () => {
+    expect(squareSlide(0.05, 0.5)).toBe(0);
+    expect(squareSlide(0.99, 0.5)).toBe(1);
+  });
+
+  it("has nowhere to slide a square as long as the picture", () => {
+    expect(squareSlide(0.7, 1)).toBe(0);
+  });
 });
 
 describe("PictureImport", () => {
@@ -85,5 +103,30 @@ describe("PictureImport", () => {
     fireEvent.click(await screen.findByTestId("box-editor-save"));
     expect(await screen.findByText(/API key/)).toBeDefined();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks which square to keep of a picture that is not square", async () => {
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ width: 2_000, height: 1_000, close: () => {} })),
+    );
+    renderImport();
+    const square = await screen.findByTestId("picture-import-square");
+    // Half the picture's width, starting from its middle.
+    expect(square.style.width).toBe("50%");
+    expect(square.style.left).toBe("25%");
+    expect(screen.queryByTestId("box-editor")).toBeNull();
+    fireEvent.click(screen.getByTestId("picture-import-frame-next"));
+    expect(await screen.findByTestId("box-editor")).toBeDefined();
+  });
+
+  it("skips that step for a picture that is square already", async () => {
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ width: 800, height: 800, close: () => {} })),
+    );
+    renderImport();
+    expect(await screen.findByTestId("box-editor")).toBeDefined();
+    expect(screen.queryByTestId("picture-import-frame")).toBeNull();
   });
 });
