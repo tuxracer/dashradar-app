@@ -75,6 +75,7 @@ import {
   PACING_REST_RAMP_MS,
   PACING_REST_RATIO,
   PACING_REST_RATIO_MAX,
+  REMOTE_MIN_FRAME_INTERVAL_MS,
   SCENE_GATE_MAX_SKIP_MS,
   SW_CONTROL_TIMEOUT_MS,
   WORKER_LOAD_TIMEOUT_MS,
@@ -103,8 +104,20 @@ export * from "./types";
  * a floor for fast devices, a rest proportional to the round trip for the rest.
  * The multiple climbs past PACING_REST_RAMP_MS, so a throttling phone sheds load
  * instead of stretching the same load out at a constant duty cycle.
+ *
+ * A scan a paired computer ran is exempt from both, since they ration this
+ * device's GPU and it did none of the work. It keeps only a short floor.
  */
-export const pacingDelay = (roundTripMs: number): PacingDecision => {
+export const pacingDelay = (
+  roundTripMs: number,
+  remote = false,
+): PacingDecision => {
+  if (remote) {
+    return {
+      delayMs: Math.max(0, REMOTE_MIN_FRAME_INTERVAL_MS - roundTripMs),
+      rule: "remote",
+    };
+  }
   const floorDelay = Math.max(0, MIN_FRAME_INTERVAL_MS - roundTripMs);
   const ratio = Math.min(
     PACING_REST_RATIO_MAX,
@@ -558,7 +571,7 @@ export const createDetectionEngine = ({
    * collapses the delay to 0 but still reports the rule that would have applied.
    */
   const paceDelay = (elapsedSincePostMs: number): number => {
-    const { delayMs, rule } = pacingDelay(elapsedSincePostMs);
+    const { delayMs, rule } = pacingDelay(elapsedSincePostMs, debug.remote);
     const delay = settings$.value.throttled ? delayMs : 0;
     debug = { ...debug, pacingDelayMs: delay, pacingRule: rule };
     return delay;
@@ -758,6 +771,7 @@ export const createDetectionEngine = ({
           ...debug,
           scanIntervalMs: closeScanInterval(performance.now()),
           sceneDelta: message.delta,
+          remote: message.remote ?? false,
           scanSkips: debug.scanSkips + 1,
           skipsTotal: debug.skipsTotal + 1,
         };
@@ -880,6 +894,7 @@ export const createDetectionEngine = ({
           filteredCount: result.detections.length,
           shownCount: result.tracked.length,
           view: frame?.view.kind ?? "wide",
+          remote: message.remote ?? false,
           // Owned by the pump's retry loop, so a result never erases a streak.
           captureFailures: debug.captureFailures,
           // Carried for one line; paceDelay writes this frame's own decision.

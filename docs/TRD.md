@@ -80,6 +80,20 @@ A look takes a scan's turn instead of adding one, so the GPU's busy share is unc
 
 **The wake lock has to be bought with a tap.** WebKit grants one only to a request made from inside a user gesture, and grants gesture-less ones afterwards only because such a request already landed on the document. The engine asks when scanning starts, several awaits past the tap that set the app going, so on iOS the lock was refused and stayed refused for the life of the page while Chrome, which has no such rule, granted it. Two paths cover it now. Each tap on the way to scanning spends a throwaway request to win the permission, and a refused lock waits for the driver's next touch of the screen and asks again, which is the only route left on a returning launch that shows neither the intro nor the permission ask. A grant that follows a refusal is reported under its own tag, so a session that recovered does not read as one that scanned with the screen free to sleep.
 
+### Remote scanning (prototype)
+
+A developer-only mode that has a computer run the model in place of the phone. Opening the app at `/#host` on the computer shows a pairing QR code; the phone scans it, confirms, and from then on sends each scan's 512x512 square to the host as a JPEG and gets the detections back. The phone still owns the camera, the sweep, the second look, and the scene gate, so nothing about what is scanned changes, only where the model runs.
+
+The two sides meet through [Trystero](https://trystero.dev/), which uses public relays to introduce them and then carries everything over a direct WebRTC data channel. The pairing's secret encrypts the introduction. There is no TURN relay configured, so a network that blocks direct connections leaves the phone scanning locally.
+
+On the phone this sits in front of the worker (`src/lib/remoteWorker`), so the engine still sees one worker answering one frame at a time. Three properties matter:
+
+- **The local worker still loads the model.** A frame the host does not answer within `REMOTE_SCAN_TIMEOUT_MS` is handed to it, so a dropped link costs one slow scan and never a missed one.
+- **Replies from the host are marked `remote`, and pacing reads that.** The floor and rest exist for the phone's GPU, which a remote scan did not use, so those replies wait only `REMOTE_MIN_FRAME_INTERVAL_MS`. The next local reply is paced as usual.
+- **Frames leave the device, so it is gated.** A pairing link asks before it is accepted, the link is only joined while developer options are on, and the status bar says REMOTE or LOCAL for the last frame answered.
+
+The heat and data cost of capturing, encoding, and uploading several frames a second on a dash-mounted phone is unmeasured.
+
 ## 6. Worker protocol
 
 Both directions are validated by type guards; a malformed message is ignored rather than crashing either side.

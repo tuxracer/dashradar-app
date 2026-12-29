@@ -46,6 +46,11 @@ export type DetectionContextValue = DetectionSnapshot & {
    * performs.
    */
   activeModel: DetectionModel;
+  /**
+   * Whether frames may go to a paired computer: a pairing exists and developer
+   * options are on. Says nothing about whether that computer is reachable.
+   */
+  remotePaired: boolean;
   /** Attach the camera's video element; detection runs while one is attached. */
   attachVideo: (video: HTMLVideoElement) => void;
   /** Detach the video element, stopping detection. */

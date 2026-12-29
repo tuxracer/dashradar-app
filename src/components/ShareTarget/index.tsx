@@ -10,7 +10,7 @@ const CORNER_GLOW = "drop-shadow-[0_0_6px_rgba(255,179,64,0.8)]";
  * reads as a target the instrument has acquired rather than a white sticker
  * pasted onto a dark panel.
  */
-const LockedTarget = ({ children }: { children: React.ReactNode }) => (
+export const LockedTarget = ({ children }: { children: React.ReactNode }) => (
   <div className="relative animate-scope-in motion-reduce:animate-none">
     {children}
     <span

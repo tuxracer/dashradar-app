@@ -140,7 +140,7 @@ export type WorkerRequest =
     };
 
 /** Whether a value carries usable pixel dimensions for a captured frame. */
-const isFrameSize = (
+export const isFrameSize = (
   value: unknown,
 ): value is { width: number; height: number } =>
   isPlainObject(value) &&
@@ -149,7 +149,7 @@ const isFrameSize = (
   value.width > 0 &&
   value.height > 0;
 
-const isFramePoint = (value: unknown): value is FramePoint =>
+export const isFramePoint = (value: unknown): value is FramePoint =>
   isPlainObject(value) && isNumber(value.x) && isNumber(value.y);
 
 export const isWorkerRequest = (value: unknown): value is WorkerRequest => {
@@ -197,7 +197,7 @@ export type FrameTiming = {
   decodeMs: number;
 };
 
-const isFrameTiming = (value: unknown): value is FrameTiming => {
+export const isFrameTiming = (value: unknown): value is FrameTiming => {
   return (
     isPlainObject(value) &&
     isNumber(value.preprocessMs) &&
@@ -323,6 +323,12 @@ export type WorkerResponse =
        * as well as skips, so the threshold can be read from both sides.
        */
       sceneDelta?: number;
+      /**
+       * Set when a paired computer ran the model, not this device. Pacing reads
+       * it: the rest between scans exists for this device's GPU, which a remote
+       * scan never touched.
+       */
+      remote?: boolean;
     }
   /**
    * The frame was close enough to the last one scanned that the model did not
@@ -335,6 +341,8 @@ export type WorkerResponse =
       gateMs: number;
       delta: number;
       wasmHeapBytes?: number;
+      /** Set when the frame was headed for a paired computer; see `detections`. */
+      remote?: boolean;
     }
   /** Sent once per profiled session, after its first scans. */
   | { type: "operation-profile"; profile: OperationProfile }
@@ -383,7 +391,8 @@ export const isWorkerResponse = (value: unknown): value is WorkerResponse => {
         (value.frame === undefined ||
           (typeof Blob !== "undefined" && value.frame instanceof Blob)) &&
         (value.sceneDelta === undefined || isNumber(value.sceneDelta)) &&
-        (value.wasmHeapBytes === undefined || isNumber(value.wasmHeapBytes))
+        (value.wasmHeapBytes === undefined || isNumber(value.wasmHeapBytes)) &&
+        (value.remote === undefined || isBoolean(value.remote))
       );
     case "operation-profile":
       return isOperationProfile(value.profile);
@@ -391,7 +400,8 @@ export const isWorkerResponse = (value: unknown): value is WorkerResponse => {
       return (
         isNumber(value.gateMs) &&
         isNumber(value.delta) &&
-        (value.wasmHeapBytes === undefined || isNumber(value.wasmHeapBytes))
+        (value.wasmHeapBytes === undefined || isNumber(value.wasmHeapBytes)) &&
+        (value.remote === undefined || isBoolean(value.remote))
       );
     case "worker-error":
       return (

@@ -35,6 +35,14 @@ export const PACING_REST_RATIO_MAX = 3;
 export const MAX_FRAME_INTERVAL_MS = 5_000;
 
 /**
+ * Floor on the interval between captures while a paired computer is running the
+ * model. This device's GPU is idle then, so the usual floor and rest do not
+ * apply, but each scan still costs it a capture, a JPEG encode, and an upload.
+ * Unmeasured on a dash-mounted phone; treat lowering it as a thermal change.
+ */
+export const REMOTE_MIN_FRAME_INTERVAL_MS = 100;
+
+/**
  * Longest the gate may go without the model running. A miscalibrated threshold
  * and a frozen camera both look exactly like a still scene from inside the app,
  * so the gate is not trusted to be its own backstop.
@@ -57,6 +65,7 @@ export const INITIAL_DEBUG: DebugSnapshot = {
   pacingDelayMs: 0,
   pacingRule: "floor",
   view: "wide",
+  remote: false,
   sceneDelta: 0,
   scanSkips: 0,
   scansTotal: 0,

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { track } from "@vercel/analytics";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -8,6 +8,7 @@ import { useSampleUpload } from "@/context/SampleUploadContext";
 import type { SampleUploadContextValue } from "@/context/SampleUploadContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useVideoSource } from "@/context/VideoSourceContext";
+import { clearPairing, loadPairing } from "@/lib/remotePairing";
 import { resetAppData } from "@/lib/resetAppData";
 import { SCENE_FOV_DEG_MAX, SCENE_FOV_DEG_MIN } from "@/lib/scenePlacement";
 import { DEVELOPER_OPTIONS_OFF } from "@/lib/settingsStore";
@@ -36,6 +37,12 @@ const handleReset = () => {
   // only thing separating a fresh install from a wiped one in the funnel.
   track("reset");
   void resetAppData().finally(() => window.location.reload());
+};
+
+/** Forget the paired computer. The link is pinned at startup, so reload. */
+const handleUnpair = () => {
+  clearPairing();
+  window.location.reload();
 };
 
 /** Where the Roboflow uploads stand, as one line under the fields. */
@@ -132,6 +139,8 @@ export const DeveloperScreen = ({
     toggleProfileOperations,
   } = useSettings();
   const upload = useSampleUpload();
+  // Read once: unpairing reloads the page, and pairing arrives as a page load.
+  const [remotePaired] = useState(() => loadPairing() !== undefined);
   const { source, setVideoFile, clearVideoFile } = useVideoSource();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -526,6 +535,32 @@ export const DeveloperScreen = ({
               event.target.value = "";
             }}
           />
+        </div>
+      ),
+    },
+    {
+      key: "remoteScan",
+      row: (
+        <div className="flex min-h-16 items-center justify-between gap-6 py-4">
+          <span className="flex flex-col gap-1">
+            <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+              Remote scanning
+            </span>
+            <span className="text-sm font-medium text-white/45">
+              {remotePaired
+                ? "Sends frames to the paired computer to scan."
+                : "Open dashradar.app/#host on a computer to pair."}
+            </span>
+          </span>
+          {remotePaired && (
+            <button
+              type="button"
+              onClick={handleUnpair}
+              className="min-h-12 shrink-0 rounded-lg border border-white/25 px-4 text-sm font-semibold tracking-[0.06em] text-white/90"
+            >
+              UNPAIR
+            </button>
+          )}
         </div>
       ),
     },

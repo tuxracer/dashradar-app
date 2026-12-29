@@ -19,6 +19,8 @@ import {
 import { ModelLoadScreen } from "@/components/ModelLoadScreen";
 import { RadarBackdrop } from "@/components/RadarBackdrop";
 import { RadarDetectorScreen } from "@/components/RadarDetectorScreen";
+import { HostScreen } from "@/components/HostScreen";
+import { RemoteIndicator } from "@/components/RemoteIndicator";
 import { RoundTripIndicator } from "@/components/RoundTripIndicator";
 import { RecordingIndicator } from "@/components/RecordingIndicator";
 import { ResolutionIndicator } from "@/components/ResolutionIndicator";
@@ -44,6 +46,7 @@ import type { CameraError, CameraFeedEvent } from "@/lib/camera";
 import type { Size } from "@/lib/detection";
 import { DEFAULT_MODEL } from "@/lib/detectionModels";
 import { isDesktopDevice } from "@/lib/deviceType";
+import { isHostMode } from "@/lib/remotePairing";
 import { contactDirection, hudScore, hudSignal } from "@/lib/radarSignal";
 import {
   UPDATE_CHECK_TIMEOUT_MS,
@@ -82,6 +85,7 @@ const RadarScreen = () => {
     scan,
     attachVideo,
     activeModel,
+    remotePaired,
     loadedClasses,
     allowModelLoad,
     subscribeModelFrame,
@@ -405,6 +409,7 @@ const RadarScreen = () => {
       <StatusBar
         center={
           recordingShown ||
+          remotePaired ||
           roundTripIndicator ||
           scanIntervalIndicator ||
           resolutionIndicator ? (
@@ -413,6 +418,7 @@ const RadarScreen = () => {
                 status={recorderStatus}
                 onOpen={openRecording}
               />
+              {remotePaired && <RemoteIndicator getDebug={getDebugSnapshot} />}
               {roundTripIndicator && (
                 <RoundTripIndicator getDebug={getDebugSnapshot} />
               )}
@@ -443,6 +449,10 @@ const RadarScreen = () => {
 };
 
 const App = () => {
+  // Host mode is a different page: no camera, no detector UI, no settings.
+  if (isHostMode()) {
+    return <HostScreen />;
+  }
   return (
     <SettingsProvider>
       {/* A phone downloads the weights under the intro someone is still reading,

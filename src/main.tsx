@@ -8,6 +8,7 @@ import { Analytics } from "@vercel/analytics/react";
 import { isTrackingOptedOut } from "privacy-signals";
 import { trackAppUpdate } from "@/lib/appUpdate";
 import { trackPwaInstall } from "@/lib/pwaInstall";
+import { acceptPairingFromUrl, reloadOnRemoteHash } from "@/lib/remotePairing";
 import { requestPersistentStorage } from "@/lib/serviceWorker";
 // The unqualified entrypoints, never the per-subset ones: these carry a
 // `unicode-range` so the browser downloads only the subset a glyph needs, while
@@ -23,6 +24,9 @@ registerSW();
 requestPersistentStorage();
 trackPwaInstall();
 trackAppUpdate();
+// Before the first render, which reads the pairing once and pins it.
+acceptPairingFromUrl();
+reloadOnRemoteHash();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

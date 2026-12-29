@@ -1,0 +1,18 @@
+/** Names this app's rooms apart from every other app on the public relays. */
+export const REMOTE_APP_ID = "dashradar.app/remote-scan";
+
+/** Phone to host: which model the phone wants its frames read with. */
+export const HELLO_ACTION = "hello";
+
+/** Host to phone: whether that model is loaded and taking frames. */
+export const STATUS_ACTION = "status";
+
+/** Phone to host and back: one frame out, its detections in reply. */
+export const SCAN_ACTION = "scan";
+
+/**
+ * Longest a phone waits for a frame's answer before scanning it on its own GPU.
+ * The detector reads nothing while it waits, so this has to stay near the time
+ * a local scan takes, not near what a slow network could eventually deliver.
+ */
+export const REMOTE_SCAN_TIMEOUT_MS = 1_500;

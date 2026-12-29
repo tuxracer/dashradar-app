@@ -37,6 +37,7 @@ const debug: DebugSnapshot = {
   pacingDelayMs: 600,
   pacingRule: "rest",
   view: "wide",
+  remote: false,
   sceneDelta: 0.4,
   scanSkips: 0,
   scansTotal: 0,

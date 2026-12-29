@@ -1,0 +1,261 @@
+import { BehaviorSubject, skip } from "rxjs";
+import { SW_CONTROL_TIMEOUT_MS } from "@/lib/detectionEngine";
+import type { DetectionWorkerLike } from "@/lib/detectionEngine";
+import { reportableModelName } from "@/lib/detectionModels";
+import type { DetectionModel } from "@/lib/detectionModels";
+import {
+  HELLO_ACTION,
+  isRemoteHello,
+  isRemoteScanMeta,
+  joinPairedRoom,
+  modelKey,
+  SCAN_ACTION,
+  STATUS_ACTION,
+} from "@/lib/remoteLink";
+import type { RemoteHostStatus, RemoteScanReply } from "@/lib/remoteLink";
+import type { RemotePairing } from "@/lib/remotePairing";
+import { waitForServiceWorkerControl } from "@/lib/serviceWorker";
+import { DetectionError, isWorkerResponse } from "@/workers/detection/types";
+import { HOST_STATS_INTERVAL_MS, INITIAL_HOST_SNAPSHOT } from "./consts";
+import type { RemoteHost, RemoteHostSnapshot } from "./types";
+
+export * from "./consts";
+export type * from "./types";
+
+/** The bytes of a received frame, whichever binary shape the link delivers. */
+const frameBlob = (data: unknown): Blob | undefined => {
+  if (data instanceof Blob) {
+    return data;
+  }
+  if (data instanceof ArrayBuffer) {
+    return new Blob([data]);
+  }
+  if (ArrayBuffer.isView(data)) {
+    return new Blob([
+      new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice(),
+    ]);
+  }
+  return undefined;
+};
+
+/**
+ * The computer's side of a pairing: loads whichever model the phone asks for
+ * into the ordinary detection worker and answers each frame the phone sends
+ * with that worker's detections. It holds no camera and no pump; the phone
+ * decides what is scanned and when.
+ */
+export const createRemoteHost = ({
+  pairing,
+  createWorker,
+}: {
+  pairing: RemotePairing;
+  createWorker: () => DetectionWorkerLike;
+}): RemoteHost => {
+  const snapshot$ = new BehaviorSubject<RemoteHostSnapshot>(
+    INITIAL_HOST_SNAPSHOT,
+  );
+  const publish = (patch: Partial<RemoteHostSnapshot>) => {
+    snapshot$.next({ ...snapshot$.value, ...patch });
+  };
+
+  const start = () => {
+    let stopped = false;
+    const room = joinPairedRoom(pairing);
+    const hello = room.makeAction(HELLO_ACTION);
+    const status = room.makeAction<RemoteHostStatus>(STATUS_ACTION);
+    const scan = room.makeAction(SCAN_ACTION, { kind: "request" });
+
+    /** One loaded (or loading) model and the frames waiting on its worker. */
+    type Session = {
+      key: string;
+      worker: DetectionWorkerLike;
+      ready: boolean;
+      /** Oldest first: the worker answers frames in the order it was sent them. */
+      waiting: {
+        resolve: (reply: RemoteScanReply) => void;
+        reject: (error: Error) => void;
+      }[];
+    };
+    let session: Session | undefined;
+    let scans = 0;
+    let inferenceMs = 0;
+
+    const currentStatus = (): RemoteHostStatus => ({
+      ready: session?.ready ?? false,
+      model: session?.key,
+      error: snapshot$.value.error,
+    });
+    /** Tell one peer, or the whole room, where the model stands. */
+    const announce = (peerId?: string) => {
+      // Undeliverable means the peer left, and a new one is told when it asks.
+      status
+        .send(currentStatus(), peerId ? { target: peerId } : undefined)
+        .catch(() => undefined);
+    };
+
+    const endSession = (reason: DetectionError) => {
+      const ending = session;
+      session = undefined;
+      if (!ending) {
+        return;
+      }
+      ending.worker.terminate();
+      ending.waiting.splice(0).forEach(({ reject }) => {
+        reject(reason);
+      });
+    };
+
+    const loadModel = (model: DetectionModel) => {
+      endSession(new DetectionError("WORKER_CRASHED"));
+      const worker = createWorker();
+      const loading: Session = {
+        key: modelKey(model),
+        worker,
+        ready: false,
+        waiting: [],
+      };
+      session = loading;
+      publish({
+        model: "loading",
+        modelName: reportableModelName(model),
+        progress: undefined,
+        error: undefined,
+      });
+      const fail = (code: DetectionError["code"]) => {
+        if (session !== loading) {
+          return;
+        }
+        publish({ model: "error", error: code });
+        endSession(new DetectionError(code));
+        announce();
+      };
+      worker.onerror = () => {
+        fail("WORKER_CRASHED");
+      };
+      worker.onmessage = (event: MessageEvent) => {
+        const message: unknown = event.data;
+        if (session !== loading || !isWorkerResponse(message)) {
+          return;
+        }
+        switch (message.type) {
+          case "model-progress": {
+            const { loaded, total } = message.progress;
+            publish({ progress: total > 0 ? loaded / total : undefined });
+            break;
+          }
+          case "ready": {
+            loading.ready = true;
+            publish({ model: "ready", progress: undefined });
+            announce();
+            break;
+          }
+          case "detections": {
+            scans += 1;
+            inferenceMs = message.timing.inferenceMs;
+            loading.waiting.shift()?.resolve({
+              detections: message.detections,
+              timing: message.timing,
+            });
+            break;
+          }
+          case "worker-error": {
+            fail(message.code);
+            break;
+          }
+          default:
+            break;
+        }
+      };
+      worker.postMessage({ type: "probe" });
+      // In production a first visit's download is only cached once a service
+      // worker controls the page, as in the engine.
+      void (
+        import.meta.env.PROD
+          ? waitForServiceWorkerControl(SW_CONTROL_TIMEOUT_MS)
+          : Promise.resolve()
+      ).then(() => {
+        if (session === loading) {
+          worker.postMessage({ type: "load", model });
+        }
+      });
+    };
+
+    const countPeers = () => {
+      publish({ peers: Object.keys(room.getPeers()).length });
+    };
+    room.onPeerJoin(countPeers);
+    room.onPeerLeave(countPeers);
+
+    hello.onMessage((data, { peerId }) => {
+      if (!isRemoteHello(data)) {
+        return;
+      }
+      if (session?.key !== modelKey(data.model)) {
+        loadModel(data.model);
+      }
+      announce(peerId);
+    });
+
+    scan.onRequest(async (data, { metadata }) => {
+      const serving = session;
+      const jpeg = frameBlob(data);
+      if (!serving?.ready || !jpeg || !isRemoteScanMeta(metadata)) {
+        // The phone scans a refused frame itself.
+        throw new DetectionError("INFERENCE_FAILED");
+      }
+      const frame = await createImageBitmap(jpeg);
+      // The model may have been swapped or the host stopped while it decoded.
+      if (session !== serving) {
+        frame.close();
+        throw new DetectionError("INFERENCE_FAILED");
+      }
+      const reply = new Promise<RemoteScanReply>((resolve, reject) => {
+        serving.waiting.push({ resolve, reject });
+      });
+      serving.worker.postMessage(
+        {
+          type: "detect",
+          frame,
+          includeCrop: false,
+          includeFrame: false,
+          center: metadata.center,
+          side: metadata.side,
+          source: metadata.source,
+          confidenceThreshold: metadata.confidenceThreshold,
+          // The phone already ran the scene gate before spending the upload.
+          forceScan: true,
+        },
+        [frame],
+      );
+      return JSON.parse(JSON.stringify(await reply));
+    });
+
+    const stats = window.setInterval(() => {
+      if (scans !== snapshot$.value.scans) {
+        publish({ scans, inferenceMs });
+      }
+    }, HOST_STATS_INTERVAL_MS);
+
+    return () => {
+      if (stopped) {
+        return;
+      }
+      stopped = true;
+      window.clearInterval(stats);
+      endSession(new DetectionError("WORKER_CRASHED"));
+      void room.leave();
+      snapshot$.next(INITIAL_HOST_SNAPSHOT);
+    };
+  };
+
+  return {
+    getSnapshot: () => snapshot$.value,
+    subscribe: (onChange) => {
+      const subscription = snapshot$.pipe(skip(1)).subscribe(onChange);
+      return () => {
+        subscription.unsubscribe();
+      };
+    },
+    start,
+  };
+};

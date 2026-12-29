@@ -21,10 +21,11 @@ export type ModelProgress = { loadedBytes: number; totalBytes: number };
 
 /**
  * Which pacing rule set the delay before the next capture: the absolute floor
- * (fast devices), the proportional rest (slower ones), or the ceiling that stops
- * the ramp spacing scans further apart than the detector stays useful at.
+ * (fast devices), the proportional rest (slower ones), the ceiling that stops
+ * the ramp spacing scans further apart than the detector stays useful at, or
+ * the short floor that applies when a paired computer ran the scan.
  */
-export type PacingRule = "floor" | "rest" | "capped";
+export type PacingRule = "floor" | "rest" | "capped" | "remote";
 
 /** The delay before the next capture, and which rule produced it. */
 export type PacingDecision = {
@@ -66,6 +67,8 @@ export type DebugSnapshot = {
   pacingRule: PacingRule;
   /** Which kind of square the scan read. */
   view: ScanViewKind;
+  /** Whether the last frame was answered by a paired computer, not this device. */
+  remote: boolean;
   /**
    * Largest per-tile luma shift the gate measured on the last frame, skip or
    * scan. The number the threshold is tuned against: something still reads the

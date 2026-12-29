@@ -41,6 +41,7 @@ export const DEVELOPER_GROUPS: readonly {
       "fourKStream",
       "sceneChangeGate",
       "throttleInference",
+      "remoteScan",
     ],
   },
   {

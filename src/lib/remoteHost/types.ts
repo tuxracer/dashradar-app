@@ -1,0 +1,28 @@
+import type { DetectionErrorCode } from "@/workers/detection/types";
+
+/** idle: no phone has asked for a model yet. */
+export type RemoteHostModelStatus = "idle" | "loading" | "ready" | "error";
+
+/** What a host shows about itself, replaced wholesale on change. */
+export type RemoteHostSnapshot = {
+  /** Peers in the room, which is one while a phone is connected. */
+  peers: number;
+  model: RemoteHostModelStatus;
+  /** The model the phone asked for, as reported anywhere a model is named. */
+  modelName: string | undefined;
+  /** Download progress from 0 to 1, while the weights are streaming. */
+  progress: number | undefined;
+  error: DetectionErrorCode | undefined;
+  /** Frames answered since the page loaded. */
+  scans: number;
+  /** The model's time on the last frame, in milliseconds. */
+  inferenceMs: number;
+};
+
+/** The computer's side of a pairing, inert until started. */
+export type RemoteHost = {
+  getSnapshot: () => RemoteHostSnapshot;
+  subscribe: (onChange: () => void) => () => void;
+  /** Join the room and serve frames; the returned function stops both. */
+  start: () => () => void;
+};

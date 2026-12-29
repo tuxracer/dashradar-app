@@ -14,6 +14,11 @@ import { useSettings } from "@/context/SettingsContext";
 import { createDetectionEngine } from "@/lib/detectionEngine";
 import type { DetectionWorkerLike } from "@/lib/detectionEngine";
 import { reportableModelName, resolveModels } from "@/lib/detectionModels";
+import { createDetectionWorker } from "@/lib/detectionWorker";
+import { createFrameCodec } from "@/lib/remoteFrameCodec";
+import { createRemoteClient } from "@/lib/remoteLink";
+import { loadPairing } from "@/lib/remotePairing";
+import { createRemoteWorker } from "@/lib/remoteWorker";
 import { sweepViews } from "@/lib/scanPlanner";
 import { createDetectionSaver, encodeVideoFrame } from "@/lib/detectionSaver";
 import { createDetectionTelemetry } from "@/lib/detectionTelemetry";
@@ -32,13 +37,6 @@ export const useDetection = (): DetectionContextValue => {
     throw new Error("useDetection must be used within a DetectionProvider");
   }
   return value;
-};
-
-const createDetectionWorker = (): DetectionWorkerLike => {
-  return new Worker(
-    new URL("../../workers/detection/index.ts", import.meta.url),
-    { type: "module" },
-  );
 };
 
 type DetectionProviderProps = {
@@ -77,6 +75,7 @@ export const DetectionProvider = ({
     settingsOpen,
     viewMode,
     voting,
+    developerOptions,
   } = useSettings();
   // Pinned at mount, not tracked: a model change applies by reloading the page,
   // so a selection changed underneath a live session must not reach it. The pin
@@ -97,19 +96,46 @@ export const DetectionProvider = ({
   const [detectionSaver] = useState(() =>
     createDetectionSaver({ upload: acceptUpload }),
   );
-  const [engine] = useState(() =>
+  // The paired computer, if a pairing link was accepted. Pinned at mount like
+  // the model: pairing and unpairing both apply by reloading the page.
+  const [remoteClient] = useState(() => {
+    const pairing = loadPairing();
+    return pairing
+      ? createRemoteClient({ pairing, model: activeModel })
+      : undefined;
+  });
+  // Remote scanning sends camera frames off the device, so it is a developer
+  // option. Leaving the room is what enforces that: with the options off there
+  // is no host, and every frame is scanned here.
+  useEffect(() => {
+    if (!remoteClient || !developerOptions) {
+      return;
+    }
+    return remoteClient.connect();
+  }, [remoteClient, developerOptions]);
+  const [engine] = useState(() => {
+    // One codec for every worker the engine spawns across its recycles.
+    const codec = remoteClient ? createFrameCodec() : undefined;
     // Read here and never again: the download has to be withheld before the
     // first worker exists, which is earlier than any effect runs.
-    createDetectionEngine({
+    return createDetectionEngine({
       model: activeModel,
-      createWorker,
+      createWorker:
+        remoteClient && codec
+          ? () =>
+              createRemoteWorker({
+                local: createWorker(),
+                client: remoteClient,
+                codec,
+              })
+          : createWorker,
       telemetry,
       detectionSaver,
       deferModelLoad,
       // Pinned at mount like the model: a worker can only be told at load.
       profileOperations,
-    }),
-  );
+    });
+  });
 
   // StrictMode runs this effect, its cleanup, and the effect again; activate
   // resets published state so the pair behaves like a fresh mount.
@@ -253,6 +279,7 @@ export const DetectionProvider = ({
       subscribeModelFrame: engine.subscribeModelFrame,
       allowModelLoad: engine.allowModelLoad,
       activeModel,
+      remotePaired: remoteClient !== undefined && developerOptions,
       attachVideo,
       detachVideo,
       saveCurrentFrame,
@@ -262,6 +289,8 @@ export const DetectionProvider = ({
       shownContact,
       engine,
       activeModel,
+      remoteClient,
+      developerOptions,
       attachVideo,
       detachVideo,
       saveCurrentFrame,

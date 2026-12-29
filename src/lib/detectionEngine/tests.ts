@@ -235,6 +235,16 @@ describe("pacingDelay", () => {
     expect(pacingDelay(20_000).rule).toBe("capped");
   });
 
+  it("does not hold a scan a paired computer ran to this device's rest", () => {
+    // The floor and the rest ration this device's GPU, which a remote scan
+    // never used, so the same round trip has to come around sooner.
+    for (const roundTripMs of [50, 120, 400, 900]) {
+      const remote = pacingDelay(roundTripMs, true);
+      expect(remote.rule).toBe("remote");
+      expect(remote.delayMs).toBeLessThan(pacingDelay(roundTripMs).delayMs);
+    }
+  });
+
   it("never scans more often as the round trip grows", () => {
     // The interval between captures, not the delay: under the floor rule a
     // longer round trip eats into the delay while the interval holds steady,
@@ -1782,6 +1792,28 @@ describe("the frame pump", () => {
     expect(detectCount(worker)).toBe(1);
     await vi.advanceTimersByTimeAsync(100);
     expect(detectCount(worker)).toBe(2);
+  });
+
+  it("scans again sooner after a remote reply, and rests again after a local one", async () => {
+    const { worker } = await scanning();
+    const roundTripMs = 150;
+    const reply = {
+      type: "detections" as const,
+      detections: [],
+      timing: { preprocessMs: 1, inferenceMs: 20, decodeMs: 1 },
+    };
+    await vi.advanceTimersByTimeAsync(roundTripMs);
+    worker.emit({ ...reply, remote: true });
+    await vi.advanceTimersByTimeAsync(pacingDelay(roundTripMs, true).delayMs);
+    expect(detectCount(worker)).toBe(2);
+    // The link dropped and this device scanned the next frame itself: one
+    // remote reply must not leave the pump unthrottled.
+    await vi.advanceTimersByTimeAsync(roundTripMs);
+    worker.emit(reply);
+    await vi.advanceTimersByTimeAsync(pacingDelay(roundTripMs).delayMs - 100);
+    expect(detectCount(worker)).toBe(2);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(detectCount(worker)).toBe(3);
   });
 
   it("does not pump a paced frame scheduled before the pump stopped", async () => {
