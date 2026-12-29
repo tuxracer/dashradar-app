@@ -34,16 +34,11 @@ A few limits worth knowing:
 ## What happens on each scan
 
 ```mermaid
-flowchart LR
-    subgraph Phone
-        A[Camera frame] --> B[Cut the square] --> C[Encode as JPEG]
-        F[Show the result]
-    end
-    subgraph Computer
-        D[Run the model]
-    end
-    C -- picture --> D
-    D -- detections --> F
+flowchart TD
+    A[Phone takes a camera frame] --> B[Phone cuts out the square to scan]
+    B --> C[Phone encodes it as a JPEG]
+    C -- picture sent --> D[Computer runs the model]
+    D -- detections sent back --> E[Phone shows the result]
 ```
 
 The picture and the detections travel directly between the two devices. In more detail:
