@@ -1,4 +1,4 @@
-import { isNumber, isPlainObject, isString } from "remeda";
+import { isString } from "remeda";
 import { REMOTE_FRAME_FORMATS } from "./consts";
 import type { SceneSignature } from "@/lib/sceneChange";
 import type { NormalizedBox } from "@/types";
@@ -18,33 +18,14 @@ export const isRemoteFrameFormat = (
 
 export type DetectRequest = Extract<WorkerRequest, { type: "detect" }>;
 
-/**
- * Temporary: three other ways of getting a frame's pixels, timed beside the
- * read in use to find one that skips its stall. Nothing reads what they return.
- */
-export type ReadProbe = {
-  /** The camera's video drawn straight into a canvas and read back. */
-  cameraDrawMs?: number;
-  /** The camera's own frame copied out in whatever format it arrives in. */
-  cameraCopyMs?: number;
-  cameraFormat?: string;
-  /** The captured bitmap copied out as a video frame. */
-  bitmapCopyMs?: number;
-};
-
-export const isReadProbe = (value: unknown): value is ReadProbe =>
-  isPlainObject(value) &&
-  [value.cameraDrawMs, value.cameraCopyMs, value.bitmapCopyMs].every(
-    (ms) => ms === undefined || isNumber(ms),
-  ) &&
-  (value.cameraFormat === undefined || isString(value.cameraFormat));
-
 /** One frame's model input, read once and encoded only if it is worth sending. */
 export type ModelInput = {
   /** What the scene-change gate compares, taken from the pixels to be sent. */
   signature: SceneSignature;
   /** The format `encode` will use, fixed when the input was read. */
   format: RemoteFrameFormat;
+  /** Where the pixels came from: the camera frame's own format, or "canvas". */
+  readFrom: string;
   encode: () => Promise<Blob>;
 };
 
@@ -55,10 +36,10 @@ export type ModelInput = {
 export type FrameCodec = {
   /** Change the format of every frame encoded from here on. */
   setFormat: (format: RemoteFrameFormat) => void;
-  /** Temporary: time the other ways of reading a frame; see `ReadProbe`. */
-  probeReads?: (frame: ImageBitmap) => Promise<ReadProbe>;
+  /** The element the camera plays in, whose frames can be read directly. */
+  setVideo: (video: HTMLVideoElement | undefined) => void;
   /** Draw the square the model reads, exactly as the worker's preprocess would. */
-  readInput: (request: DetectRequest) => ModelInput;
+  readInput: (request: DetectRequest) => Promise<ModelInput>;
   /** The contact card's cutout of one box, from a whole frame. */
   cutCrop: (
     frame: ImageBitmap,

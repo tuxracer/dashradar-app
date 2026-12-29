@@ -19,3 +19,6 @@ export const REMOTE_FRAME_FORMATS = ["jpeg", "webp", "lossless"] as const;
 
 /** The format in force until someone picks another. */
 export const REMOTE_FRAME_FORMAT_DEFAULT = "jpeg";
+
+/** The frame height from which a browser takes untagged video for BT.709. */
+export const HD_MIN_HEIGHT = 720;

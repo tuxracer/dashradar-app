@@ -60,12 +60,16 @@ const setup = ({ ready = true }: { ready?: boolean } = {}) => {
   };
   const crop = { close: vi.fn() } as unknown as ImageBitmap;
   const codec = {
-    readInput: vi.fn<FrameCodec["readInput"]>(() => ({
-      signature: scene(10),
-      format: "jpeg",
-      encode: () => Promise.resolve(new Blob()),
-    })),
+    readInput: vi.fn<FrameCodec["readInput"]>(() =>
+      Promise.resolve({
+        signature: scene(10),
+        format: "jpeg",
+        readFrom: "canvas",
+        encode: () => Promise.resolve(new Blob()),
+      }),
+    ),
     setFormat: vi.fn(),
+    setVideo: vi.fn(),
     cutCrop: vi.fn<FrameCodec["cutCrop"]>(() => Promise.resolve(crop)),
     encodeFrame: vi.fn<FrameCodec["encodeFrame"]>(() =>
       Promise.resolve(new Blob()),
@@ -215,9 +219,10 @@ describe("createRemoteWorker", () => {
     const { detect, client, codec } = setup();
     detect();
     await settle();
-    codec.readInput.mockReturnValueOnce({
+    codec.readInput.mockResolvedValueOnce({
       signature: scene(10, 3),
       format: "jpeg",
+      readFrom: "canvas",
       encode: () => Promise.resolve(new Blob()),
     });
     detect();

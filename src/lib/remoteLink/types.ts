@@ -2,8 +2,8 @@ import { isBoolean, isNumber, isPlainObject, isString } from "remeda";
 import { isDetectionModel } from "@/lib/detectionModels";
 import type { DetectionModel } from "@/lib/detectionModels";
 import type { Size } from "@/lib/detection";
-import { isReadProbe, isRemoteFrameFormat } from "@/lib/remoteFrameCodec";
-import type { ReadProbe, RemoteFrameFormat } from "@/lib/remoteFrameCodec";
+import { isRemoteFrameFormat } from "@/lib/remoteFrameCodec";
+import type { RemoteFrameFormat } from "@/lib/remoteFrameCodec";
 import { isRawDetection } from "@/types";
 import type { RawDetection } from "@/types";
 import type { FramePoint } from "@/workers/detection/inference";
@@ -97,8 +97,8 @@ export type RemoteScanStages = {
   bytes: number;
   /** Drawing the model's square and checking it against the scene gate. */
   readMs: number;
-  /** Temporary: other ways of reading the frame, timed beside `readMs`. */
-  readProbe?: ReadProbe;
+  /** Where the pixels were read from: the camera frame's format, or "canvas". */
+  readFrom?: string;
   encodeMs: number;
   /** The whole wait for the answer: both trips and everything the host did. */
   requestMs: number;
@@ -114,7 +114,7 @@ export const isRemoteScanStages = (value: unknown): value is RemoteScanStages =>
   isRemoteFrameFormat(value.format) &&
   isNumber(value.bytes) &&
   isNumber(value.readMs) &&
-  (value.readProbe === undefined || isReadProbe(value.readProbe)) &&
+  (value.readFrom === undefined || isString(value.readFrom)) &&
   isNumber(value.encodeMs) &&
   isNumber(value.requestMs) &&
   (value.host === undefined || isRemoteHostTiming(value.host)) &&

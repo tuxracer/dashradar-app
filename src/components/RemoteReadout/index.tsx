@@ -19,7 +19,6 @@ export const Detail = ({ label, value }: { label: string; value: string }) => (
  */
 const stageRows = ({
   readMs,
-  readProbe,
   encodeMs,
   requestMs,
   host,
@@ -27,16 +26,6 @@ const stageRows = ({
   finishMs,
 }: RemoteScanStages): { label: string; ms: number }[] => [
   { label: "Cut and check the square", ms: readMs },
-  ...(
-    [
-      ["· tried: draw from the camera", readProbe?.cameraDrawMs],
-      [
-        `· tried: copy the camera frame (${readProbe?.cameraFormat ?? "?"})`,
-        readProbe?.cameraCopyMs,
-      ],
-      ["· tried: copy the captured bitmap", readProbe?.bitmapCopyMs],
-    ] as const
-  ).flatMap(([label, ms]) => (ms === undefined ? [] : [{ label, ms }])),
   { label: "Encode", ms: encodeMs },
   ...(host
     ? [
@@ -76,6 +65,7 @@ export const StageDetails = ({
     {captureMs !== undefined && (
       <Detail label="Capture" value={`${Math.round(captureMs)} ms`} />
     )}
+    {stages.readFrom && <Detail label="Read from" value={stages.readFrom} />}
     {stageRows(stages).map(({ label, ms }) => (
       <Detail key={label} label={label} value={`${Math.round(ms)} ms`} />
     ))}

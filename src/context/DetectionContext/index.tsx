@@ -232,14 +232,16 @@ export const DetectionProvider = ({
   const attachVideo = useCallback(
     (video: HTMLVideoElement) => {
       videoRef.current = video;
+      codec?.setVideo(video);
       engine.setInputs({ video });
     },
-    [engine],
+    [engine, codec],
   );
   const detachVideo = useCallback(() => {
     videoRef.current = undefined;
+    codec?.setVideo(undefined);
     engine.setInputs({ video: undefined });
-  }, [engine]);
+  }, [engine, codec]);
 
   const saveCurrentFrame = useCallback(async () => {
     const video = videoRef.current;

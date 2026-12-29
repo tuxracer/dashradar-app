@@ -80,7 +80,11 @@ export const createRemoteWorker = ({
     let sent: Omit<RemoteScanStages, "host" | "model" | "finishMs"> | undefined;
     try {
       const gateStart = performance.now();
-      const input = codec.readInput(request);
+      const input = await codec.readInput(request);
+      if (terminated) {
+        frame.close();
+        return;
+      }
       const baseline = baselines.get(view);
       const scene = baseline
         ? compareScenes(baseline, input.signature)
@@ -116,6 +120,7 @@ export const createRemoteWorker = ({
       );
       sent = {
         format: input.format,
+        readFrom: input.readFrom,
         bytes: encoded.size,
         readMs: encodeStart - gateStart,
         encodeMs: requestStart - encodeStart,
@@ -141,13 +146,6 @@ export const createRemoteWorker = ({
     // Both need the whole frame, as in the worker: boxes are normalized to it,
     // so a cutout from the model's square would land somewhere else.
     const { detections, timing } = reply;
-    // Temporary, and after the answer so it cannot slow the stages it is
-    // being compared against.
-    const readProbe = await codec.probeReads?.(frame);
-    if (terminated) {
-      frame.close();
-      return;
-    }
     const finishStart = performance.now();
     const topIndex = topDetectionIndex(detections);
     let crop: DetectionCrop | undefined;
@@ -167,7 +165,6 @@ export const createRemoteWorker = ({
     }
     lastStages = {
       ...sent,
-      readProbe,
       host: reply.host,
       model: timing,
       finishMs: performance.now() - finishStart,

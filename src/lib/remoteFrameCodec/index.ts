@@ -3,14 +3,17 @@ import {
   INPUT_SIZE,
   SAVED_FRAME_JPEG_QUALITY,
 } from "@/workers/detection/consts";
+import { rgbaFromYuv } from "@/lib/yuvSquare";
+import type { YuvFormat, YuvMatrix } from "@/lib/yuvSquare";
 import { centerCropRegion, cropRect } from "@/workers/detection/inference";
 import {
+  HD_MIN_HEIGHT,
   REMOTE_FRAME_FORMAT_DEFAULT,
   REMOTE_JPEG_QUALITY,
   REMOTE_LOSSLESS_QUALITY,
   REMOTE_WEBP_QUALITY,
 } from "./consts";
-import type { FrameCodec, ReadProbe, RemoteFrameFormat } from "./types";
+import type { DetectRequest, FrameCodec, RemoteFrameFormat } from "./types";
 
 export * from "./consts";
 export * from "./types";
@@ -23,6 +26,24 @@ const ENCODINGS: Record<RemoteFrameFormat, { type: string; quality: number }> =
     lossless: { type: "image/webp", quality: REMOTE_LOSSLESS_QUALITY },
   };
 
+const isYuvFormat = (format: string | null): format is YuvFormat =>
+  format === "I420" || format === "NV12";
+
+/**
+ * The matrix a frame's colors were encoded with. One that does not say is
+ * read the way a browser reads it: high-definition sizes as BT.709.
+ */
+const matrixOf = (camera: VideoFrame): YuvMatrix => {
+  const { matrix } = camera.colorSpace;
+  if (matrix === "bt709") {
+    return "bt709";
+  }
+  if (matrix === "bt470bg" || matrix === "smpte170m") {
+    return "bt601";
+  }
+  return camera.codedHeight >= HD_MIN_HEIGHT ? "bt709" : "bt601";
+};
+
 /**
  * The frame handling a remote scan does on this device in place of the worker:
  * cutting the model's input, the contact cutout, and the saved frame. Each
@@ -34,23 +55,121 @@ export const createFrameCodec = (): FrameCodec => {
   const canvas = new OffscreenCanvas(INPUT_SIZE, INPUT_SIZE);
   const context = canvas.getContext("2d", { willReadFrequently: true });
 
-  // Temporary, with `probeReads`: a second canvas so the probe cannot disturb
-  // the one a frame is being encoded from.
-  const probeCanvas = new OffscreenCanvas(INPUT_SIZE, INPUT_SIZE);
-  const probeContext = probeCanvas.getContext("2d", {
-    willReadFrequently: true,
-  });
-
   let format: RemoteFrameFormat = REMOTE_FRAME_FORMAT_DEFAULT;
+  let video: HTMLVideoElement | undefined;
+  // Grown to the largest square copied, so a scan does not allocate megabytes.
+  let planes = new Uint8Array(0);
+
+  /**
+   * The view's square read straight from the camera's own frame, with no
+   * canvas: on some phones every canvas read of a captured frame stalls for
+   * tens of milliseconds, while the camera's frame is ordinary memory. It is
+   * the frame playing now, a moment later than the one the engine captured.
+   * Undefined whenever the frame is not one this can read exactly, which
+   * leaves the canvas to do it.
+   */
+  const readCamera = async ({
+    frame,
+    center,
+    side,
+    source,
+  }: DetectRequest): Promise<
+    { pixels: ImageData; readFrom: string } | undefined
+  > => {
+    if (!video || typeof VideoFrame === "undefined") {
+      return undefined;
+    }
+    const size = source ?? { width: frame.width, height: frame.height };
+    const camera = new VideoFrame(video);
+    try {
+      const visible = camera.visibleRect;
+      // A frame stored turned or mirrored would be read as it is stored. The
+      // two fields are newer than the DOM typings.
+      const {
+        rotation,
+        flip,
+      }: VideoFrame & {
+        rotation?: number;
+        flip?: boolean;
+      } = camera;
+      if (
+        !isYuvFormat(camera.format) ||
+        !visible ||
+        rotation ||
+        flip ||
+        visible.width !== size.width ||
+        visible.height !== size.height
+      ) {
+        return undefined;
+      }
+      const region = centerCropRegion(size.width, size.height, center, side);
+      // Even pixels, as a format with half-size chroma requires.
+      const edge = Math.floor(region.side) & ~1;
+      const rect = {
+        x: visible.x + (Math.floor(region.sx) & ~1),
+        y: visible.y + (Math.floor(region.sy) & ~1),
+        width: edge,
+        height: edge,
+      };
+      // Never enlarged: a square smaller than the input is the canvas's.
+      if (edge < INPUT_SIZE) {
+        return undefined;
+      }
+      const bytes = camera.allocationSize({ rect });
+      if (planes.byteLength < bytes) {
+        planes = new Uint8Array(bytes);
+      }
+      const layout = await camera.copyTo(planes, { rect });
+      const fullRange = camera.colorSpace.fullRange ?? false;
+      const matrix = matrixOf(camera);
+      return {
+        pixels: new ImageData(
+          rgbaFromYuv(
+            {
+              data: planes,
+              layout,
+              format: camera.format,
+              side: edge,
+              matrix,
+              fullRange,
+            },
+            INPUT_SIZE,
+          ),
+          INPUT_SIZE,
+          INPUT_SIZE,
+        ),
+        readFrom: `camera ${camera.format} ${matrix} ${fullRange ? "full" : "limited"}`,
+      };
+    } finally {
+      camera.close();
+    }
+  };
 
   return {
     setFormat: (next) => {
       format = next;
     },
-    readInput: ({ frame, center, side, source }) => {
+    setVideo: (next) => {
+      video = next;
+    },
+    readInput: async (request) => {
       if (!context) {
         throw new Error("No 2d context for the model input");
       }
+      const encoding = format;
+      const encode = () => canvas.convertToBlob(ENCODINGS[encoding]);
+      // Any failure to read the camera's frame is the canvas's to cover.
+      const camera = await readCamera(request).catch(() => undefined);
+      if (camera) {
+        context.putImageData(camera.pixels, 0, 0);
+        return {
+          signature: sceneSignature(camera.pixels),
+          format: encoding,
+          readFrom: camera.readFrom,
+          encode,
+        };
+      }
+      const { frame, center, side, source } = request;
       // A pre-cropped frame is already the view's square; a whole one is cut
       // here. The same two branches as the worker's preprocess.
       const region = source
@@ -72,68 +191,7 @@ export const createFrameCodec = (): FrameCodec => {
       const signature = sceneSignature(
         context.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE),
       );
-      const encoding = format;
-      return {
-        signature,
-        format: encoding,
-        encode: () => canvas.convertToBlob(ENCODINGS[encoding]),
-      };
-    },
-    probeReads: async (frame) => {
-      const result: ReadProbe = {};
-      /** Run one way of reading, and leave its time out if the browser cannot. */
-      const timed = async (read: () => Promise<void> | void) => {
-        const start = performance.now();
-        try {
-          await read();
-          return performance.now() - start;
-        } catch {
-          return undefined;
-        }
-      };
-      const video = document.querySelector("video");
-      if (video && video.videoWidth > 0) {
-        // The full short edge, on even pixels as a subsampled copy requires.
-        const side = Math.min(video.videoWidth, video.videoHeight) & ~1;
-        const sx = ((video.videoWidth - side) / 2) & ~1;
-        const sy = ((video.videoHeight - side) / 2) & ~1;
-        result.cameraDrawMs = await timed(() => {
-          probeContext?.drawImage(
-            video,
-            sx,
-            sy,
-            side,
-            side,
-            0,
-            0,
-            INPUT_SIZE,
-            INPUT_SIZE,
-          );
-          probeContext?.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE);
-        });
-        result.cameraCopyMs = await timed(async () => {
-          const camera = new VideoFrame(video);
-          try {
-            result.cameraFormat = camera.format ?? "unknown";
-            const rect = { x: sx, y: sy, width: side, height: side };
-            await camera.copyTo(
-              new Uint8Array(camera.allocationSize({ rect })),
-              { rect },
-            );
-          } finally {
-            camera.close();
-          }
-        });
-      }
-      result.bitmapCopyMs = await timed(async () => {
-        const copy = new VideoFrame(frame, { timestamp: 0 });
-        try {
-          await copy.copyTo(new Uint8Array(copy.allocationSize()));
-        } finally {
-          copy.close();
-        }
-      });
-      return result;
+      return { signature, format: encoding, readFrom: "canvas", encode };
     },
     cutCrop: async (frame, box) => {
       const rect = cropRect(box, frame.width, frame.height);
