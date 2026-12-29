@@ -426,6 +426,30 @@ Every drive now asks the camera for 3840x2160, where it once asked for 1024x1024
 
 The check that settles it is the usual one: a dash-mounted phone in the sun for a full drive, comparing round trip drift and battery draw between the two settings. Add a device section here when that is done.
 
+## Remote scanning, one frame
+
+With remote scanning on, a paired computer runs the model and the phone only captures, encodes and sends. A remote reply gets almost no rest before the next capture, so the scan interval is the time one frame takes end to end. The Remote scanning screen breaks the last answered frame into stages, and this is the first reading taken from it, on 2026-12-28.
+
+The phone's status bar showed 5G and no Wi-Fi, and the frame was a 43 kB JPEG. Which phone and which computer were not recorded, and this is a single frame, not an average.
+
+| Stage                           | Time   |
+| ------------------------------- | ------ |
+| Capture                         | 5 ms   |
+| Cut the square, check the scene | 60 ms  |
+| Encode                          | 4 ms   |
+| Network, both ways              | 409 ms |
+| Decode on the computer          | 3 ms   |
+| Model on the computer           | 63 ms  |
+| Other work on the computer      | 37 ms  |
+| Cutout and saved frame          | 0 ms   |
+| Total after capture             | 576 ms |
+
+The network row is not measured directly. The computer times its own work and sends that back with the answer, and the row is what remains of the phone's wait once that is taken out, so it also holds any queueing on either side.
+
+**The network is the cost, not the model.** Transit is about 70% of the total and the model about 10%, so a faster model on the computer would not be noticed. Both sides offered public addresses, which fits a phone on cellular reaching the computer across the internet instead of over a shared Wi-Fi network. That is a reading of the screenshot, not something the screen reports, and the same frame with the phone on the computer's Wi-Fi has not been taken yet.
+
+**The phone's own largest cost is cutting and checking the square.** It draws the model's square into a canvas and reads the pixels back for the scene check, on the main thread. Capture is small because the detection image was off, so only the square was captured.
+
 ## Adding a device
 
 Copy the Pixel section's three tables: the setup, the debug panel's stages, and
