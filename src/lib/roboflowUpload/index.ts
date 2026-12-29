@@ -5,8 +5,9 @@ import {
   isNumber,
   isPlainObject,
   isString,
+  sortBy,
 } from "remeda";
-import { escapeXml } from "@/lib/detectionSaver";
+import { escapeXml, SAVED_FILE_PREFIX } from "@/lib/detectionSaver";
 import { lookFor } from "@/lib/scanPlanner";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import type { Detection, NormalizedBox } from "@/types";
@@ -22,6 +23,7 @@ import {
   PROJECT_PAGE_SIZE,
   ROBOFLOW_API_ORIGIN,
   ROBOFLOW_BATCH_NAME,
+  ROBOFLOW_IMPORT_TAG,
   ROBOFLOW_SOURCE_ORIGIN,
   ROBOFLOW_SOURCE_TAG,
   UPLOAD_LOG_DB_NAME,
@@ -222,6 +224,34 @@ const buildDrawnAnnotation = (
   );
 };
 
+/**
+ * The boxes a square of a picture shows, as fractions of the square and
+ * clipped to it. One with too little of itself inside is left out.
+ */
+const boxesWithin = (
+  boxes: readonly NormalizedBox[],
+  size: { width: number; height: number },
+  region: { sx: number; sy: number; side: number },
+): NormalizedBox[] => {
+  const across = (fraction: number, extent: number, origin: number) =>
+    clamp((fraction * extent - origin) / region.side, { min: 0, max: 1 });
+  return boxes.flatMap((each) => {
+    const cut = {
+      xmin: across(each.xmin, size.width, region.sx),
+      xmax: across(each.xmax, size.width, region.sx),
+      ymin: across(each.ymin, size.height, region.sy),
+      ymax: across(each.ymax, size.height, region.sy),
+    };
+    const whole =
+      (each.xmax - each.xmin) *
+      size.width *
+      ((each.ymax - each.ymin) * size.height);
+    const visible =
+      (cut.xmax - cut.xmin) * (cut.ymax - cut.ymin) * region.side ** 2;
+    return whole > 0 && visible / whole >= LOOK_BOX_MIN_VISIBLE ? [cut] : [];
+  });
+};
+
 /** A close-up of a hand-labeled picture, and the boxes that fall in it. */
 export type DrawnLook = {
   center: FramePoint;
@@ -267,24 +297,11 @@ export const drawnLooks = (
       look.center,
       look.side,
     );
-    const across = (fraction: number, extent: number, origin: number) =>
-      clamp((fraction * extent - origin) / region.side, { min: 0, max: 1 });
-    const shown = boxes.flatMap((each) => {
-      const cut = {
-        xmin: across(each.xmin, size.width, region.sx),
-        xmax: across(each.xmax, size.width, region.sx),
-        ymin: across(each.ymin, size.height, region.sy),
-        ymax: across(each.ymax, size.height, region.sy),
-      };
-      const whole =
-        (each.xmax - each.xmin) *
-        size.width *
-        ((each.ymax - each.ymin) * size.height);
-      const visible =
-        (cut.xmax - cut.xmin) * (cut.ymax - cut.ymin) * region.side ** 2;
-      return whole > 0 && visible / whole >= LOOK_BOX_MIN_VISIBLE ? [cut] : [];
+    looks.push({
+      ...look,
+      ...region,
+      boxes: boxesWithin(boxes, size, region),
     });
-    looks.push({ ...look, ...region, boxes: shown });
   }
   return looks.map(({ center, side, boxes: shown }) => ({
     center,
@@ -292,6 +309,74 @@ export const drawnLooks = (
     boxes: shown,
   }));
 };
+
+/** A square of a picture brought in from outside, as a scan would read it. */
+export type ImportSquare = DrawnLook & {
+  /** Where the square sits, as fractions of the whole picture. */
+  outline: NormalizedBox;
+};
+
+/**
+ * The squares a picture that did not come from the camera is sent as. Each is
+ * the picture's whole short edge, which is what a scan reads of a camera
+ * frame, slid along the long edge to hold the boxes drawn on it. Boxes too far
+ * apart for one square get one each, and a square showing too little of any
+ * box is left out, since it would upload as holding nothing.
+ */
+export const importSquares = (
+  boxes: readonly NormalizedBox[],
+  size: { width: number; height: number },
+): ImportSquare[] => {
+  const short = Math.min(size.width, size.height);
+  const wide = size.width >= size.height;
+  const long = wide ? size.width : size.height;
+  const spans = sortBy(
+    boxes.map((box) =>
+      wide
+        ? { low: box.xmin * long, high: box.xmax * long }
+        : { low: box.ymin * long, high: box.ymax * long },
+    ),
+    ({ low }) => low,
+  );
+  const groups: { low: number; high: number }[] = [];
+  for (const { low, high } of spans) {
+    const last = groups.at(-1);
+    if (last && Math.max(last.high, high) - last.low <= short) {
+      last.high = Math.max(last.high, high);
+    } else {
+      groups.push({ low, high });
+    }
+  }
+  return groups.flatMap(({ low, high }) => {
+    const along = (low + high) / 2 / long;
+    const center = wide ? { x: along, y: 0.5 } : { x: 0.5, y: along };
+    const region = centerCropRegion(size.width, size.height, center, short);
+    const shown = boxesWithin(boxes, size, region);
+    return shown.length > 0
+      ? [
+          {
+            center,
+            side: short,
+            boxes: shown,
+            outline: {
+              xmin: region.sx / size.width,
+              ymin: region.sy / size.height,
+              xmax: (region.sx + region.side) / size.width,
+              ymax: (region.sy + region.side) / size.height,
+            },
+          },
+        ]
+      : [];
+  });
+};
+
+const pad = (value: number, length = 2) => String(value).padStart(length, "0");
+
+/** An imported picture's file name without its extension, from local time. */
+const importStem = (at: Date): string =>
+  `${SAVED_FILE_PREFIX}-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}` +
+  `-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}` +
+  `-${pad(at.getMilliseconds(), 3)}-${ROBOFLOW_IMPORT_TAG}`;
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -1494,6 +1579,60 @@ export const createRoboflowUploader = ({
         return "requeued";
       } catch {
         return "rejected";
+      }
+    },
+    addPicture: async (destination, image, boxes) => {
+      try {
+        const squares = importSquares(boxes, await measure(image));
+        const stem = importStem(new Date());
+        const tags = [ROBOFLOW_SOURCE_TAG, ROBOFLOW_IMPORT_TAG, "drawn"];
+        // Everything is cut before any of it is sent, so a picture that
+        // cannot be cut sends nothing instead of part of itself.
+        const samples: QueuedSample[] = [];
+        for (const [index, square] of squares.entries()) {
+          const cut = await crop(image, square.center, square.side);
+          const name = `${stem}${squares.length > 1 ? `-${index + 1}` : ""}`;
+          const side = Math.round(cut.region.side);
+          const size = { width: side, height: side };
+          samples.push({
+            id: `${name}.jpg`,
+            image: cut.image,
+            tags,
+            annotation: buildDrawnAnnotation(`${name}.jpg`, size, square.boxes),
+            drawn: square.boxes,
+          });
+          for (const [at, look] of drawnLooks(square.boxes, size).entries()) {
+            const close = await crop(cut.image, look.center, look.side);
+            const id = `${name}-look${at + 1}.jpg`;
+            const edge = Math.round(close.region.side);
+            samples.push({
+              id,
+              image: close.image,
+              tags: [...tags, ROBOFLOW_LOOK_TAG],
+              annotation: buildDrawnAnnotation(
+                id,
+                { width: edge, height: edge },
+                look.boxes,
+              ),
+              drawn: look.boxes,
+            });
+          }
+        }
+        if (samples.length === 0) {
+          return "rejected";
+        }
+        for (const sample of samples) {
+          const imageId = await uploadImage(fetchFn, destination, sample);
+          await uploadAnnotation(fetchFn, destination, imageId, sample);
+          await record(sample, destination, "uploaded", imageId);
+          publish({
+            uploaded: snapshot.uploaded + 1,
+            landed: { ...snapshot.landed, drawn: snapshot.landed.drawn + 1 },
+          });
+        }
+        return "rated";
+      } catch (error) {
+        return isUploadError(error) ? error.code : "rejected";
       }
     },
     remove: async ({ outcome, seq, project, imageId }) => {

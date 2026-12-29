@@ -4,12 +4,14 @@ import {
   ChevronLeft,
   CloudOff,
   CloudUpload,
+  ImagePlus,
   PenLine,
   Trash2,
 } from "lucide-react";
 import { clamp } from "remeda";
 import { BoxCloseUp, CloseUpButton, closeUpsOf } from "@/components/BoxCloseUp";
 import { BoxEditor } from "@/components/BoxEditor";
+import { PictureImport } from "@/components/PictureImport";
 import { ROW_ENTER_STAGGER_MS } from "@/components/DeveloperScreen";
 import { LogTabs, ProjectImagesScreen } from "@/components/ProjectImagesScreen";
 import type { LogTab } from "@/components/ProjectImagesScreen";
@@ -325,6 +327,10 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   const [large, setLarge] = useState(false);
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<{ text: string; failed: boolean }>();
+  // A picture taken from the phone's own picker, while it is being drawn on.
+  const [adding, setAdding] = useState<File>();
+  const pickerRef = useRef<HTMLInputElement>(null);
+  const addable = upload?.addPicture !== undefined;
   useEffect(() => {
     if (!toast) {
       return;
@@ -551,8 +557,35 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
             </button>
             <LogTabs fill tab="log" onTab={setTab} />
           </div>
-          {((page && page.total > 0) || elsewhere > 0 || copying) && (
+          {((page && page.total > 0) ||
+            elsewhere > 0 ||
+            copying ||
+            addable) && (
             <div className="flex min-h-8 items-center gap-2 landscape:contents">
+              {addable && (
+                <button
+                  type="button"
+                  data-testid="upload-log-add"
+                  onClick={() => pickerRef.current?.click()}
+                  className="flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/25 px-4 text-base font-semibold tracking-[0.12em] text-white/90 transition active:scale-[0.97] motion-reduce:transition-none"
+                >
+                  <ImagePlus className="h-5 w-5 shrink-0" strokeWidth={2} />
+                  ADD PICTURE
+                  <input
+                    ref={pickerRef}
+                    type="file"
+                    accept="image/*"
+                    data-testid="upload-log-picker"
+                    className="hidden"
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={({ currentTarget }) => {
+                      setAdding(currentTarget.files?.[0]);
+                      // Cleared so picking the same picture again still fires.
+                      currentTarget.value = "";
+                    }}
+                  />
+                </button>
+              )}
               {(elsewhere > 0 || copying) && (
                 <button
                   type="button"
@@ -758,6 +791,14 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
             </div>
           )}
         </div>
+      )}
+      {adding && (
+        <PictureImport
+          file={adding}
+          onClose={() => {
+            setAdding(undefined);
+          }}
+        />
       )}
       {selected && drawing === selected.seq && (
         <Drawing

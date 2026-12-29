@@ -15,11 +15,26 @@ export const pickVideoFile = (transfer: DataTransfer | null): File | null =>
     : null;
 
 /**
- * Video files dropped onto `target` as a stream: subscribing claims drags over it
- * and unsubscribing releases them. Both events are cancelled, since the default
- * action navigates the browser to the dropped file and ends the session.
+ * Picks the first picture out of a drag-and-drop payload, or null when the
+ * drag carried none.
  */
-export const videoFileDrops = (target: EventTarget): Observable<File> =>
+export const pickImageFile = (transfer: DataTransfer | null): File | null =>
+  transfer
+    ? (Array.from(transfer.files).find((file) =>
+        file.type.startsWith("image/"),
+      ) ?? null)
+    : null;
+
+/**
+ * Files dropped onto `target` that `pick` takes, as a stream: subscribing
+ * claims drags over it and unsubscribing releases them. Both events are
+ * cancelled, since the default action navigates the browser to the dropped
+ * file and ends the session.
+ */
+const fileDrops = (
+  target: EventTarget,
+  pick: (transfer: DataTransfer | null) => File | null,
+): Observable<File> =>
   merge(
     // dragover exists only to claim the drop: a target that does not cancel it
     // is refusing the drag, and no drop event follows. It carries no file of
@@ -30,7 +45,15 @@ export const videoFileDrops = (target: EventTarget): Observable<File> =>
     ),
     fromEvent<DragEvent>(target, "drop").pipe(
       tap((event) => event.preventDefault()),
-      map((event) => pickVideoFile(event.dataTransfer)),
+      map((event) => pick(event.dataTransfer)),
       filter(isNonNull),
     ),
   );
+
+/** Video files dropped onto `target`. */
+export const videoFileDrops = (target: EventTarget): Observable<File> =>
+  fileDrops(target, pickVideoFile);
+
+/** Pictures dropped onto `target`. */
+export const imageFileDrops = (target: EventTarget): Observable<File> =>
+  fileDrops(target, pickImageFile);

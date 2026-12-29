@@ -14,6 +14,7 @@ import {
   createRoboflowUploader,
   resolveRoboflowTarget,
 } from "@/lib/roboflowUpload";
+import type { NormalizedBox } from "@/types";
 import type {
   RoboflowUploader,
   UploadSnapshot,
@@ -42,6 +43,14 @@ export type SampleUploadContextValue = UploadSnapshot & {
   rateLogged: RoboflowUploader["rate"];
   annotateLogged: RoboflowUploader["annotate"];
   deleteLogged: RoboflowUploader["remove"];
+  /**
+   * Sends a picture dropped onto the app. Present whenever a project and key
+   * are set, whether or not camera uploads are switched on.
+   */
+  addPicture?: (
+    image: Blob,
+    boxes: readonly NormalizedBox[],
+  ) => ReturnType<RoboflowUploader["addPicture"]>;
 };
 
 const SampleUploadContext = createContext<SampleUploadContextValue | undefined>(
@@ -93,6 +102,16 @@ export const SampleUploadProvider = ({
     [roboflowUpload, roboflowProject, roboflowApiKey],
   );
 
+  const place = useMemo(
+    () =>
+      resolveRoboflowTarget({
+        enabled: true,
+        project: roboflowProject,
+        apiKey: roboflowApiKey,
+      }),
+    [roboflowProject, roboflowApiKey],
+  );
+
   useEffect(() => {
     uploader.setTarget(target);
     return () => {
@@ -132,8 +151,12 @@ export const SampleUploadProvider = ({
       rateLogged: uploader.rate,
       annotateLogged: uploader.annotate,
       deleteLogged: uploader.remove,
+      addPicture:
+        place &&
+        ((image: Blob, boxes: readonly NormalizedBox[]) =>
+          uploader.addPicture(place, image, boxes)),
     }),
-    [snapshot, target, uploader],
+    [snapshot, target, place, uploader],
   );
   return (
     <SampleUploadContext.Provider value={value}>

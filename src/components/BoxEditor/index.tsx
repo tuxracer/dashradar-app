@@ -185,8 +185,18 @@ type BoxEditorProps = {
    * one is tapped to take it.
    */
   reference?: readonly NormalizedBox[];
+  /**
+   * Outlines to show for the boxes as they stand, as fractions of a picture
+   * of the given shape, for marking what part of it a save will send.
+   */
+  guides?: (
+    boxes: readonly NormalizedBox[],
+    shape: Size,
+  ) => readonly NormalizedBox[];
   /** One line saying what to draw. */
   hint: string;
+  /** What the button that saves reads. */
+  saveLabel?: string;
   /** Whether a save is out, which holds the buttons until it ends. */
   saving: boolean;
   onSave: (boxes: readonly NormalizedBox[]) => void;
@@ -212,7 +222,9 @@ export const BoxEditor = ({
   src,
   initial = [],
   reference = [],
+  guides,
   hint,
+  saveLabel = "SAVE",
   saving,
   onSave,
   onCancel,
@@ -472,6 +484,9 @@ export const BoxEditor = ({
                 className="pointer-events-none absolute inset-0 h-full w-full"
               />
             )}
+            {guides?.(boxes, { width: aspect, height: 1 }).map((box, index) => (
+              <BoxOutline key={index} box={box} className="border-white" />
+            ))}
             {reference.map((box, index) => (
               <BoxOutline
                 // Boxes have no identity beyond their place in the list.
@@ -560,7 +575,7 @@ export const BoxEditor = ({
             className={`${button} border-hud-amber bg-hud-amber text-surface`}
           >
             <Check className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-            SAVE
+            {saveLabel}
           </button>
         </div>
       </div>

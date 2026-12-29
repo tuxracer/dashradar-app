@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SavedCapture } from "@/lib/detectionSaver";
 import {
   drawnLooks,
+  importSquares,
   isMissing,
   buildVocAnnotation,
   createRoboflowUploader,
@@ -1669,5 +1670,123 @@ describe("offerCutoutRegion", () => {
       sy: 0,
       side: 1000,
     });
+  });
+});
+
+describe("importSquares", () => {
+  const WIDE = { width: 2_000, height: 1_000 };
+
+  it("slides the square along the long edge to hold a box off center", () => {
+    const [square, ...rest] = importSquares(
+      [{ xmin: 0.8, ymin: 0.4, xmax: 0.9, ymax: 0.6 }],
+      WIDE,
+    );
+    expect(rest).toHaveLength(0);
+    expect(square.side).toBe(1_000);
+    // Centered on the box at 1700px, then pushed back inside the picture.
+    expect(square.outline.xmin).toBeCloseTo(0.5);
+    expect(square.outline.xmax).toBeCloseTo(1);
+    // 1600px to 1800px of a square that starts at 1000px.
+    expect(square.boxes[0].xmin).toBeCloseTo(0.6);
+    expect(square.boxes[0].xmax).toBeCloseTo(0.8);
+    expect(square.boxes[0].ymin).toBeCloseTo(0.4);
+  });
+
+  it("takes the whole of a square picture", () => {
+    const [square] = importSquares(
+      [{ xmin: 0.1, ymin: 0.1, xmax: 0.2, ymax: 0.2 }],
+      { width: 800, height: 800 },
+    );
+    expect(square.outline).toEqual({ xmin: 0, ymin: 0, xmax: 1, ymax: 1 });
+    expect(square.boxes[0]).toEqual({
+      xmin: 0.1,
+      ymin: 0.1,
+      xmax: 0.2,
+      ymax: 0.2,
+    });
+  });
+
+  it("holds boxes that fit together in one square", () => {
+    const squares = importSquares(
+      [
+        { xmin: 0.3, ymin: 0.4, xmax: 0.4, ymax: 0.6 },
+        { xmin: 0.6, ymin: 0.4, xmax: 0.7, ymax: 0.6 },
+      ],
+      WIDE,
+    );
+    expect(squares).toHaveLength(1);
+    expect(squares[0].boxes).toHaveLength(2);
+  });
+
+  it("cuts a square each for boxes too far apart to share one", () => {
+    const squares = importSquares(
+      [
+        { xmin: 0.9, ymin: 0.4, xmax: 1, ymax: 0.6 },
+        { xmin: 0, ymin: 0.4, xmax: 0.1, ymax: 0.6 },
+      ],
+      WIDE,
+    );
+    expect(squares.map(({ boxes }) => boxes.length)).toEqual([1, 1]);
+    expect(squares[0].outline.xmin).toBeCloseTo(0);
+    expect(squares[1].outline.xmax).toBeCloseTo(1);
+  });
+
+  it("slides down a tall picture instead of across it", () => {
+    const [square] = importSquares(
+      [{ xmin: 0.4, ymin: 0.8, xmax: 0.6, ymax: 0.9 }],
+      { width: 1_000, height: 2_000 },
+    );
+    expect(square.outline.ymin).toBeCloseTo(0.5);
+    expect(square.outline.xmin).toBeCloseTo(0);
+  });
+
+  it("leaves out a square that would show too little of its box", () => {
+    // A box across the whole of a picture three times as wide as it is tall.
+    expect(
+      importSquares([{ xmin: 0, ymin: 0.4, xmax: 1, ymax: 0.6 }], {
+        width: 3_000,
+        height: 1_000,
+      }),
+    ).toHaveLength(0);
+  });
+});
+
+describe("addPicture", () => {
+  const PICTURE = new Blob(["png"], { type: "image/png" });
+  const BOXES = [{ xmin: 0.2, ymin: 0.2, xmax: 0.6, ymax: 0.6 }];
+
+  it("sends a labeled picture while camera uploads are switched off", async () => {
+    const { uploader, calls } = harness(ok);
+    expect(await uploader.addPicture(TARGET, PICTURE, BOXES)).toBe("rated");
+    expect(calls.map(({ url }) => url.pathname)).toEqual([
+      "/ws/proj/upload",
+      "/ws/proj/annotate/img1",
+    ]);
+    expect(calls[0].url.searchParams.getAll("tag")).toEqual(
+      expect.arrayContaining(["import", "drawn"]),
+    );
+    expect(String(calls[1].init.body)).toContain("police");
+    const { entries } = await uploader.readLog(10);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      outcome: "uploaded",
+      rating: "drawn",
+      imageId: "img1",
+    });
+    expect(uploader.getSnapshot().landed.drawn).toBe(1);
+  });
+
+  it("reports why Roboflow turned it away and logs nothing", async () => {
+    const { uploader } = harness(() => json({}, 401));
+    expect(await uploader.addPicture(TARGET, PICTURE, BOXES)).toBe(
+      "unauthorized",
+    );
+    expect((await uploader.readLog(10)).entries).toHaveLength(0);
+  });
+
+  it("sends nothing for a picture with no boxes", async () => {
+    const { uploader, calls } = harness(ok);
+    expect(await uploader.addPicture(TARGET, PICTURE, [])).toBe("rejected");
+    expect(calls).toHaveLength(0);
   });
 });

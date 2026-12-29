@@ -65,6 +65,7 @@ const renderLog = (
     countMissing: async () => elsewhere,
     copyLog,
     readLog,
+    addPicture: async () => "rated",
   };
   const view = render(
     <SettingsProvider>

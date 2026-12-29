@@ -19,6 +19,7 @@ import {
 import { ModelLoadScreen } from "@/components/ModelLoadScreen";
 import { RadarBackdrop } from "@/components/RadarBackdrop";
 import { RadarDetectorScreen } from "@/components/RadarDetectorScreen";
+import { ImageDropTarget } from "@/components/ImageDropTarget";
 import { HostScreen } from "@/components/HostScreen";
 import { LocalNetworkGate } from "@/components/LocalNetworkGate";
 import { RemoteIndicator } from "@/components/RemoteIndicator";
@@ -475,6 +476,7 @@ const App = () => {
           <VideoSourceProvider>
             <RecordingProvider>
               <VideoDropTarget />
+              <ImageDropTarget />
               <TapToSaveFrame />
               <VerdictButtons />
               <UploadToast />

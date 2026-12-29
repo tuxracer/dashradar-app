@@ -438,6 +438,19 @@ export type RoboflowUploader = {
     boxes: readonly NormalizedBox[],
   ) => Promise<RateOutcome>;
   /**
+   * Send a picture that did not come from the camera, with boxes drawn over
+   * it as fractions of the whole picture. It goes up as the square a scan
+   * would read of it, the way a camera frame does, with a close-up of each
+   * box. Sent at once to the project given and not through the queue, so it
+   * works while camera uploads are switched off, and a failure is the
+   * caller's to show and try again.
+   */
+  addPicture: (
+    destination: RoboflowTarget,
+    image: Blob,
+    boxes: readonly NormalizedBox[],
+  ) => Promise<RateOutcome>;
+  /**
    * Delete a logged frame from its Roboflow project, then from the log.
    * Resolves to why it failed, or undefined once Roboflow has let it go. A
    * held frame, which Roboflow never had, only leaves the log.

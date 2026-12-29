@@ -40,6 +40,12 @@ export const ROBOFLOW_SOURCE_TAG = "dashradar";
 export const ROBOFLOW_LOOK_TAG = "look";
 
 /**
+ * Tag on a picture dropped onto the app instead of taken by the camera, and
+ * the end of its file name, so those can be told from frames off the road.
+ */
+export const ROBOFLOW_IMPORT_TAG = "import";
+
+/**
  * Least of a drawn box a close-up must show to carry it as a label. A sliver
  * at the edge would teach the model that a bumper is a patrol vehicle.
  */
