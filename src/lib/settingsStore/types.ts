@@ -1,5 +1,3 @@
-import { isRemoteFrameFormat } from "@/lib/remoteFrameCodec";
-import type { RemoteFrameFormat } from "@/lib/remoteFrameCodec";
 import {
   clamp,
   entries,
@@ -85,8 +83,6 @@ export type Settings = {
    * view once developer options go off, where no control could switch it back.
    */
   viewMode: ViewMode;
-  /** How frames sent to a paired computer are encoded. */
-  remoteFrameFormat: RemoteFrameFormat;
   /**
    * Whether the pump paces itself. Off runs inference flat-out, which is why it
    * is gated: the pacing floor is the app's thermal safeguard.
@@ -221,7 +217,6 @@ export type DeveloperOptions = Pick<
   | "throttleInference"
   | "sceneChangeGate"
   | "viewMode"
-  | "remoteFrameFormat"
   | "confidenceThreshold"
   | "sceneFov"
   | "roundTripIndicator"
@@ -287,7 +282,6 @@ export type SettingsStore = {
   toggle: (key: BooleanSettingKey) => void;
   /** Sets the main view (radar brackets or 3D scene). */
   setViewMode: (mode: ViewMode) => void;
-  setRemoteFrameFormat: (format: RemoteFrameFormat) => void;
   /** Sets the minimum-confidence level, snapping to the nearest allowed step. */
   setConfidenceThreshold: (level: number) => void;
   /** Sets the scene field of view in degrees, snapped to the allowed range. */
@@ -332,7 +326,6 @@ const FIELD_VALIDATORS: {
   recordingMinutes: isNumber,
   recordingMaxVideos: isNumber,
   viewMode: isViewMode,
-  remoteFrameFormat: isRemoteFrameFormat,
   throttleInference: isBoolean,
   sceneChangeGate: isBoolean,
   confidenceThreshold: isNumber,

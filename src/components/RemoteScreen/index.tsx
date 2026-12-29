@@ -19,7 +19,6 @@ import type {
 import { clearPairing } from "@/lib/remotePairing";
 import {
   FAILURE_HELP,
-  FRAME_FORMAT_OPTIONS,
   LINK_STAGES,
   STEP_HEADLINE,
   UNPAIR_CONFIRM_MESSAGE,
@@ -91,8 +90,7 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
   const { remoteLink, getDebugSnapshot } = useDetection();
   // Read once: scanning is paused while this screen is open, so it cannot change.
   const [lastScan] = useState(getDebugSnapshot);
-  const { developerOptions, remoteFrameFormat, setRemoteFrameFormat } =
-    useSettings();
+  const { developerOptions } = useSettings();
   const [link, setLink] = useState<
     { status: RemoteLinkStatus; details: RemoteLinkDetails } | undefined
   >(() =>
@@ -229,38 +227,6 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                   on this phone, and the link keeps trying.
                 </p>
               )}
-
-              <div className="flex flex-col gap-3">
-                <span className="flex flex-col gap-1">
-                  <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
-                    Frame format
-                  </span>
-                  <span className="text-sm font-medium text-white/45">
-                    Sets how each frame is encoded for the computer.
-                  </span>
-                </span>
-                <div className="flex gap-2">
-                  {FRAME_FORMAT_OPTIONS.map(({ format, label }) => (
-                    <button
-                      key={format}
-                      type="button"
-                      onClick={() => {
-                        if (format !== remoteFrameFormat) {
-                          track("remote_frame_format", { format });
-                          setRemoteFrameFormat(format);
-                        }
-                      }}
-                      className={`h-14 flex-1 rounded-xl text-base font-semibold tracking-[0.12em] transition-colors motion-reduce:transition-none ${
-                        remoteFrameFormat === format
-                          ? "bg-hud-amber text-surface"
-                          : "bg-white/10 text-white/70"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
               {stages && (
                 <div className="flex flex-col gap-1">

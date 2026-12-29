@@ -63,12 +63,10 @@ const setup = ({ ready = true }: { ready?: boolean } = {}) => {
     readInput: vi.fn<FrameCodec["readInput"]>(() =>
       Promise.resolve({
         signature: scene(10),
-        format: "jpeg",
         readFrom: "canvas",
         encode: () => Promise.resolve(new Blob()),
       }),
     ),
-    setFormat: vi.fn(),
     setVideo: vi.fn(),
     cutCrop: vi.fn<FrameCodec["cutCrop"]>(() => Promise.resolve(crop)),
     encodeFrame: vi.fn<FrameCodec["encodeFrame"]>(() =>
@@ -153,7 +151,6 @@ describe("createRemoteWorker", () => {
     await settle();
     expect(client.report).toHaveBeenCalledTimes(1);
     expect(client.report.mock.calls[0][0]).toMatchObject({
-      format: "jpeg",
       host,
       model: replyWith().timing,
     });
@@ -221,7 +218,6 @@ describe("createRemoteWorker", () => {
     await settle();
     codec.readInput.mockResolvedValueOnce({
       signature: scene(10, 3),
-      format: "jpeg",
       readFrom: "canvas",
       encode: () => Promise.resolve(new Blob()),
     });

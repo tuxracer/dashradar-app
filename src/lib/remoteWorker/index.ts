@@ -120,7 +120,6 @@ export const createRemoteWorker = ({
         requestStart - encodeStart,
       );
       sent = {
-        format: input.format,
         readFrom: input.readFrom,
         copyMs: input.copyMs,
         convertMs: input.convertMs,

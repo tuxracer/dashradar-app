@@ -202,7 +202,6 @@ describe("SettingsContext", () => {
       showDebug: false,
       radarAudio: true,
       viewMode: "radar",
-      remoteFrameFormat: "jpeg",
       detectionImage: false,
       recording: false,
       recordingMinutes: DEFAULT_SETTINGS.recordingMinutes,

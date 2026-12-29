@@ -148,7 +148,6 @@ export const createSettingsStore = (): SettingsStore => {
           throttleInference: stored.throttleInference,
           sceneChangeGate: stored.sceneChangeGate,
           viewMode: stored.viewMode,
-          remoteFrameFormat: stored.remoteFrameFormat,
           confidenceThreshold: stored.confidenceThreshold,
           sceneFov: stored.sceneFov,
           roundTripIndicator: stored.roundTripIndicator,
@@ -216,9 +215,6 @@ export const createSettingsStore = (): SettingsStore => {
     },
     setViewMode: (mode) => {
       update({ viewMode: mode });
-    },
-    setRemoteFrameFormat: (format) => {
-      update({ remoteFrameFormat: format });
     },
     setConfidenceThreshold: (level) => {
       update({ confidenceThreshold: snapConfidence(level) });

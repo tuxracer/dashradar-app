@@ -223,7 +223,7 @@ Anonymous, no camera, location, or detection geometry; dev builds emit nothing. 
 | `first_inference`, `first_round_trip` | End of the funnel: one frame scored, cold |
 | `scan_session` | Actual scan time per drive, bucketed, plus installed-PWA state; the denominator for everything else |
 | `wake_lock` | Whether the platform granted the lock (`succeeded`/`failed`, with a reason on a failure and `source: gesture` on a grant the tap retry won); the screen sleeping mid-drive is the app's worst silent failure, and the grants are what the refusals are read against. One refusal and at most one grant per page load |
-| `remote_pair`, `remote_unpair`, `remote_host_open`, `remote_scan`, `remote_fallback`, `remote_frame_format` | Whether remote scanning is used: a pairing link accepted or declined, a host page opened, the first frame a phone or a host (`role`) scanned remotely each page load, and the first frame that fell back to the phone with why (`timeout`, `disconnected`, ...). Never the pairing itself |
+| `remote_pair`, `remote_unpair`, `remote_host_open`, `remote_scan`, `remote_fallback` | Whether remote scanning is used: a pairing link accepted or declined, a host page opened, the first frame a phone or a host (`role`) scanned remotely each page load, and the first frame that fell back to the phone with why (`timeout`, `disconnected`, ...). Never the pairing itself |
 | `worker_hung` | A worker went silent (mid-scan or mid-load) and was recycled to recover; once per page load |
 | `pwa_installed` | Chromium's install event, or first standalone launch on iOS |
 | `app_updated` | The first launch on a new build, `from` and `to` commit SHA; counts updates that were actually run, not ones downloaded |

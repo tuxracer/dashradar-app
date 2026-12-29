@@ -1,6 +1,6 @@
 import { FRAME_PIECE_BYTES } from "@/lib/remoteLink";
 import type { ConnectionPath, RemoteScanStages } from "@/lib/remoteLink";
-import { BYTES_PER_KB, FRAME_FORMAT_NAME, ROUTE_NAME } from "./consts";
+import { BYTES_PER_KB, ROUTE_NAME } from "./consts";
 
 export * from "./consts";
 
@@ -65,25 +65,28 @@ export const StageDetails = ({
   stages: RemoteScanStages;
   /** The capture before the frame was sent, where the caller knows it. */
   captureMs?: number;
-}) => (
-  <>
-    <Detail
-      label="Frame sent"
-      value={`${FRAME_FORMAT_NAME[stages.format]}, ${Math.round(stages.bytes / BYTES_PER_KB)} kB in ${Math.max(1, Math.ceil(stages.bytes / FRAME_PIECE_BYTES))}`}
-    />
-    {captureMs !== undefined && (
-      <Detail label="Capture" value={`${Math.round(captureMs)} ms`} />
-    )}
-    {stages.build && <Detail label="Phone build" value={stages.build} />}
-    {stages.host?.build && (
-      <Detail label="Computer build" value={stages.host.build} />
-    )}
-    {stages.readFrom && <Detail label="Read from" value={stages.readFrom} />}
-    {stageRows(stages).map(({ label, ms }) => (
-      <Detail key={label} label={label} value={`${Math.round(ms)} ms`} />
-    ))}
-  </>
-);
+}) => {
+  const pieces = Math.max(1, Math.ceil(stages.bytes / FRAME_PIECE_BYTES));
+  return (
+    <>
+      <Detail
+        label="Frame sent"
+        value={`${Math.round(stages.bytes / BYTES_PER_KB)} kB JPEG, ${pieces === 1 ? "1 piece" : `${pieces} pieces`}`}
+      />
+      {captureMs !== undefined && (
+        <Detail label="Capture" value={`${Math.round(captureMs)} ms`} />
+      )}
+      {stages.build && <Detail label="Phone build" value={stages.build} />}
+      {stages.host?.build && (
+        <Detail label="Computer build" value={stages.host.build} />
+      )}
+      {stages.readFrom && <Detail label="Read from" value={stages.readFrom} />}
+      {stageRows(stages).map(({ label, ms }) => (
+        <Detail key={label} label={label} value={`${Math.round(ms)} ms`} />
+      ))}
+    </>
+  );
+};
 
 /** The connection's route and its own round trip, as `Detail` rows. */
 export const PathDetails = ({ path }: { path: ConnectionPath | undefined }) => (

@@ -52,7 +52,6 @@ export const SettingsProvider = ({ children }: SettingsProviderProps) => {
       toggleThrottleInference: () => store.toggle("throttleInference"),
       toggleSceneChangeGate: () => store.toggle("sceneChangeGate"),
       setViewMode: (mode) => store.setViewMode(mode),
-      setRemoteFrameFormat: store.setRemoteFrameFormat,
       commitModelIds: store.commitModelIds,
       setConfidenceThreshold: store.setConfidenceThreshold,
       setSceneFov: (deg) => store.setSceneFov(deg),

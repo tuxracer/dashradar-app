@@ -1,12 +1,4 @@
-import type { RemoteFrameFormat } from "@/lib/remoteFrameCodec";
 import type { ConnectionRoute } from "@/lib/remoteLink";
-
-/** Each format as the breakdown names it, since two of them are WebP. */
-export const FRAME_FORMAT_NAME: Record<RemoteFrameFormat, string> = {
-  jpeg: "JPEG",
-  webp: "WebP lossy",
-  lossless: "WebP lossless",
-};
 
 /** Each route the connection can take, as the details name it. */
 export const ROUTE_NAME: Record<ConnectionRoute, string> = {

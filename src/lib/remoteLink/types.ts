@@ -2,8 +2,6 @@ import { isBoolean, isNumber, isPlainObject, isString } from "remeda";
 import { isDetectionModel } from "@/lib/detectionModels";
 import type { DetectionModel } from "@/lib/detectionModels";
 import type { Size } from "@/lib/detection";
-import { isRemoteFrameFormat } from "@/lib/remoteFrameCodec";
-import type { RemoteFrameFormat } from "@/lib/remoteFrameCodec";
 import { isRawDetection } from "@/types";
 import type { RawDetection } from "@/types";
 import type { FramePoint } from "@/workers/detection/inference";
@@ -114,8 +112,7 @@ export const isRemoteScanReply = (value: unknown): value is RemoteScanReply =>
  * once the host's own total is taken out.
  */
 export type RemoteScanStages = {
-  /** How the frame was encoded, and how large that made it. */
-  format: RemoteFrameFormat;
+  /** The encoded frame's size. */
   bytes: number;
   /** Drawing the model's square and checking it against the scene gate. */
   readMs: number;
@@ -138,7 +135,6 @@ export type RemoteScanStages = {
 
 export const isRemoteScanStages = (value: unknown): value is RemoteScanStages =>
   isPlainObject(value) &&
-  isRemoteFrameFormat(value.format) &&
   isNumber(value.bytes) &&
   isNumber(value.readMs) &&
   (value.readFrom === undefined || isString(value.readFrom)) &&

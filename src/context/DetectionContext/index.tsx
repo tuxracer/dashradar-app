@@ -76,7 +76,6 @@ export const DetectionProvider = ({
     viewMode,
     voting,
     developerOptions,
-    remoteFrameFormat,
   } = useSettings();
   // Pinned at mount, not tracked: a model change applies by reloading the page,
   // so a selection changed underneath a live session must not reach it. The pin
@@ -118,9 +117,6 @@ export const DetectionProvider = ({
   const [codec] = useState(() =>
     remoteClient ? createFrameCodec() : undefined,
   );
-  useEffect(() => {
-    codec?.setFormat(remoteFrameFormat);
-  }, [codec, remoteFrameFormat]);
   const [engine] = useState(() => {
     // Read here and never again: the download has to be withheld before the
     // first worker exists, which is earlier than any effect runs.
