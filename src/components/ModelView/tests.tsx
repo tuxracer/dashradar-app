@@ -1,6 +1,10 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LOOK_RESULT_HOLD_MS, ModelView } from "@/components/ModelView";
+import {
+  LOOK_RESULT_HOLD_MS,
+  LOOK_WAVE_MIN_MS,
+  ModelView,
+} from "@/components/ModelView";
 import type { ModelFrameEvent, ModelFrameListener } from "@/lib/modelFrame";
 import type { IdentifiedDetection } from "@/types";
 
@@ -124,6 +128,59 @@ describe("ModelView", () => {
       "data-hidden",
       "false",
     );
+    vi.useRealTimers();
+  });
+
+  it("keeps a fast answer back until the wave has had its minimum", () => {
+    vi.useFakeTimers();
+    // A canvas that takes the drawing, so the wave runs as it does on a phone.
+    // Typed `never` because the spy resolves to getContext's last overload.
+    const context = new Proxy({}, { get: () => () => undefined });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      context as never,
+    );
+    const { subscribe, emit } = feed();
+    const scan = {
+      detections: [],
+      frame: { width: 100, height: 100 },
+      center: { x: 5, y: 5 },
+      side: 10,
+    };
+    const { rerender } = render(
+      <ModelView looksOnly detections={[]} subscribe={subscribe} />,
+    );
+    const view = screen.getByTestId("model-view");
+    emit(posted("look"));
+    emit({ type: "answered" });
+    rerender(<ModelView looksOnly {...scan} subscribe={subscribe} />);
+    // The next scan is posted and answered while the wave is still crossing.
+    emit(posted("sweep"));
+    emit({ type: "answered" });
+    rerender(
+      <ModelView
+        looksOnly
+        {...scan}
+        center={{ x: 50, y: 50 }}
+        side={100}
+        subscribe={subscribe}
+      />,
+    );
+    expect(screen.queryByTestId("model-view-verdict")).toBeNull();
+    expect(view).toHaveAttribute("data-hidden", "false");
+    act(() => {
+      vi.advanceTimersByTime(LOOK_WAVE_MIN_MS);
+    });
+    // The look's own result, although the scan in hand has moved on.
+    expect(screen.getByTestId("model-view-verdict")).toBeInTheDocument();
+    // The hold is counted from when the result appeared.
+    act(() => {
+      vi.advanceTimersByTime(LOOK_RESULT_HOLD_MS - 1);
+    });
+    expect(view).toHaveAttribute("data-hidden", "false");
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(view).toHaveAttribute("data-hidden", "true");
     vi.useRealTimers();
   });
 

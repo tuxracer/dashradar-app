@@ -7,7 +7,11 @@ import { mapBoxToRegion, scanRegionBox } from "@/lib/detection";
 import type { ModelFrameListener, ModelFrameView } from "@/lib/modelFrame";
 import { drawPatchWave } from "@/lib/patchWave";
 import type { IdentifiedDetection } from "@/types";
-import { LOOK_RESULT_HOLD_MS, NO_DETECTION_TEXT } from "./consts";
+import {
+  LOOK_RESULT_HOLD_MS,
+  LOOK_WAVE_MIN_MS,
+  NO_DETECTION_TEXT,
+} from "./consts";
 
 export * from "./consts";
 
@@ -40,6 +44,8 @@ type Result = {
 type Shown = {
   view: ModelFrameView;
   phase: "scanning" | "answered" | "skipped";
+  /** Whether the wave still has the glass, so the result is not drawn yet. */
+  waving: boolean;
 };
 
 const percent = (fraction: number) => `${fraction * 100}%`;
@@ -54,8 +60,9 @@ const reducedMotion = () =>
  * glass is the detail the model has. The picture changes as each frame is
  * posted, and the boxes are drawn only once that same frame is answered, so
  * they are never the last scan's over this one's picture. A second look gets a
- * wave of tiles crossing it for about as long as the last answer took, on rAF
- * only while that scan is out, and not at all under reduced motion. Laid over
+ * wave of tiles crossing it for about as long as the last answer took and
+ * never less than LOOK_WAVE_MIN_MS, with a sooner answer drawn only once that
+ * has passed; it runs on rAF, and not at all under reduced motion. Laid over
  * another view with `looksOnly`, it stays mounted and hidden between looks,
  * since the picture has to be drawn as the frame is posted. There an answered
  * look says outright what it found or that it found nothing, and holds that
@@ -75,19 +82,23 @@ export const ModelView = ({
 
   useEffect(() => {
     let frameId: number | undefined;
+    let waveStartedAt: number | undefined;
     const stopWave = () => {
       if (frameId !== undefined) {
         cancelAnimationFrame(frameId);
         frameId = undefined;
       }
+      waveStartedAt = undefined;
       wave.current?.getContext("2d")?.clearRect(0, 0, INPUT_SIZE, INPUT_SIZE);
     };
-    const startWave = (durationMs: number) => {
+    const startWave = (expectedMs: number) => {
       const context = wave.current?.getContext("2d");
-      if (!context || durationMs <= 0 || reducedMotion()) {
-        return;
+      if (!context || reducedMotion()) {
+        return false;
       }
+      const durationMs = Math.max(expectedMs, LOOK_WAVE_MIN_MS);
       const startedAt = performance.now();
+      waveStartedAt = startedAt;
       const step = (now: number) => {
         const progress = (now - startedAt) / durationMs;
         drawPatchWave(context, INPUT_SIZE, progress);
@@ -95,6 +106,7 @@ export const ModelView = ({
         frameId = progress < 1 ? requestAnimationFrame(step) : undefined;
       };
       frameId = requestAnimationFrame(step);
+      return true;
     };
     // Laid over another view: whether the frame out now is the look on the
     // glass, whether its result is being held there, and whether an ordinary
@@ -102,12 +114,22 @@ export const ModelView = ({
     let lookOut = false;
     let holdTimer: number | undefined;
     let superseded = false;
+    // Set while an answer is waiting for the wave's minimum to pass.
+    let revealTimer: number | undefined;
+    const hold = () => {
+      holdTimer = window.setTimeout(() => {
+        holdTimer = undefined;
+        if (superseded) {
+          setShown(undefined);
+        }
+      }, LOOK_RESULT_HOLD_MS);
+    };
     const unsubscribe = subscribe((event) => {
       if (looksOnly && event.type === "posted" && event.view.kind !== "look") {
         // An ordinary scan takes the glass back, once any result has had its
         // moment. Its picture is never drawn here.
         lookOut = false;
-        if (holdTimer === undefined) {
+        if (holdTimer === undefined && revealTimer === undefined) {
           stopWave();
           setShown(undefined);
         } else {
@@ -119,34 +141,52 @@ export const ModelView = ({
       if (looksOnly && event.type !== "posted" && !lookOut) {
         return;
       }
-      stopWave();
       if (event.type !== "posted") {
-        setShown((current) => current && { ...current, phase: event.type });
-        if (looksOnly) {
-          lookOut = false;
-          holdTimer = window.setTimeout(() => {
-            holdTimer = undefined;
-            if (superseded) {
-              setShown(undefined);
-            }
-          }, LOOK_RESULT_HOLD_MS);
+        const waitMs =
+          waveStartedAt === undefined
+            ? 0
+            : LOOK_WAVE_MIN_MS - (performance.now() - waveStartedAt);
+        const waiting = waitMs > 0;
+        // The phase changes now even when the result waits: the scan in hand
+        // is this one's only until the next is answered.
+        setShown(
+          (current) =>
+            current && { ...current, phase: event.type, waving: waiting },
+        );
+        lookOut = false;
+        if (!waiting) {
+          stopWave();
+          if (looksOnly) {
+            hold();
+          }
+          return;
         }
+        revealTimer = window.setTimeout(() => {
+          revealTimer = undefined;
+          stopWave();
+          setShown((current) => current && { ...current, waving: false });
+          if (looksOnly) {
+            hold();
+          }
+        }, waitMs);
         return;
       }
+      stopWave();
       window.clearTimeout(holdTimer);
+      window.clearTimeout(revealTimer);
       holdTimer = undefined;
+      revealTimer = undefined;
       superseded = false;
       lookOut = event.view.kind === "look";
       picture.current?.getContext("2d")?.drawImage(event.picture, 0, 0);
-      setShown({ view: event.view, phase: "scanning" });
       // Only a second look: the wave marks the scan that zoomed in, and on
       // every scan it would say nothing.
-      if (event.view.kind === "look") {
-        startWave(event.expectedMs);
-      }
+      const waving = event.view.kind === "look" && startWave(event.expectedMs);
+      setShown({ view: event.view, phase: "scanning", waving });
     });
     return () => {
       window.clearTimeout(holdTimer);
+      window.clearTimeout(revealTimer);
       unsubscribe();
       stopWave();
     };
@@ -177,7 +217,8 @@ export const ModelView = ({
       region: scanRegionBox(frame, center, side),
     });
   }
-  const read = result && result.view === shownView ? result : undefined;
+  const read =
+    result && result.view === shownView && !shown?.waving ? result : undefined;
   const strongest = read && firstBy(read.detections, [(d) => d.score, "desc"]);
   const hidden = looksOnly && shown?.view.kind !== "look";
   return (
