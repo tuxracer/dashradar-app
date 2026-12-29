@@ -272,15 +272,21 @@ export const annotationOf = (frame: LoggedUpload): ProjectAnnotation => ({
   boxes: boxesShown(frame).map((box) => ({ ...box, label: "" })),
 });
 
+/** Whether a frame has a close-up: something boxed, and its picture kept. */
+const closeUpOffered = (frame: LoggedUpload): boolean =>
+  frame.original === true && closeUpsOf(annotationOf(frame)).length > 0;
+
 type CloseUpProps = OpenedPictureProps & {
+  onTurn: (by: 1 | -1) => void;
   onClose: () => void;
 };
 
 /** The close-up over one logged frame, drawn from the picture kept with it. */
-const CloseUp = ({ frame, readOriginal, onClose }: CloseUpProps) => (
+const CloseUp = ({ frame, readOriginal, onTurn, onClose }: CloseUpProps) => (
   <BoxCloseUp
     src={useFullPicture(frame, readOriginal)}
     annotation={annotationOf(frame)}
+    onTurn={onTurn}
     onClose={onClose}
   />
 );
@@ -407,9 +413,18 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
     (upload?.active ?? false);
   // Drawn boxes are written in the kept picture's pixels, so one is needed.
   const drawable = deletable && selected.original === true;
-  const viewable =
-    selected?.original === true &&
-    closeUpsOf(annotationOf(selected)).length > 0;
+  const viewable = selected !== undefined && closeUpOffered(selected);
+  /** Moves the close-up to the nearest frame that way that has one. */
+  const turnCloseUp = (by: 1 | -1) => {
+    const from = frames.findIndex(({ seq }) => seq === selected?.seq);
+    const within = by > 0 ? frames.slice(from + 1) : frames.slice(0, from);
+    const to =
+      by > 0 ? within.find(closeUpOffered) : within.findLast(closeUpOffered);
+    if (to) {
+      setPicked(to.seq);
+      setCloseUp(to.seq);
+    }
+  };
   /** Runs one request, then says how it ended and reads the log again. */
   const send = (sent: Promise<void>) => {
     setSending(true);
@@ -736,6 +751,7 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
           key={selected.seq}
           frame={selected}
           readOriginal={upload?.readOriginal}
+          onTurn={turnCloseUp}
           onClose={() => setCloseUp(undefined)}
         />
       )}

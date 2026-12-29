@@ -1,6 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronRight, X, ZoomIn } from "lucide-react";
-import { DetectionCrop, detectionCrop } from "@/components/ProjectReview";
+import {
+  DetectionCrop,
+  detectionCrop,
+  SWIPE_MIN_PX,
+} from "@/components/ProjectReview";
 import type { ProjectAnnotation } from "@/lib/roboflowUpload";
 import { CLOSE_UP_TEXT, MODEL_SEES_TEXT } from "./consts";
 
@@ -48,22 +52,39 @@ type BoxCloseUpProps = {
   src?: string;
   /** What is boxed on it, once that is known. */
   annotation?: ProjectAnnotation;
+  /** A swipe past this picture's last box, or back past its first. */
+  onTurn?: (by: 1 | -1) => void;
   onClose: () => void;
 };
 
 /**
  * One box of a picture filling the screen, at the pixels the model gets of
- * it, for judging how much detail there is to detect or to learn from.
+ * it, for judging how much detail there is to detect or to learn from. A
+ * swipe turns to the picture's next box, and past its last to the next
+ * picture's. Keyed by picture where it is used, so each starts on its first.
  */
-export const BoxCloseUp = ({ src, annotation, onClose }: BoxCloseUpProps) => {
+export const BoxCloseUp = ({
+  src,
+  annotation,
+  onTurn,
+  onClose,
+}: BoxCloseUpProps) => {
   const closeUps = annotation ? closeUpsOf(annotation) : [];
   const [index, setIndex] = useState(0);
   const at = index % Math.max(closeUps.length, 1);
   const shown = closeUps.at(at);
+  const down = useRef<{ id: number; x: number }>(undefined);
+  const turn = (by: 1 | -1) => {
+    if (at + by >= 0 && at + by < closeUps.length) {
+      setIndex(at + by);
+    } else {
+      onTurn?.(by);
+    }
+  };
   return (
     <div
       data-testid="close-up"
-      className="fixed inset-0 z-[60] flex animate-rise-in flex-col bg-surface motion-reduce:animate-none"
+      className="fixed inset-0 z-[60] flex flex-col bg-surface"
     >
       <div className="flex items-center gap-4 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] landscape:pr-[max(1rem,env(safe-area-inset-right))]">
         <button
@@ -94,7 +115,27 @@ export const BoxCloseUp = ({ src, annotation, onClose }: BoxCloseUpProps) => {
           </button>
         )}
       </div>
-      <div className="relative mb-[max(1rem,env(safe-area-inset-bottom))] min-h-0 flex-1">
+      <div
+        data-testid="close-up-stage"
+        className="relative mb-[max(1rem,env(safe-area-inset-bottom))] min-h-0 flex-1 touch-none select-none"
+        onPointerDown={(event) => {
+          down.current = { id: event.pointerId, x: event.clientX };
+        }}
+        onPointerUp={(event) => {
+          const start = down.current;
+          down.current = undefined;
+          if (!start || start.id !== event.pointerId) {
+            return;
+          }
+          const moved = event.clientX - start.x;
+          if (Math.abs(moved) >= SWIPE_MIN_PX) {
+            turn(moved < 0 ? 1 : -1);
+          }
+        }}
+        onPointerCancel={() => {
+          down.current = undefined;
+        }}
+      >
         {src && shown && (
           // Keyed by box, so each one arrives rather than morphing.
           <DetectionCrop key={at} src={src} {...shown} />

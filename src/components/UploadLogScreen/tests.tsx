@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -218,6 +218,40 @@ describe("UploadLogScreen", () => {
     expect(await size()).toEqual(["128", "64"]);
     await user.click(screen.getByTestId("close-up-done"));
     expect(screen.queryByTestId("close-up")).toBeNull();
+  });
+
+  it("swipes through a frame's boxes, then on to the next frame with a close-up", async () => {
+    const wide = { xmin: 0.25, ymin: 0.5, xmax: 0.5, ymax: 0.625 };
+    const small = { xmin: 0, ymin: 0, xmax: 0.125, ymax: 0.125 };
+    const tall = { xmin: 0, ymin: 0, xmax: 0.125, ymax: 0.5 };
+    const { user } = renderLog(
+      [
+        entry(3, { original: true, boxes: [wide, small] }),
+        // Nothing to show of this one, so a swipe passes over it.
+        entry(2, { original: true }),
+        entry(1, { original: true, boxes: [tall] }),
+      ],
+      async () => new Blob(["full"], { type: "image/jpeg" }),
+    );
+    await user.click(await screen.findByTestId("close-up-open"));
+    const swipe = (by: 1 | -1) => {
+      const stage = screen.getByTestId("close-up-stage");
+      fireEvent.pointerDown(stage, { pointerId: 1, clientX: 200 });
+      fireEvent.pointerUp(stage, { pointerId: 1, clientX: 200 - by * 150 });
+    };
+    const size = async () => {
+      const canvas = await screen.findByTestId("review-crop");
+      return [canvas.getAttribute("width"), canvas.getAttribute("height")];
+    };
+    swipe(1);
+    expect(await size()).toEqual(["64", "64"]);
+    swipe(1);
+    await vi.waitFor(async () => expect(await size()).toEqual(["64", "256"]));
+    // The last one: nothing further to turn to.
+    swipe(1);
+    expect(await size()).toEqual(["64", "256"]);
+    swipe(-1);
+    await vi.waitFor(async () => expect(await size()).toEqual(["128", "64"]));
   });
 
   it("offers no close-up without a kept picture or without anything boxed", async () => {

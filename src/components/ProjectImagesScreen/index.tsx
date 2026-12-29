@@ -292,6 +292,7 @@ const OpenedPicture = ({
 type CloseUpProps = {
   image: ProjectImage;
   readUrls?: OpenedPictureProps["readUrls"];
+  onTurn: (by: 1 | -1) => void;
   onClose: () => void;
 };
 
@@ -299,7 +300,7 @@ type CloseUpProps = {
  * The close-up over one project image, from what Roboflow says is boxed on it
  * and the full picture it serves. Keyed by image where it is used.
  */
-const CloseUp = ({ image, readUrls, onClose }: CloseUpProps) => {
+const CloseUp = ({ image, readUrls, onTurn, onClose }: CloseUpProps) => {
   const [details, setDetails] = useState<ProjectImageDetails>();
   const { id } = image;
   useEffect(() => {
@@ -317,6 +318,7 @@ const CloseUp = ({ image, readUrls, onClose }: CloseUpProps) => {
     <BoxCloseUp
       src={details?.original ?? image.original}
       annotation={details?.annotation}
+      onTurn={onTurn}
       onClose={onClose}
     />
   );
@@ -840,6 +842,28 @@ export const ProjectImagesScreen = ({
       }),
     );
   };
+  /** Opens an image on the sheet, with enough of the sheet drawn to hold it. */
+  const pick = (id: string | undefined) => {
+    const place = images.findIndex((image) => image.id === id);
+    setPicked(id);
+    setShown((count) =>
+      Math.max(
+        count,
+        Math.ceil((place + 1) / PROJECT_SHOWN_STEP) * PROJECT_SHOWN_STEP,
+      ),
+    );
+  };
+  /** Moves the close-up to the nearest image that way with something boxed. */
+  const turnCloseUp = (by: 1 | -1) => {
+    const from = images.findIndex(({ id }) => id === selected?.id);
+    const within = by > 0 ? images.slice(from + 1) : images.slice(0, from);
+    const boxed = ({ labels }: ProjectImage) => labels.length > 0;
+    const to = by > 0 ? within.find(boxed) : within.findLast(boxed);
+    if (to) {
+      pick(to.id);
+      setCloseUp(to.id);
+    }
+  };
   const more = images.length > shown;
   /** Moves the reviewer on once the image it showed has left its list. */
   const leaveReviewed = () => {
@@ -1256,6 +1280,7 @@ export const ProjectImagesScreen = ({
           key={selected.id}
           image={selected}
           readUrls={readMeasured}
+          onTurn={turnCloseUp}
           onClose={() => setCloseUp(undefined)}
         />
       )}
@@ -1272,16 +1297,7 @@ export const ProjectImagesScreen = ({
           onClose={() => {
             // Back on the sheet with the image that was being looked at, and
             // with enough of the sheet drawn to hold it.
-            const last = reviewOrder.at(reviewing)?.id;
-            const place = images.findIndex(({ id }) => id === last);
-            setPicked(last);
-            setShown((count) =>
-              Math.max(
-                count,
-                Math.ceil((place + 1) / PROJECT_SHOWN_STEP) *
-                  PROJECT_SHOWN_STEP,
-              ),
-            );
+            pick(reviewOrder.at(reviewing)?.id);
             setReviewing(undefined);
           }}
         />
