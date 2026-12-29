@@ -52,6 +52,12 @@ export const RATE_BUTTON_TONE: Record<Rating, string> = {
   drawn: "border-hud-amber text-hud-amber",
 };
 
+/**
+ * The most tool buttons a portrait row holds with their words. Past it each
+ * is too narrow for one, and the row is icons alone.
+ */
+export const WORDY_TOOLS_MAX = 2;
+
 /** How long that toast stays up, in milliseconds. */
 export const LOG_TOAST_MS = 3_000;
 

@@ -33,6 +33,7 @@ import {
   DRAW_FAILED_TEXT,
   DRAW_HINT,
   LOG_TOAST_MS,
+  WORDY_TOOLS_MAX,
   RATE_BUTTON_TONE,
   RATE_DONE_TEXT,
   RATE_ORDER,
@@ -422,6 +423,9 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
   // Drawn boxes are written in the kept picture's pixels, so one is needed.
   const drawable = deletable && selected.original === true;
   const viewable = selected !== undefined && closeUpOffered(selected);
+  // Whether the row of tools is short enough to keep its words in portrait.
+  const wordy =
+    [viewable, drawable, deletable].filter(Boolean).length <= WORDY_TOOLS_MAX;
   /** Moves the close-up to the nearest frame that way that has one. */
   const turnCloseUp = (by: 1 | -1) => {
     const from = frames.findIndex(({ seq }) => seq === selected?.seq);
@@ -686,62 +690,67 @@ export const UploadLogScreen = ({ onClose }: UploadLogScreenProps) => {
               </span>
             </div>
           </div>
-          {/* One row in portrait, where every line here is one fewer of the
-              sheet below; stacked with their words in the landscape column. */}
+          {/* Two rows in portrait, the verdicts over the tools, since one row
+              of six squeezed the words out of their buttons; one stack in the
+              landscape column. A crowded row of tools drops its words. */}
           {(ratable || viewable || drawable || deletable) && (
-            <div className="flex gap-2 landscape:mt-auto landscape:flex-col">
-              {offered.map((rating) => {
-                const Icon = RATING_ICON[rating];
-                return (
+            <div className="flex flex-col gap-2 landscape:mt-auto">
+              <div className="flex gap-2 empty:hidden landscape:contents">
+                {offered.map((rating) => {
+                  const Icon = RATING_ICON[rating];
+                  return (
+                    <button
+                      key={rating}
+                      type="button"
+                      data-testid={`upload-log-rate-${rating}`}
+                      disabled={sending}
+                      onClick={() => rate(rating)}
+                      className={`flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border text-base font-bold tracking-[0.1em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${RATE_BUTTON_TONE[rating]}`}
+                    >
+                      <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                      {RATING_TEXT[rating]}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2 empty:hidden landscape:contents">
+                {viewable && (
+                  <CloseUpButton
+                    compact={!wordy}
+                    onClick={() =>
+                      setCloseUp({ of: selected.seq, fromEnd: false })
+                    }
+                  />
+                )}
+                {drawable && (
                   <button
-                    key={rating}
                     type="button"
-                    data-testid={`upload-log-rate-${rating}`}
+                    data-testid="upload-log-draw"
                     disabled={sending}
-                    onClick={() => rate(rating)}
-                    className={`flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border text-base font-bold tracking-[0.1em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${RATE_BUTTON_TONE[rating]}`}
+                    onClick={() => setDrawing(selected.seq)}
+                    className="flex min-h-14 min-w-14 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
                   >
-                    <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                    {RATING_TEXT[rating]}
+                    <PenLine className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                    <span className={wordy ? "" : "hidden landscape:inline"}>
+                      DRAW BOXES
+                    </span>
                   </button>
-                );
-              })}
-              {viewable && (
-                <CloseUpButton
-                  compact={ratable || deletable}
-                  onClick={() =>
-                    setCloseUp({ of: selected.seq, fromEnd: false })
-                  }
-                />
-              )}
-              {drawable && (
-                <button
-                  type="button"
-                  data-testid="upload-log-draw"
-                  disabled={sending}
-                  onClick={() => setDrawing(selected.seq)}
-                  className="flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
-                >
-                  <PenLine className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                  <span className="hidden landscape:inline">DRAW BOXES</span>
-                </button>
-              )}
-              {deletable && (
-                <button
-                  type="button"
-                  data-testid="upload-log-delete"
-                  disabled={sending}
-                  onClick={remove}
-                  className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${
-                    ratable ? "shrink-0" : "flex-1"
-                  }`}
-                >
-                  <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                  <span className={ratable ? "hidden landscape:inline" : ""}>
-                    DELETE
-                  </span>
-                </button>
-              )}
+                )}
+                {deletable && (
+                  <button
+                    type="button"
+                    data-testid="upload-log-delete"
+                    disabled={sending}
+                    onClick={remove}
+                    className="flex min-h-14 min-w-14 flex-1 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+                  >
+                    <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                    <span className={wordy ? "" : "hidden landscape:inline"}>
+                      DELETE
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

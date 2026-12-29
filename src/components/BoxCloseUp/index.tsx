@@ -22,7 +22,7 @@ export const closeUpsOf = (annotation: ProjectAnnotation) =>
   });
 
 type CloseUpButtonProps = {
-  /** Whether the row is shared, which leaves room for the icon alone in portrait. */
+  /** Whether the row is crowded, which leaves room for the icon alone in portrait. */
   compact: boolean;
   onClick: () => void;
 };
@@ -33,9 +33,7 @@ export const CloseUpButton = ({ compact, onClick }: CloseUpButtonProps) => (
     type="button"
     data-testid="close-up-open"
     onClick={onClick}
-    className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border border-white/40 text-base font-bold tracking-[0.14em] text-white transition active:scale-[0.97] motion-reduce:transition-none ${
-      compact ? "shrink-0" : "flex-1"
-    }`}
+    className="flex min-h-14 min-w-14 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-white/40 text-base font-bold tracking-[0.14em] text-white transition active:scale-[0.97] motion-reduce:transition-none"
   >
     <ZoomIn className="h-5 w-5 shrink-0" strokeWidth={2.5} />
     <span className={compact ? "hidden landscape:inline" : ""}>

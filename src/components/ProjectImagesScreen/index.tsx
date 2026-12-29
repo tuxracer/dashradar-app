@@ -28,6 +28,7 @@ import {
   DRAW_FAILED_TEXT,
   DRAW_HINT,
   LOG_TOAST_MS,
+  WORDY_TOOLS_MAX,
   RATE_BUTTON_TONE,
   RATE_DONE_TEXT,
   RATE_FAILED_TEXT,
@@ -711,6 +712,10 @@ export const ProjectImagesScreen = ({
       ? shownEntry.outcome === "uploaded" && shownEntry.original === true
       : bare);
 
+  // Whether the row of tools is short enough to keep its words in portrait.
+  // Close-up and keep come with anything boxed; delete is always there.
+  const wordy =
+    (selected?.labels.length ? 3 : 1) + (drawable ? 1 : 0) <= WORDY_TOOLS_MAX;
   /** Takes images this device deleted, or is uploading afresh, off the list. */
   const dropAll = (ids: readonly string[]) => {
     const gone = new Set(ids);
@@ -1194,82 +1199,83 @@ export const ProjectImagesScreen = ({
               </dl>
             </div>
           </div>
-          {/* One row in portrait, where every line here is one fewer of the
-              sheet below; stacked with their words in the landscape column. */}
+          {/* Two rows in portrait, the verdicts over the tools, since one row
+              of six squeezed the words out of their buttons; one stack in the
+              landscape column. A crowded row of tools drops its words. */}
           {usable && (
-            <div className="flex gap-2 landscape:flex-col">
-              {offered.map((rating) => {
-                const Icon = RATING_ICON[rating];
-                return (
+            <div className="flex flex-col gap-2">
+              <div className="flex gap-2 empty:hidden landscape:contents">
+                {offered.map((rating) => {
+                  const Icon = RATING_ICON[rating];
+                  return (
+                    <button
+                      key={rating}
+                      type="button"
+                      data-testid={`project-rate-${rating}`}
+                      disabled={held}
+                      onClick={() => rate(rating)}
+                      className={`flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border text-base font-bold tracking-[0.1em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${RATE_BUTTON_TONE[rating]}`}
+                    >
+                      <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                      {RATING_TEXT[rating]}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2 empty:hidden landscape:contents">
+                {selected.labels.length > 0 && (
+                  <CloseUpButton
+                    compact={!wordy}
+                    onClick={() =>
+                      setCloseUp({ of: selected.id, fromEnd: false })
+                    }
+                  />
+                )}
+                {drawable && (
                   <button
-                    key={rating}
                     type="button"
-                    data-testid={`project-rate-${rating}`}
+                    data-testid="project-draw"
                     disabled={held}
-                    onClick={() => rate(rating)}
-                    className={`flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl border text-base font-bold tracking-[0.1em] transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${RATE_BUTTON_TONE[rating]}`}
+                    onClick={() => setDrawing(selected.id)}
+                    className="flex min-h-14 min-w-14 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
                   >
-                    <Icon className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                    {RATING_TEXT[rating]}
+                    <PenLine className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                    <span className={wordy ? "" : "hidden landscape:inline"}>
+                      DRAW BOXES
+                    </span>
                   </button>
-                );
-              })}
-              {selected.labels.length > 0 && (
-                <CloseUpButton
-                  compact
-                  onClick={() =>
-                    setCloseUp({ of: selected.id, fromEnd: false })
-                  }
-                />
-              )}
-              {drawable && (
+                )}
+                {selected.labels.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="project-keep"
+                    aria-pressed={kept.has(selected.id)}
+                    onClick={() => keep(selected.id, !kept.has(selected.id))}
+                    className={`flex min-h-14 min-w-14 flex-1 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] transition active:scale-[0.97] motion-reduce:transition-none ${
+                      kept.has(selected.id)
+                        ? "bg-hud-amber text-surface"
+                        : "text-hud-amber"
+                    }`}
+                  >
+                    <Check className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                    <span className={wordy ? "" : "hidden landscape:inline"}>
+                      {kept.has(selected.id) ? "KEPT" : "KEEP"}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  data-testid="project-draw"
+                  data-testid="project-delete"
                   disabled={held}
-                  onClick={() => setDrawing(selected.id)}
-                  className="flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] text-hud-amber transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
+                  onClick={remove}
+                  className="flex min-h-14 min-w-14 flex-1 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none"
                 >
-                  <PenLine className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                  <span className="hidden landscape:inline">DRAW BOXES</span>
-                </button>
-              )}
-              {selected.labels.length > 0 && (
-                <button
-                  type="button"
-                  data-testid="project-keep"
-                  aria-pressed={kept.has(selected.id)}
-                  onClick={() => keep(selected.id, !kept.has(selected.id))}
-                  className={`flex min-h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-xl border border-hud-amber text-base font-bold tracking-[0.14em] transition active:scale-[0.97] motion-reduce:transition-none ${
-                    kept.has(selected.id)
-                      ? "bg-hud-amber text-surface"
-                      : "text-hud-amber"
-                  }`}
-                >
-                  <Check className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                  <span className="hidden landscape:inline">
-                    {kept.has(selected.id) ? "KEPT" : "KEEP"}
+                  <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                  <span className={wordy ? "" : "hidden landscape:inline"}>
+                    DELETE
                   </span>
                 </button>
-              )}
-              <button
-                type="button"
-                data-testid="project-delete"
-                disabled={held}
-                onClick={remove}
-                className={`flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-xl border border-red-500/70 text-base font-bold tracking-[0.14em] text-red-500 transition active:scale-[0.97] disabled:opacity-40 motion-reduce:transition-none ${
-                  offered.length > 0 ? "shrink-0" : "flex-1"
-                }`}
-              >
-                <Trash2 className="h-5 w-5 shrink-0" strokeWidth={2.5} />
-                <span
-                  className={
-                    offered.length > 0 ? "hidden landscape:inline" : ""
-                  }
-                >
-                  DELETE
-                </span>
-              </button>
+              </div>
             </div>
           )}
         </div>
