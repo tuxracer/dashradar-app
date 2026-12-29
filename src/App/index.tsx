@@ -303,11 +303,7 @@ const RadarScreen = () => {
   const sceneMode = viewMode === "scene";
 
   return (
-    // The marker class the scene-light variant hangs off: the chrome above the
-    // scene has to know which view it is drawn over before it can pick its ink.
-    <main
-      className={`fixed inset-0 bg-surface ${sceneMode ? "scene-view" : ""}`}
-    >
+    <main className="fixed inset-0 bg-surface">
       {viewMode === "radar" && <RadarBackdrop />}
       {source ? (
         // Not held back the way the camera is: a local file has neither the

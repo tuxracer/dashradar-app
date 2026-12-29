@@ -34,8 +34,8 @@ export const RecordingIndicator = ({
       <span
         className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-3 py-0.5 text-[13px] font-semibold tracking-[0.22em] ${
           failed
-            ? "border-white/35 text-white/70 scene-light:border-black/35 scene-light:text-black/70"
-            : "border-hud-amber/45 text-hud-amber scene-light:border-hud-amber-deep/45 scene-light:text-hud-amber-deep"
+            ? "border-white/35 text-white/70"
+            : "border-hud-amber/45 text-hud-amber"
         }`}
       >
         {!failed && <span className="h-2 w-2 rounded-full bg-current" />}

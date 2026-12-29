@@ -1,8 +1,11 @@
 import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import { Euler, Object3D, Quaternion, Vector3 } from "three";
+import type { Camera, PerspectiveCamera } from "three";
 import { clamp } from "remeda";
 import {
+  CAMERA_FOV_MAX_DEG,
+  CAMERA_FOV_MIN_DEG,
   CAMERA_TARGET,
   RIG_DEADBAND_RAD,
   RIG_PITCH_CLAMP_RAD,
@@ -223,6 +226,47 @@ export const CameraRig = ({ enabled }: { enabled: boolean }) => {
       invalidate();
     };
   }, [enabled, camera, invalidate]);
+
+  return null;
+};
+
+/** Three's own runtime brand for perspective cameras, as a guard. */
+const isPerspective = (camera: Camera): camera is PerspectiveCamera =>
+  (camera as PerspectiveCamera).isPerspectiveCamera === true;
+
+/**
+ * The vertical field of view that shows a given horizontal one on a screen of
+ * the given aspect, in degrees. The scene is framed by its width, because that
+ * is what the phone's camera sees and a detection can only appear inside it.
+ * Clamped, since a portrait screen would need a fisheye to fit that width.
+ */
+export const verticalFovDeg = (horizontalDeg: number, aspect: number): number =>
+  clamp(
+    (2 * Math.atan(Math.tan(deg2rad(horizontalDeg) / 2) / aspect) * 180) /
+      Math.PI,
+    { min: CAMERA_FOV_MIN_DEG, max: CAMERA_FOV_MAX_DEG },
+  );
+
+/**
+ * Keeps the scene as wide as the phone camera's own view, whatever the screen's
+ * shape, so nothing is drawn where nothing can be detected and what is detected
+ * is drawn as large as the screen allows.
+ */
+export const CameraFraming = ({ fovDeg }: { fovDeg: number }) => {
+  const camera = useThree((state) => state.camera);
+  const aspect = useThree((state) => state.size.width / state.size.height);
+  const invalidate = useThree((state) => state.invalidate);
+
+  useEffect(() => {
+    if (!isPerspective(camera) || !Number.isFinite(aspect)) {
+      return;
+    }
+    // three's camera is an imperative object; this is the write it exists for.
+    // eslint-disable-next-line react-hooks/immutability
+    camera.fov = verticalFovDeg(fovDeg, aspect);
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [camera, aspect, fovDeg, invalidate]);
 
   return null;
 };

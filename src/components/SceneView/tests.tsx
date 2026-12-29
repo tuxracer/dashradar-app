@@ -4,14 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   aimCamera,
   createOrientationRig,
-  DARK_SCENE_PALETTE,
-  LIGHT_SCENE_PALETTE,
   orientationOffsets,
   orientationQuaternion,
   SceneView,
   STROBE_PERIOD_MS,
   usePoliceStrobe,
-  useScenePalette,
+  verticalFovDeg,
 } from "@/components/SceneView";
 
 /**
@@ -53,63 +51,25 @@ describe("SceneView", () => {
   });
 });
 
-describe("useScenePalette", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
+describe("verticalFovDeg", () => {
+  /** The horizontal field a vertical one gives at an aspect, in degrees. */
+  const horizontalOf = (verticalDeg: number, aspect: number) =>
+    (2 * Math.atan(Math.tan((verticalDeg * Math.PI) / 360) * aspect) * 180) /
+    Math.PI;
+
+  it("frames a landscape screen to exactly the camera's width", () => {
+    const aspect = 1560 / 720;
+    expect(horizontalOf(verticalFovDeg(68, aspect), aspect)).toBeCloseTo(68, 5);
   });
 
-  /**
-   * A matchMedia whose answer can be changed after the fact, with the
-   * listeners it was handed, so a test can play the phone switching schemes
-   * mid-session.
-   */
-  const stubScheme = (light: boolean) => {
-    const listeners = new Set<() => void>();
-    const query = {
-      matches: light,
-      addEventListener: (_: string, listener: () => void) =>
-        listeners.add(listener),
-      removeEventListener: (_: string, listener: () => void) =>
-        listeners.delete(listener),
-    };
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn(() => query),
-    );
-    return (nowLight: boolean) => {
-      query.matches = nowLight;
-      act(() => {
-        for (const listener of listeners) {
-          listener();
-        }
-      });
-    };
-  };
-
-  it("stays dark where the color scheme cannot be read", () => {
-    const { result } = renderHook(() => useScenePalette());
-    expect(result.current).toBe(DARK_SCENE_PALETTE);
+  it("stops widening on a portrait screen instead of going fisheye", () => {
+    const portrait = verticalFovDeg(68, 720 / 1560);
+    expect(portrait).toBeLessThan(90);
+    expect(horizontalOf(portrait, 720 / 1560)).toBeLessThan(68);
   });
 
-  it("stays dark for a scheme that is not light", () => {
-    stubScheme(false);
-    const { result } = renderHook(() => useScenePalette());
-    expect(result.current).toBe(DARK_SCENE_PALETTE);
-  });
-
-  it("takes the light palette for a light scheme", () => {
-    stubScheme(true);
-    const { result } = renderHook(() => useScenePalette());
-    expect(result.current).toBe(LIGHT_SCENE_PALETTE);
-  });
-
-  it("follows a scheme change without a remount", () => {
-    const setScheme = stubScheme(false);
-    const { result } = renderHook(() => useScenePalette());
-    setScheme(true);
-    expect(result.current).toBe(LIGHT_SCENE_PALETTE);
-    setScheme(false);
-    expect(result.current).toBe(DARK_SCENE_PALETTE);
+  it("stops narrowing on a very wide screen", () => {
+    expect(verticalFovDeg(50, 4)).toBe(verticalFovDeg(50, 8));
   });
 });
 

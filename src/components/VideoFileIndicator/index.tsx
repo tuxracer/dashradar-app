@@ -21,7 +21,7 @@ export const VideoFileIndicator = ({ onClear }: VideoFileIndicatorProps) => (
     onClick={onClear}
     className="pointer-events-auto -my-3 flex min-h-12 items-center px-3"
   >
-    <span className="flex items-center gap-2 whitespace-nowrap rounded-full border border-hud-amber/45 px-3 py-0.5 text-[13px] font-semibold tracking-[0.22em] text-hud-amber scene-light:border-hud-amber-deep/45 scene-light:text-hud-amber-deep">
+    <span className="flex items-center gap-2 whitespace-nowrap rounded-full border border-hud-amber/45 px-3 py-0.5 text-[13px] font-semibold tracking-[0.22em] text-hud-amber">
       VIDEO
       <X className="h-3.5 w-3.5 shrink-0" strokeWidth={3} />
     </span>

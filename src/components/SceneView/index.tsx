@@ -3,7 +3,7 @@ import type { ReactNode, RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Smartphone } from "lucide-react";
 import type { RootState } from "@react-three/fiber";
-import type { Group, Mesh, Object3D } from "three";
+import type { Group, Mesh, Object3D, Sprite } from "three";
 import type { Track } from "@/context/DetectionContext";
 import type { Size } from "@/lib/detection";
 import { tracksSeenAt } from "@/lib/detectionTracker";
@@ -16,7 +16,6 @@ import {
   CAMERA_FAR_M,
   CAMERA_NEAR_M,
   CAMERA_TARGET,
-  CHASE_CAMERA_FOV,
   CHASE_CAMERA_POSITION,
   CONTEXT_RESTORE_TIMEOUT_MS,
   DPR_MAX,
@@ -24,14 +23,12 @@ import {
   FADE_OUT_MS,
   FOG_FAR_M,
   FOG_NEAR_M,
-  GRID_CENTER,
-  GRID_DIVISIONS,
-  GRID_SIZE_M,
+  SCENE_SURFACE,
   TWEEN_MS,
 } from "./consts";
-import { CameraRig } from "./cameraRig";
+import { CameraFraming, CameraRig, verticalFovDeg } from "./cameraRig";
 import { SceneGlyph } from "./SceneGlyph";
-import { useScenePalette } from "./scenePalette";
+import { SceneGround } from "./SceneGround";
 
 export * from "./consts";
 export {
@@ -39,9 +36,10 @@ export {
   createOrientationRig,
   orientationOffsets,
   orientationQuaternion,
+  verticalFovDeg,
 } from "./cameraRig";
+export { glyphModel } from "./glyphGeometry";
 export { usePoliceStrobe } from "./policeStrobe";
-export { useScenePalette } from "./scenePalette";
 
 type SceneViewProps = {
   /** The published tracker output; this view drops the coasted ones. */
@@ -109,9 +107,12 @@ const probeWebgl = (): WebglProbe => {
   }
 };
 
-/** Three's own runtime brand for meshes, as a guard instead of a cast. */
-const isMesh = (object: Object3D): object is Mesh =>
-  (object as Mesh).isMesh === true;
+/**
+ * Whether an object draws with a material of its own, by three's runtime
+ * brands. Sprites count: the halos are sprites, and have to fade with the rest.
+ */
+const isDrawn = (object: Object3D): object is Mesh | Sprite =>
+  (object as Mesh).isMesh === true || (object as Sprite).isSprite === true;
 
 /** Scene position for a placement: right stays x, ahead becomes negative z. */
 const toScenePosition = (
@@ -133,12 +134,20 @@ const lerpPosition = (
 ];
 
 /**
- * Fade a glyph. The authored opacity rides in userData.baseOpacity, so this is
- * idempotent rather than compounding.
+ * Fades a glyph and turns its road reflections toward the viewer, in the one
+ * pass over its meshes. The authored opacity rides in userData.baseOpacity, so
+ * the fade is idempotent rather than compounding. A reflection on a road runs
+ * from the lamp toward whoever is looking, so it depends on where the glyph is.
  */
-const applyFade = (group: Group, fade: number) => {
+const dressGlyph = (group: Group, fade: number) => {
   group.traverse((child) => {
-    if (!isMesh(child) || Array.isArray(child.material)) {
+    if (child.userData.facesViewer === true) {
+      child.rotation.y = Math.atan2(
+        CHASE_CAMERA_POSITION[0] - group.position.x - child.position.x,
+        CHASE_CAMERA_POSITION[2] - group.position.z - child.position.z,
+      );
+    }
+    if (!isDrawn(child) || Array.isArray(child.material)) {
       return;
     }
     const base = child.material.userData.baseOpacity;
@@ -316,7 +325,7 @@ const SceneGlyphs = ({
       const group = groupsRef.current.get(id);
       if (group) {
         group.position.set(...motionPositionAt(motion, now));
-        applyFade(group, fade);
+        dressGlyph(group, fade);
       }
     }
     if (anyDied) {
@@ -342,7 +351,7 @@ const SceneGlyphs = ({
                 group.position.set(
                   ...motionPositionAt(motion, performance.now()),
                 );
-                applyFade(group, motion.phase === "in" ? 0 : 1);
+                dressGlyph(group, motion.phase === "in" ? 0 : 1);
               }
             } else {
               groupsRef.current.delete(placement.id);
@@ -361,16 +370,16 @@ const SceneGlyphs = ({
 };
 
 /**
- * The 3D scene: detected objects on a ground plane in ego-relative meters, as
+ * The 3D scene: detected objects on a night road in ego-relative meters, as
  * low-poly glyphs under a chase camera. The abstract register is deliberate,
  * since range comes off a height prior and is good only to tens of percent.
  *
  * Glyph motion is last-scan truth, so this disagrees with the coasting meter by
  * design: a glyph left standing is a false statement about where something is.
  *
- * The one view that follows the phone's color scheme, so chrome drawn over it
- * picks its ink through the scene-light variant. Render failure has three rungs:
- * await a context restore, remount once, then report onRenderFailure.
+ * Always dark, whatever the phone's color scheme: the look is built on lamps
+ * against a night road. Render failure has three rungs: await a context
+ * restore, remount once, then report onRenderFailure.
  */
 export const SceneView = ({
   tracks,
@@ -385,7 +394,6 @@ export const SceneView = ({
 }: SceneViewProps) => {
   const [probe] = useState(probeWebgl);
   const glSupported = probe.ok;
-  const palette = useScenePalette();
   /** Recent context/error events shown in the debug panel, oldest first. */
   const [debugEvents, setDebugEvents] = useState<string[]>([]);
   /** Actual drawing-buffer size, set once the renderer exists. */
@@ -517,12 +525,12 @@ export const SceneView = ({
   };
 
   return (
-    // The ground is an inline style rather than a utility class because the
-    // fog below has to fade to exactly this color, and one palette value
-    // feeding both is what keeps them from drifting apart.
+    // The backdrop is an inline style rather than a utility class because the
+    // fog below has to fade to exactly this color, and one constant feeding
+    // both is what keeps them from drifting apart.
     <div
       className="absolute inset-0"
-      style={{ backgroundColor: palette.surface }}
+      style={{ backgroundColor: SCENE_SURFACE }}
       data-testid="scene-view"
     >
       <SceneErrorBoundary
@@ -536,10 +544,13 @@ export const SceneView = ({
         <Canvas
           key={canvasKey}
           frameloop="demand"
+          // The colors are authored as they should reach the glass; r3f's
+          // default film tone mapping would wash the lamps out.
+          flat
           dpr={[1, DPR_MAX]}
           gl={{ powerPreference: "low-power", antialias: true }}
           camera={{
-            fov: CHASE_CAMERA_FOV,
+            fov: verticalFovDeg(fovDeg, window.innerWidth / window.innerHeight),
             position: [
               CHASE_CAMERA_POSITION[0],
               CHASE_CAMERA_POSITION[1],
@@ -550,13 +561,9 @@ export const SceneView = ({
           }}
           onCreated={handleCreated}
         >
-          <fog attach="fog" args={[palette.surface, FOG_NEAR_M, FOG_FAR_M]} />
-          <gridHelper
-            args={[GRID_SIZE_M, GRID_DIVISIONS, palette.grid, palette.grid]}
-            position={[GRID_CENTER[0], GRID_CENTER[1], GRID_CENTER[2]]}
-            material-transparent
-            material-opacity={palette.gridOpacity}
-          />
+          <fog attach="fog" args={[SCENE_SURFACE, FOG_NEAR_M, FOG_FAR_M]} />
+          <CameraFraming fovDeg={fovDeg} />
+          <SceneGround />
           <SceneGlyphs placements={placements} reducedMotion={reducedMotion} />
           <CameraRig enabled={!reducedMotion} />
           {debug && <DebugFrameProbe target={framesSpanRef} />}
@@ -565,7 +572,7 @@ export const SceneView = ({
       {debug && (
         // Bottom-left, clear of the debug overlay panel top-left: both are
         // gated on the same showDebug setting, so they are always up together.
-        <div className="pointer-events-none absolute bottom-14 left-3 z-10 flex flex-col gap-0.5 text-left font-mono text-[10px] leading-tight text-white/70 scene-light:text-black/65">
+        <div className="pointer-events-none absolute bottom-14 left-3 z-10 flex flex-col gap-0.5 text-left font-mono text-[10px] leading-tight text-white/70">
           <span>{`gl: ${probe.ok ? "ok" : "FAIL"} · ${probe.detail}`}</span>
           <span>{`canvas: ${createdInfo ?? "-"} · dpr ${window.devicePixelRatio}`}</span>
           <span>
@@ -586,7 +593,7 @@ export const SceneView = ({
             type="button"
             onClick={orientation.request}
             data-testid="scene-motion-ask"
-            className="pointer-events-auto flex min-h-12 animate-rise-in items-center gap-2.5 rounded-full border border-white/25 bg-white/10 px-6 text-[13px] font-semibold uppercase tracking-[0.2em] text-white/85 active:scale-95 motion-reduce:animate-none scene-light:border-black/20 scene-light:bg-black/5 scene-light:text-black/75"
+            className="pointer-events-auto flex min-h-12 animate-rise-in items-center gap-2.5 rounded-full border border-white/25 bg-white/10 px-6 text-[13px] font-semibold uppercase tracking-[0.2em] text-white/85 active:scale-95 motion-reduce:animate-none"
           >
             <Smartphone className="h-5 w-5" strokeWidth={2} />
             Enable tilt to look around
@@ -595,9 +602,7 @@ export const SceneView = ({
         <span
           data-testid="scene-status"
           className={`whitespace-nowrap text-[13px] font-semibold uppercase tracking-[0.24em] ${
-            topTrack
-              ? "text-hud-amber scene-light:text-hud-amber-deep"
-              : "text-white/40 scene-light:text-black/45"
+            topTrack ? "text-hud-amber" : "text-white/40"
           }`}
         >
           {topTrack

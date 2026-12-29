@@ -1,81 +1,193 @@
-import {
-  BoxGeometry,
-  CylinderGeometry,
-  PlaneGeometry,
-  SphereGeometry,
-} from "three";
+import { PlaneGeometry } from "three";
 
 /**
- * Shared unit geometries, scaled per mesh, so the scene uploads a handful of
- * vertex buffers once however many objects are on the ground plane. Low-poly on
- * purpose: a detailed model would claim a precision the placement math lacks.
- */
-export const UNIT_BOX = new BoxGeometry(1, 1, 1);
-
-/** Shared unit cylinder, scaled per mesh (see UNIT_BOX). */
-export const UNIT_CYLINDER = new CylinderGeometry(0.5, 0.5, 1, 10);
-
-/**
- * A cylinder narrowed toward its base, for the one shape a straight one cannot
- * give the person glyph: shoulders wider than the waist, which is most of what
- * separates a torso from a post at these ranges.
- */
-export const UNIT_TAPERED_CYLINDER = new CylinderGeometry(0.5, 0.34, 1, 10);
-
-/** Shared unit sphere, scaled per mesh (see UNIT_BOX). */
-export const UNIT_SPHERE = new SphereGeometry(0.5, 10, 8);
-
-/**
- * Shared unit quad, scaled per mesh (see UNIT_BOX). Built in the xy plane, so
- * anything laid on the ground rotates a quarter turn about x.
+ * Shared unit quad, scaled per mesh, for everything painted flat: pools of
+ * light, streaks, the ground. Built in the xy plane, so anything laid on the
+ * road rotates a quarter turn about x.
  */
 export const UNIT_PLANE = new PlaneGeometry(1, 1);
 
-/** Side of the shared glow falloff texture, in pixels (see glowFalloff). */
-export const GLOW_TEXTURE_PX = 64;
+/**
+ * The night sky and the color the fog fades to. One value on purpose: fog that
+ * does not fade to exactly what is behind the canvas draws a band across the
+ * horizon instead of a distance cue.
+ */
+export const SCENE_SURFACE = "#04050a";
 
 /**
- * Camera position in scene meters: a driver's-eye view from just above the
- * origin the placements are measured from, so a car a few meters ahead fills
- * the screen the way it fills the windshield. Ahead is negative z, so the
- * camera sits at positive z looking toward CAMERA_TARGET. Raised above eye
- * level only enough for the grid to read as ground; a camera lifted and pulled
- * back for an overview draws every object a camera's length too far away.
+ * The road. Drawn mostly opaque over the mirrored glyphs beneath it, and what
+ * shows through is the reflection, so this opacity is how wet the road looks.
+ */
+export const GROUND_COLOR = "#06070d";
+
+/** Opacity of the road over the reflections under it (see GROUND_COLOR). */
+export const GROUND_OPACITY = 0.87;
+
+/** Side of the square road plane, in meters. Fog hides its edge. */
+export const GROUND_SIZE_M = 900;
+
+/**
+ * Camera position in scene meters: about a driver's eye height, just behind
+ * the origin the placements are measured from. Ahead is negative z. A camera
+ * lifted and pulled back for an overview draws every object a camera's length
+ * too far away.
  */
 export const CHASE_CAMERA_POSITION: readonly [number, number, number] = [
-  0, 2.2, 1,
+  0, 1.7, 1.5,
 ];
 
-/** Point the camera looks at, in scene meters ahead of the origin. */
-export const CAMERA_TARGET: readonly [number, number, number] = [0, 0, -9];
+/**
+ * Point the camera looks at. Far ahead and near eye level, so the horizon sits
+ * mid-screen and the road is not most of the picture.
+ */
+export const CAMERA_TARGET: readonly [number, number, number] = [0, 1.45, -22];
 
-/** Vertical field of view of the chase camera, in degrees. */
-export const CHASE_CAMERA_FOV = 50;
+/**
+ * Narrowest vertical field of view the camera takes, in degrees. The view is
+ * sized to show the width the phone's camera sees, and this stops a very wide
+ * screen from zooming in past it.
+ */
+export const CAMERA_FOV_MIN_DEG = 24;
+
+/**
+ * Widest vertical field of view, in degrees. A portrait screen would need far
+ * more than this to show the camera's whole width, and past here the edges
+ * stretch.
+ */
+export const CAMERA_FOV_MAX_DEG = 75;
 
 /** Near clip plane of the chase camera, in meters. */
 export const CAMERA_NEAR_M = 0.5;
 
-/** Far clip plane of the chase camera, in meters. */
-export const CAMERA_FAR_M = 400;
+/** Far clip plane of the chase camera, in meters; past the horizon glow. */
+export const CAMERA_FAR_M = 600;
 
 /**
- * Fog band in meters: full color at the near edge, surface-colored at the far.
- * The one depth cue basic materials cannot give, and it keeps the far clip and
- * the grid edge from reading as hard lines.
+ * Fog band in meters: full color at the near edge, sky-colored at the far, so
+ * distant traffic sinks into the night until only its lamps are left.
  */
-export const FOG_NEAR_M = 60;
+export const FOG_NEAR_M = 35;
 
 /** Far edge of the fog band, in meters (see FOG_NEAR_M). */
-export const FOG_FAR_M = 260;
+export const FOG_FAR_M = 190;
 
-/** Side length of the square ground grid, in meters. */
-export const GRID_SIZE_M = 300;
+/** Sky light: cool above, nothing from below, so undersides fall to black. */
+export const SKY_LIGHT = { sky: "#51608f", ground: "#05060a", intensity: 0.75 };
 
-/** Grid line count per side; GRID_SIZE_M / GRID_DIVISIONS is one square. */
-export const GRID_DIVISIONS = 30;
+/**
+ * A cool light from ahead and above, which edges roofs and the far sides of
+ * bodies the headlights cannot reach.
+ */
+export const RIM_LIGHT = {
+  color: "#8ea4ff",
+  intensity: 1.25,
+  position: [5, 9, -22],
+} as const;
 
-/** Grid center in scene meters, pushed ahead so most of it is in view. */
-export const GRID_CENTER: readonly [number, number, number] = [0, 0, -100];
+/**
+ * The driver's own headlights: a warm point light at the nose of the car whose
+ * reach is what makes a near car bright and a far one a pair of tail lamps.
+ */
+export const HEADLIGHTS = {
+  color: "#ffe9c4",
+  intensity: 120,
+  distance: 90,
+  decay: 1.4,
+  position: [0, 1.1, 2.5],
+} as const;
+
+/** The patch of road the headlights warm: color, opacity, and its rectangle. */
+export const HEADLIGHT_POOL = {
+  color: "#ffdcae",
+  opacity: 0.085,
+  size: [17, 46],
+  centerZ: -17,
+} as const;
+
+/**
+ * City glow along the horizon: a tall strip far ahead, brightest at the ground
+ * and gone by its top, and outside the fog so it survives the distance.
+ */
+export const HORIZON_GLOW = {
+  color: "#2a2f7a",
+  opacity: 0.34,
+  size: [1_100, 23],
+  z: -300,
+} as const;
+
+/** Distances the range arcs are drawn at, in meters. */
+export const RANGE_ARCS_M: readonly number[] = [10, 25, 50, 100];
+
+/**
+ * Farthest arc that gets its distance written beside it. Nearer the horizon
+ * the labels would stack on top of each other.
+ */
+export const RANGE_LABEL_MAX_M = 60;
+
+/** Half the angle the range arcs sweep either side of straight ahead. */
+export const RANGE_ARC_HALF_SPREAD_RAD = 1.08;
+
+/** Bearing the range labels stand at, in radians left of straight ahead. */
+export const RANGE_LABEL_BEARING_RAD = 0.5;
+
+/**
+ * Range arcs: color, opacity, and half their painted width in meters, which
+ * grows with distance so a far arc does not thin to nothing.
+ */
+export const RANGE_ARC = {
+  color: "#aab8ff",
+  opacity: 0.2,
+  halfWidthM: 0.03,
+  halfWidthPerM: 0.0008,
+};
+
+/**
+ * Range labels: color, opacity, and their height in meters, which grows with
+ * distance so every label is about the same size on the glass.
+ */
+export const RANGE_LABEL = {
+  color: "#c9d2ff",
+  opacity: 0.7,
+  heightM: 0.2,
+  heightPerM: 0.024,
+};
+
+/** Canvas font the range labels are drawn in: the HUD's own face. */
+export const RANGE_LABEL_FONT = "600 64px Rajdhani, sans-serif";
+
+/** Halo over a lit tail lamp: opacity, and height in meters. */
+export const TAIL_HALO = { opacity: 0.6, heightM: 0.7 };
+
+/**
+ * The smear a tail lamp leaves on a wet road, running from under the lamp
+ * toward the viewer: opacity for a full-width lamp and for a single one, and
+ * its length in meters.
+ */
+export const TAIL_STREAK = { opacity: 0.4, singleOpacity: 0.3, lengthM: 6 };
+
+/** Halo over a traffic signal's lamp: opacity and diameter in meters. */
+export const SIGNAL_HALO = { opacity: 0.8, sizeM: 1.1 };
+
+/**
+ * Halo over the lit half of a lightbar, and the pool of that color on the road.
+ * No light is cast; what sells it is the lamp, halo and pool changing together.
+ */
+export const LIGHTBAR_GLOW = {
+  haloOpacity: 0.95,
+  haloSizeM: 3.9,
+  poolOpacity: 0.42,
+  /** Pool size as multiples of the car's width and length. */
+  poolScale: [4.2, 2.1],
+} as const;
+
+/**
+ * Draw order for everything translucent. Mirrored glyphs go first, the road is
+ * laid over them, then light painted on the road, then halos in the air.
+ */
+export const RENDER_ORDER = { horizon: -1, road: 1, onRoad: 2, glow: 3 };
+
+/** Side of the shared falloff textures, in pixels. */
+export const GLOW_TEXTURE_PX = 128;
 
 /**
  * How long a glyph glides from its previous fix to a new one, in ms. Well
@@ -100,9 +212,8 @@ export const STROBE_PERIOD_MS = 200;
 
 /**
  * Device-pixel-ratio ceiling for the canvas. A 3x phone display would
- * otherwise rasterize nine times the pixels of a 1x one for glyphs this
- * simple, and fill rate is GPU time the thermal budget would rather spend on
- * inference.
+ * otherwise rasterize nine times the pixels of a 1x one, and fill rate is GPU
+ * time the thermal budget would rather spend on inference.
  */
 export const DPR_MAX = 1.5;
 
@@ -113,45 +224,13 @@ export const DPR_MAX = 1.5;
 export const CONTEXT_RESTORE_TIMEOUT_MS = 4_000;
 
 /**
- * Scene colors under a dark scheme, the authored look. Backdrop and fog are one
- * value on purpose: fog that does not fade to exactly what is behind the canvas
- * draws a band across the horizon instead of a distance cue.
+ * Farthest the orientation rig may pan the camera left or right, radians.
+ * About a third of the way to the edge of the view.
  */
-export const DARK_SCENE_PALETTE = {
-  /** Color behind the canvas, and the color the fog fades to. */
-  surface: "#000000",
-  /** Ground grid line color. */
-  grid: "#8a6a33",
-  gridOpacity: 0.14,
-};
-
-/**
- * Scene colors under a light scheme, the grid darkened and carried heavier so it
- * sits about as far off white as the dark grid sits off the dark ground.
- */
-export const LIGHT_SCENE_PALETTE: typeof DARK_SCENE_PALETTE = {
-  surface: "#ffffff",
-  grid: "#6f5222",
-  gridOpacity: 0.22,
-};
-
-/**
- * Tire color, shared by every vehicle glyph. Well clear of the backdrop: a true
- * black would sink into it and leave the bodies looking like they float.
- */
-export const TIRE_COLOR = "#3b3946";
-
-/**
- * Window-glass color, shared by every vehicle glyph. Always drawn against a
- * body color rather than the backdrop, so it can go darker than the tires.
- */
-export const GLASS_COLOR = "#23222c";
-
-/** Farthest the orientation rig may pan the camera left or right, radians. */
-export const RIG_YAW_CLAMP_RAD = 0.35;
+export const RIG_YAW_CLAMP_RAD = 0.24;
 
 /** Farthest the orientation rig may pitch the camera up or down, radians. */
-export const RIG_PITCH_CLAMP_RAD = 0.17;
+export const RIG_PITCH_CLAMP_RAD = 0.115;
 
 /**
  * Time constant of the rig's camera easing, in ms: how long an offset takes to

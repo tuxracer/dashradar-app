@@ -47,8 +47,8 @@ export const RemoteIndicator = ({
   const tone = scanningRemotely
     ? "border-hud-amber bg-hud-amber text-surface"
     : step === "failed"
-      ? "border-white/35 text-white/70 scene-light:border-black/35 scene-light:text-black/70"
-      : "border-hud-amber/45 text-hud-amber scene-light:border-hud-amber-deep/45 scene-light:text-hud-amber-deep";
+      ? "border-white/35 text-white/70"
+      : "border-hud-amber/45 text-hud-amber";
   return (
     // The padding is the touch target, and the status bar passes touches
     // through, so this opts back in.
