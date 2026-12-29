@@ -53,3 +53,20 @@ export const LOCAL_NETWORK_PROBE_ADDRESS = "192.168.255.254";
 
 /** Characters of the commit a phone reports as its build, as git abbreviates one. */
 export const BUILD_LABEL_LENGTH = 7;
+
+/** Phone to host: one piece of a frame too large to send whole. */
+export const PIECE_ACTION = "piece";
+
+/**
+ * The most of a frame that goes in one message. Trystero sends a payload as a
+ * single message only while it and its metadata fit in 16,384 bytes, and wraps
+ * anything larger in a transfer that costs a round trip to open and more to
+ * run. This leaves room for the metadata the last piece carries.
+ */
+export const FRAME_PIECE_BYTES = 14_000;
+
+/**
+ * Longest a host waits for a frame's earlier pieces once its last has come.
+ * They are sent first on an ordered channel, so this only bounds a fault.
+ */
+export const PIECE_WAIT_MS = 500;

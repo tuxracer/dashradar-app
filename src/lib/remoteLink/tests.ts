@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   candidateAddresses,
   connectionPathFrom,
+  joinFrame,
   privateAddress,
   remoteLinkStatus,
+  splitFrame,
   summarizeCandidates,
 } from ".";
 import type { RemoteLinkFacts } from ".";
@@ -206,5 +208,29 @@ describe("connectionPathFrom", () => {
     expect(connectionPathFrom([pair, local, remote])?.network).toBeUndefined();
     expect(connectionPathFrom([local, remote])).toBeUndefined();
     expect(connectionPathFrom([])).toBeUndefined();
+  });
+});
+
+describe("splitFrame", () => {
+  const bytes = (length: number) =>
+    Uint8Array.from({ length }, (_, index) => index % 251);
+
+  it("cuts a frame into pieces no larger than asked, that join back to it", () => {
+    const frame = bytes(1_000);
+    const pieces = splitFrame(frame, 300);
+    expect(pieces.map((piece) => piece.byteLength)).toEqual([
+      300, 300, 300, 100,
+    ]);
+    expect(joinFrame(pieces)).toEqual(frame);
+  });
+
+  it("leaves no empty last piece when the frame divides evenly", () => {
+    expect(splitFrame(bytes(600), 300)).toHaveLength(2);
+  });
+
+  it("gives a frame that fits, or an empty one, back as one piece", () => {
+    const frame = bytes(200);
+    expect(splitFrame(frame, 300)).toEqual([frame]);
+    expect(splitFrame(bytes(0), 300)).toHaveLength(1);
   });
 });

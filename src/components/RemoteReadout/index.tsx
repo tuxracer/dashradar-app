@@ -1,3 +1,4 @@
+import { FRAME_PIECE_BYTES } from "@/lib/remoteLink";
 import type { ConnectionPath, RemoteScanStages } from "@/lib/remoteLink";
 import { BYTES_PER_KB, FRAME_FORMAT_NAME, ROUTE_NAME } from "./consts";
 
@@ -68,7 +69,7 @@ export const StageDetails = ({
   <>
     <Detail
       label="Frame sent"
-      value={`${FRAME_FORMAT_NAME[stages.format]}, ${Math.round(stages.bytes / BYTES_PER_KB)} kB`}
+      value={`${FRAME_FORMAT_NAME[stages.format]}, ${Math.round(stages.bytes / BYTES_PER_KB)} kB in ${Math.max(1, Math.ceil(stages.bytes / FRAME_PIECE_BYTES))}`}
     />
     {captureMs !== undefined && (
       <Detail label="Capture" value={`${Math.round(captureMs)} ms`} />

@@ -6,11 +6,13 @@ import type { DetectionModel } from "@/lib/detectionModels";
 import type { RemotePairing } from "@/lib/remotePairing";
 import {
   ACTION_ERROR_KINDS,
+  FRAME_PIECE_BYTES,
   HELLO_ACTION,
   ICE_ATTEMPTS_KEPT,
   LOCAL_NETWORK_PERMISSIONS,
   LOCAL_NETWORK_PROBE_ADDRESS,
   MS_PER_SECOND,
+  PIECE_ACTION,
   PRIVATE_IPV4,
   REMOTE_APP_ID,
   REMOTE_SCAN_TIMEOUT_MS,
@@ -25,6 +27,8 @@ import type {
   RemoteLinkDetails,
   RemoteLinkFacts,
   RemoteLinkStatus,
+  RemotePieceMeta,
+  RemoteScanMeta,
 } from "./types";
 import {
   isRemoteHostStatus,
@@ -378,6 +382,33 @@ export const joinPairedRoom = (pairing: RemotePairing): Room =>
     pairing.room,
   );
 
+/**
+ * Cut a frame into pieces of at most `size` bytes, in order. Always at least
+ * one piece, so a frame that already fits is sent exactly as it was.
+ */
+export const splitFrame = (bytes: Uint8Array, size: number): Uint8Array[] => {
+  const pieces: Uint8Array[] = [];
+  for (let start = 0; start < bytes.byteLength; start += size) {
+    pieces.push(bytes.subarray(start, start + size));
+  }
+  return pieces.length > 0 ? pieces : [bytes];
+};
+
+/** Put a frame's pieces back together, in the order given. */
+export const joinFrame = (
+  pieces: readonly Uint8Array[],
+): Uint8Array<ArrayBuffer> => {
+  const whole = new Uint8Array(
+    pieces.reduce((total, piece) => total + piece.byteLength, 0),
+  );
+  let offset = 0;
+  for (const piece of pieces) {
+    whole.set(piece, offset);
+    offset += piece.byteLength;
+  }
+  return whole;
+};
+
 /** How the two sides name a model, so a host knows when to load another. */
 export const modelKey = (model: DetectionModel): string =>
   JSON.stringify(model);
@@ -425,8 +456,12 @@ export const createRemoteClient = ({
         failedScans: number;
         greet: (peerId: string) => void;
         request: (
-          jpeg: Blob,
-          options: { target: string; metadata: unknown; timeoutMs: number },
+          frame: Uint8Array,
+          options: {
+            target: string;
+            metadata: RemoteScanMeta;
+            timeoutMs: number;
+          },
         ) => Promise<unknown>;
       }
     | undefined;
@@ -464,7 +499,10 @@ export const createRemoteClient = ({
         throw new RemoteScanError("NO_HOST");
       }
       try {
-        const reply = await sentIn.request(jpeg, {
+        // As bytes, which Trystero frames without the wait a Blob costs it, so
+        // a frame's pieces leave in the order they are handed over.
+        const frame = new Uint8Array(await jpeg.arrayBuffer());
+        const reply = await sentIn.request(frame, {
           target: host,
           metadata: meta,
           timeoutMs: REMOTE_SCAN_TIMEOUT_MS,
@@ -497,6 +535,8 @@ export const createRemoteClient = ({
       const hello = room.makeAction<RemoteHello>(HELLO_ACTION);
       const status = room.makeAction(STATUS_ACTION);
       const scan = room.makeAction(SCAN_ACTION, { kind: "request" });
+      const piece = room.makeAction(PIECE_ACTION);
+      let frameId = 0;
       const joined: NonNullable<typeof session> = {
         host: undefined,
         peers: new Set(),
@@ -510,12 +550,30 @@ export const createRemoteClient = ({
           // and its replacement is greeted when it joins.
           hello.send({ model }, { target: peerId }).catch(() => undefined);
         },
-        request: (jpeg, { target, metadata, timeoutMs }) =>
-          scan.request(jpeg, {
+        request: (frame, { target, metadata, timeoutMs }) => {
+          const pieces = splitFrame(frame, FRAME_PIECE_BYTES);
+          frameId += 1;
+          const id = frameId;
+          pieces.slice(0, -1).forEach((bytes, index) => {
+            const pieceMeta: RemotePieceMeta = { id, index };
+            // A piece that cannot be sent leaves the host short of one, which
+            // fails the request below and sends the frame to the local worker.
+            piece
+              .send(bytes, { target, metadata: pieceMeta })
+              .catch(() => undefined);
+          });
+          return scan.request(pieces[pieces.length - 1], {
             target,
-            metadata: JSON.parse(JSON.stringify(metadata)),
+            metadata: JSON.parse(
+              JSON.stringify({
+                ...metadata,
+                pieces:
+                  pieces.length > 1 ? { id, count: pieces.length } : undefined,
+              }),
+            ),
             timeoutMs,
-          }),
+          });
+        },
       };
       session = joined;
       room.onPeerJoin(({ peerId }) => {

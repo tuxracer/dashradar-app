@@ -51,7 +51,20 @@ export type RemoteScanMeta = {
    * phone can add up. It rides with the next frame so the host can show it.
    */
   last?: RemoteScanStages;
+  /** Set when the frame came in pieces: the request carries the last of `count`. */
+  pieces?: { id: number; count: number };
 };
+
+/** What travels beside one of a frame's earlier pieces. */
+export type RemotePieceMeta = {
+  /** Which frame, matching the `pieces.id` its last piece arrives with. */
+  id: number;
+  /** Where this piece goes in the frame, from 0. */
+  index: number;
+};
+
+export const isRemotePieceMeta = (value: unknown): value is RemotePieceMeta =>
+  isPlainObject(value) && isNumber(value.id) && isNumber(value.index);
 
 export const isRemoteScanMeta = (value: unknown): value is RemoteScanMeta =>
   isPlainObject(value) &&
@@ -59,7 +72,11 @@ export const isRemoteScanMeta = (value: unknown): value is RemoteScanMeta =>
   (value.side === undefined || isNumber(value.side)) &&
   isFrameSize(value.source) &&
   isNumber(value.confidenceThreshold) &&
-  (value.last === undefined || isRemoteScanStages(value.last));
+  (value.last === undefined || isRemoteScanStages(value.last)) &&
+  (value.pieces === undefined ||
+    (isPlainObject(value.pieces) &&
+      isNumber(value.pieces.id) &&
+      isNumber(value.pieces.count)));
 
 /** The host's own clock on one frame, from its arrival to its answer leaving. */
 export type RemoteHostTiming = {

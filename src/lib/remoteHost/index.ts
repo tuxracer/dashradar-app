@@ -7,15 +7,20 @@ import type { DetectionModel } from "@/lib/detectionModels";
 import {
   HELLO_ACTION,
   isRemoteHello,
+  isRemotePieceMeta,
   isRemoteScanMeta,
+  joinFrame,
   joinPairedRoom,
   modelKey,
+  PIECE_ACTION,
+  PIECE_WAIT_MS,
   readConnectionPath,
   SCAN_ACTION,
   STATUS_ACTION,
 } from "@/lib/remoteLink";
 import type {
   RemoteHostStatus,
+  RemoteScanMeta,
   RemoteScanReply,
   RemoteScanStages,
 } from "@/lib/remoteLink";
@@ -28,18 +33,17 @@ import type { RemoteHost, RemoteHostSnapshot } from "./types";
 export * from "./consts";
 export type * from "./types";
 
-/** The bytes of a received frame, whichever binary shape the link delivers. */
-const frameBlob = (data: unknown): Blob | undefined => {
-  if (data instanceof Blob) {
-    return data;
-  }
+/** The bytes of a received frame or piece, copied out of whatever the link delivers. */
+const frameBytes = (data: unknown): Uint8Array<ArrayBuffer> | undefined => {
   if (data instanceof ArrayBuffer) {
-    return new Blob([data]);
+    return new Uint8Array(data.slice(0));
   }
   if (ArrayBuffer.isView(data)) {
-    return new Blob([
-      new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice(),
-    ]);
+    return new Uint8Array(
+      data.buffer,
+      data.byteOffset,
+      data.byteLength,
+    ).slice();
   }
   return undefined;
 };
@@ -71,6 +75,67 @@ export const createRemoteHost = ({
     const hello = room.makeAction(HELLO_ACTION);
     const status = room.makeAction<RemoteHostStatus>(STATUS_ACTION);
     const scan = room.makeAction(SCAN_ACTION, { kind: "request" });
+    const piece = room.makeAction(PIECE_ACTION);
+
+    /** The earlier pieces of the one frame each phone is part-way through sending. */
+    const gathering = new Map<
+      string,
+      { id: number; parts: Map<number, Uint8Array> }
+    >();
+    let pieceArrived: (() => void) | undefined;
+    piece.onMessage((data, { peerId, metadata }) => {
+      const bytes = frameBytes(data);
+      if (!bytes || !isRemotePieceMeta(metadata)) {
+        return;
+      }
+      let frame = gathering.get(peerId);
+      // A new frame's piece drops whatever was left of the one before it.
+      if (frame?.id !== metadata.id) {
+        frame = { id: metadata.id, parts: new Map() };
+        gathering.set(peerId, frame);
+      }
+      frame.parts.set(metadata.index, bytes);
+      pieceArrived?.();
+    });
+
+    /**
+     * A frame whole again: its earlier pieces followed by the one its request
+     * carried. Undefined when a piece never came.
+     */
+    const wholeFrame = async (
+      peerId: string,
+      last: Uint8Array<ArrayBuffer>,
+      pieces: RemoteScanMeta["pieces"],
+    ): Promise<Uint8Array<ArrayBuffer> | undefined> => {
+      if (!pieces) {
+        return last;
+      }
+      const deadline = performance.now() + PIECE_WAIT_MS;
+      for (;;) {
+        const frame = gathering.get(peerId);
+        if (frame?.id === pieces.id && frame.parts.size === pieces.count - 1) {
+          gathering.delete(peerId);
+          const earlier = Array.from({ length: pieces.count - 1 }, (_, index) =>
+            frame.parts.get(index),
+          );
+          return earlier.every((part) => part !== undefined)
+            ? joinFrame([...earlier, last])
+            : undefined;
+        }
+        const left = deadline - performance.now();
+        if (left <= 0 || stopped) {
+          return undefined;
+        }
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(resolve, left);
+          pieceArrived = () => {
+            window.clearTimeout(timer);
+            resolve();
+          };
+        });
+        pieceArrived = undefined;
+      }
+    };
 
     /** One loaded (or loading) model and the frames waiting on its worker. */
     type Session = {
@@ -207,7 +272,10 @@ export const createRemoteHost = ({
             : error.code,
       });
     });
-    room.onPeerLeave(countPeers);
+    room.onPeerLeave(({ peerId }) => {
+      gathering.delete(peerId);
+      countPeers();
+    });
 
     hello.onMessage((data, { peerId }) => {
       if (!isRemoteHello(data)) {
@@ -219,16 +287,20 @@ export const createRemoteHost = ({
       announce(peerId);
     });
 
-    scan.onRequest(async (data, { metadata }) => {
+    scan.onRequest(async (data, { peerId, metadata }) => {
       const serving = session;
-      const jpeg = frameBlob(data);
-      if (!serving?.ready || !jpeg || !isRemoteScanMeta(metadata)) {
+      const last = frameBytes(data);
+      if (!serving?.ready || !last || !isRemoteScanMeta(metadata)) {
         // The phone scans a refused frame itself.
         throw new DetectionError("INFERENCE_FAILED");
       }
       stages = metadata.last ?? stages;
       const received = performance.now();
-      const frame = await createImageBitmap(jpeg);
+      const bytes = await wholeFrame(peerId, last, metadata.pieces);
+      if (!bytes || session !== serving) {
+        throw new DetectionError("INFERENCE_FAILED");
+      }
+      const frame = await createImageBitmap(new Blob([bytes]));
       const decodeMs = performance.now() - received;
       // The model may have been swapped or the host stopped while it decoded.
       if (session !== serving) {
