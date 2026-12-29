@@ -3,13 +3,15 @@ import "./instrument";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { reactErrorHandler } from "@sentry/react";
-import { registerSW } from "virtual:pwa-register";
 import { Analytics } from "@vercel/analytics/react";
 import { isTrackingOptedOut } from "privacy-signals";
 import { trackAppUpdate } from "@/lib/appUpdate";
 import { trackPwaInstall } from "@/lib/pwaInstall";
 import { acceptPairingFromUrl } from "@/lib/remotePairing";
-import { requestPersistentStorage } from "@/lib/serviceWorker";
+import {
+  registerServiceWorker,
+  requestPersistentStorage,
+} from "@/lib/serviceWorker";
 // The unqualified entrypoints, never the per-subset ones: these carry a
 // `unicode-range` so the browser downloads only the subset a glyph needs, while
 // the `latin-*.css` files ship the same @font-face without one, so importing two
@@ -20,7 +22,10 @@ import "@fontsource/rajdhani/700.css";
 import "./globals.css";
 import App from "./App";
 
-registerSW();
+// The dev server builds no service worker to register.
+if (import.meta.env.PROD) {
+  registerServiceWorker();
+}
 requestPersistentStorage();
 trackPwaInstall();
 trackAppUpdate();

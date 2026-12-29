@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  isPageStale,
+  registerServiceWorker,
   waitForServiceWorkerControl,
   waitForUpdateSettled,
 } from "@/lib/serviceWorker";
@@ -25,6 +27,7 @@ const makeServiceWorker = (controller: unknown) => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  document.head.innerHTML = "";
 });
 
 describe("waitForServiceWorkerControl", () => {
@@ -91,13 +94,31 @@ const makeRegistration = (
 });
 
 const stubControlledPage = (registration: FakeRegistration | undefined) => {
-  vi.stubGlobal("navigator", {
-    serviceWorker: {
-      controller: {},
-      getRegistration: () => Promise.resolve(registration),
-    },
-  });
+  const serviceWorker = {
+    ...makeServiceWorker({}),
+    getRegistration: () => Promise.resolve(registration),
+  };
+  vi.stubGlobal("navigator", { serviceWorker });
+  return serviceWorker;
 };
+
+/** Stamps the running page as `running` and the precached shell as `cached`. */
+const stubBuilds = (running: string, cached: string) => {
+  document.head.innerHTML = `<meta name="version" content="${running}" />`;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          `<html><head><meta name="version" content="${cached}" /></head></html>`,
+        ),
+      ),
+    ),
+  );
+};
+
+/** Lets the stale check's fetch and parse run to completion. */
+const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 const TIMEOUTS = { checkTimeoutMs: 5_000, pendingTimeoutMs: 20_000 };
 
@@ -174,5 +195,108 @@ describe("waitForUpdateSettled", () => {
     const settled = waitForUpdateSettled(TIMEOUTS);
     await vi.advanceTimersByTimeAsync(TIMEOUTS.pendingTimeoutMs);
     await expect(settled).resolves.toBe("pending-timeout");
+  });
+
+  it("stops holding when the update takes over a page already on its build", async () => {
+    stubBuilds("new", "new");
+    const serviceWorker = stubControlledPage(
+      makeRegistration({ installing: makePendingWorker() }),
+    );
+    const settled = waitForUpdateSettled(TIMEOUTS);
+    await flush();
+    serviceWorker.dispatch();
+    await expect(settled).resolves.toBe("current");
+  });
+
+  it("keeps holding when the update takes over a page on the old build", async () => {
+    vi.useFakeTimers();
+    stubBuilds("old", "new");
+    const serviceWorker = stubControlledPage(
+      makeRegistration({ installing: makePendingWorker() }),
+    );
+    const settled = waitForUpdateSettled(TIMEOUTS);
+    await vi.advanceTimersByTimeAsync(0);
+    serviceWorker.dispatch();
+    await vi.advanceTimersByTimeAsync(TIMEOUTS.pendingTimeoutMs);
+    await expect(settled).resolves.toBe("pending-timeout");
+  });
+});
+
+describe("isPageStale", () => {
+  it("is false when the worker holds the build the page is running", async () => {
+    stubBuilds("abc", "abc");
+    await expect(isPageStale()).resolves.toBe(false);
+  });
+
+  it("is true when the worker holds a different build", async () => {
+    stubBuilds("abc", "def");
+    await expect(isPageStale()).resolves.toBe(true);
+  });
+
+  it("is true when the shell cannot be read", async () => {
+    stubBuilds("abc", "abc");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new Error("offline"))),
+    );
+    await expect(isPageStale()).resolves.toBe(true);
+  });
+
+  it("is true when the page carries no build of its own to compare", async () => {
+    stubBuilds("abc", "abc");
+    document.head.innerHTML = "";
+    await expect(isPageStale()).resolves.toBe(true);
+  });
+});
+
+describe("registerServiceWorker", () => {
+  const stubContainer = (controller: unknown) => {
+    const serviceWorker = {
+      ...makeServiceWorker(controller),
+      register: vi.fn(() => Promise.resolve()),
+    };
+    vi.stubGlobal("navigator", { serviceWorker });
+    return serviceWorker;
+  };
+
+  it("reloads when an update takes over a page on the old build", async () => {
+    stubBuilds("old", "new");
+    const serviceWorker = stubContainer({});
+    const reload = vi.fn();
+    registerServiceWorker(reload);
+    serviceWorker.dispatch();
+    await flush();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a page alone when it already runs the build that took over", async () => {
+    stubBuilds("new", "new");
+    const serviceWorker = stubContainer({});
+    const reload = vi.fn();
+    registerServiceWorker(reload);
+    serviceWorker.dispatch();
+    await flush();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("does not reload when the first worker claims the page", async () => {
+    stubBuilds("old", "new");
+    const serviceWorker = stubContainer(null);
+    const reload = vi.fn();
+    registerServiceWorker(reload);
+    serviceWorker.dispatch();
+    await flush();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("reloads for an update that follows the first claim", async () => {
+    stubBuilds("old", "new");
+    const serviceWorker = stubContainer(null);
+    const reload = vi.fn();
+    registerServiceWorker(reload);
+    serviceWorker.dispatch();
+    serviceWorker.dispatch();
+    await flush();
+    expect(reload).toHaveBeenCalledOnce();
   });
 });

@@ -4,7 +4,8 @@
  * reloads the page out from under the promise instead of resolving.
  *
  * - `no-controller`: nothing controls the page, so no update can reload it.
- * - `current`: this launch is already the newest build.
+ * - `current`: this launch is already the newest build, whether nothing new was
+ *   found or the page loaded the new build before its worker finished installing.
  * - `check-timeout`: a check step outran its bound; assume current.
  * - `check-failed`: the check itself failed.
  * - `install-failed`: an update was found but its install died.

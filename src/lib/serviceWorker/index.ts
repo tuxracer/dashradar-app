@@ -1,3 +1,4 @@
+import { SERVICE_WORKER_URL, SHELL_URL, VERSION_META_SELECTOR } from "./consts";
 import type { UpdateSettledResult } from "./types";
 
 export * from "./consts";
@@ -33,6 +34,75 @@ export const waitForServiceWorkerControl = (
     }, timeoutMs);
     navigator.serviceWorker.addEventListener("controllerchange", onChange);
   });
+};
+
+/** The commit a document was built from, off the meta tag the build stamps. */
+const buildOf = (root: ParentNode): string | null =>
+  root.querySelector(VERSION_META_SELECTOR)?.getAttribute("content") ?? null;
+
+/**
+ * Whether the service worker in control holds a different build from the one
+ * this page is running. A page load asks the network first, so a page is often
+ * already on the build a new worker brings, and reloading it would only flash
+ * the screen. Every failure answers true, which is the reload that used to be
+ * unconditional.
+ */
+export const isPageStale = async (): Promise<boolean> => {
+  const running = buildOf(document);
+  if (!running) {
+    return true;
+  }
+  try {
+    // Not a navigation, so the worker answers it from its precache.
+    const response = await fetch(SHELL_URL);
+    if (!response.ok) {
+      return true;
+    }
+    const shell = new DOMParser().parseFromString(
+      await response.text(),
+      "text/html",
+    );
+    return buildOf(shell) !== running;
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * Registers the service worker and reloads when a new one takes over a page
+ * still running the build it replaced. The worker skips waiting and claims its
+ * pages, so `controllerchange` is the moment an update lands.
+ */
+export const registerServiceWorker = (
+  reload: () => void = () => window.location.reload(),
+): void => {
+  if (!("serviceWorker" in navigator)) {
+    return;
+  }
+  const container = navigator.serviceWorker;
+  // The first worker to control a page replaces nothing.
+  let controlled = !!container.controller;
+  container.addEventListener("controllerchange", () => {
+    if (!controlled) {
+      controlled = true;
+      return;
+    }
+    void isPageStale().then((stale) => {
+      if (stale) {
+        reload();
+      }
+    });
+  });
+
+  const register = () => {
+    void container.register(SERVICE_WORKER_URL).catch(() => {});
+  };
+  // After load, so a first visit's precache does not compete with its own page.
+  if (document.readyState === "complete") {
+    register();
+  } else {
+    window.addEventListener("load", register, { once: true });
+  }
 };
 
 const TIMED_OUT = Symbol("timed-out");
@@ -116,14 +186,23 @@ export const waitForUpdateSettled = async ({
     return "current";
   }
 
-  // An update is installing. The auto-update reload arrives when it
-  // activates; hold for it, resolving only if the install dies (redundant
-  // worker, no reload coming) or drags past the promised bound.
+  // An update is installing. A page on the build it replaces is reloaded when
+  // it takes over; hold for that, resolving only if no reload is coming (the
+  // install died, or this page already runs the new build) or the install
+  // drags past the promised bound.
   return new Promise<UpdateSettledResult>((resolve) => {
     const settle = (result: UpdateSettledResult) => {
       window.clearTimeout(timer);
       worker.removeEventListener("statechange", onStateChange);
+      container.removeEventListener("controllerchange", onControllerChange);
       resolve(result);
+    };
+    const onControllerChange = () => {
+      void isPageStale().then((stale) => {
+        if (!stale) {
+          settle("current");
+        }
+      });
     };
     const onStateChange = () => {
       if (worker.state === "redundant") {
@@ -135,6 +214,7 @@ export const waitForUpdateSettled = async ({
       pendingTimeoutMs,
     );
     worker.addEventListener("statechange", onStateChange);
+    container.addEventListener("controllerchange", onControllerChange);
     // The install may already have died before the listener attached.
     onStateChange();
   });

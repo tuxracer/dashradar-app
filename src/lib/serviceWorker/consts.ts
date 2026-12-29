@@ -13,3 +13,12 @@ export const UPDATE_CHECK_TIMEOUT_MS = 5_000;
  * old prompt-then-reload behavior instead of a stalled startup.
  */
 export const UPDATE_PENDING_TIMEOUT_MS = 20_000;
+
+/** Where the build writes the generated service worker. */
+export const SERVICE_WORKER_URL = "/sw.js";
+
+/** The precached app shell, asked for by name so no page route answers it. */
+export const SHELL_URL = "/index.html";
+
+/** The tag the build stamps with its commit, in every copy of the shell. */
+export const VERSION_META_SELECTOR = 'meta[name="version"]';

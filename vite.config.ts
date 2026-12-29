@@ -159,6 +159,8 @@ const PRECACHE_MAX_FILE_SIZE = 40_000_000;
 const pwa = () =>
   VitePWA({
     registerType: "autoUpdate",
+    // main.tsx registers the worker itself, to decide when an update reloads.
+    injectRegister: false,
     manifest: {
       name: "dashradar",
       short_name: "dashradar",
@@ -180,6 +182,14 @@ const pwa = () =>
       ],
     },
     workbox: {
+      // Has to stay imported: it is what makes page loads ask the network
+      // before the precache, and it must run ahead of the routes below.
+      importScripts: ["sw-navigation.js"],
+      // The plugin only sets these itself when it also writes the registration.
+      // The update flow depends on both: a new worker takes over at once, and
+      // that takeover is what the page watches for.
+      skipWaiting: true,
+      clientsClaim: true,
       // woff2 only, no legacy woff. @fontsource emits both per subset and the
       // CSS lists woff2 first, so the woff copies are never requested by any
       // browser that gets this far: WebGPU support (which probeWebGpu requires

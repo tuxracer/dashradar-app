@@ -248,6 +248,8 @@ describe("App", () => {
       mediaDevices: { getUserMedia },
       serviceWorker: {
         controller: {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
         getRegistration: () =>
           Promise.resolve({
             installing,
