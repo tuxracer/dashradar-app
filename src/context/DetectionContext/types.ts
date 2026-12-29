@@ -53,7 +53,7 @@ export type DetectionContextValue = DetectionSnapshot & {
    */
   remotePaired: boolean;
   /** The link to the paired computer, read on demand; undefined when unpaired. */
-  remoteLink: Pick<RemoteClient, "status" | "details"> | undefined;
+  remoteLink: Pick<RemoteClient, "status" | "details" | "path"> | undefined;
   /** Attach the camera's video element; detection runs while one is attached. */
   attachVideo: (video: HTMLVideoElement) => void;
   /** Detach the video element, stopping detection. */
