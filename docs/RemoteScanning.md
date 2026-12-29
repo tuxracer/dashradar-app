@@ -65,7 +65,7 @@ Two of those steps are done in an unusual way, for speed.
 
 The obvious way to get pixels out of a camera frame in a browser is to draw it onto a canvas and read the canvas back. On the Android phone this was measured on, that read stalled for about 50 ms every time, even for a tiny area.
 
-So the phone skips the canvas where it can. It copies the square directly out of the camera's own frame, which takes a millisecond or two, then shrinks it and converts it to color in its own code (`src/lib/yuvSquare`).
+So the phone skips the canvas where it can. It copies the square directly out of the camera's own frame, which takes a millisecond or two, then shrinks it and converts it to color in its own code (`src/lib/yuvSquare`). The slow half of that, adding up millions of camera pixels, is a small hand-written WebAssembly routine that handles sixteen at a time. Where a browser cannot run it, plain JavaScript does the same sums more slowly, and the Read from row ends in `wasm` when the fast one is in use.
 
 That path only handles frames it can read exactly. If the frame is in an unexpected pixel format, is stored rotated or mirrored, or the square is smaller than 512 pixels, the phone uses the canvas after all.
 
@@ -145,6 +145,5 @@ The model itself is about 60 ms in both cases. Nothing in this code will make th
 - Smaller frames for cellular. Upload is the slow part there, and lowering the JPEG quality would cut the bytes. It would also lose fine detail, and that has not been checked against detections of distant vehicles.
 - The engine waits for a new camera frame before each scan. That wait can be up to a frame long and does not show in the breakdown.
 - The computer spends about 30 ms per scan on something other than decoding and the model. Nobody has looked at what.
-- Shrinking and converting the square takes 25 to 37 ms on the phone, in plain JavaScript.
 - Heat and battery use have not been measured.
 - There is no relay for networks that block direct connections.

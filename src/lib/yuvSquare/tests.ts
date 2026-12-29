@@ -1,6 +1,9 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { rgbaFromYuv } from ".";
-import type { YuvSquare } from ".";
+import wabt from "wabt";
+import { loadYuvAccelerator, rgbaFromYuv, SUM_PLANE_WASM } from ".";
+import type { YuvAccelerator, YuvSquare } from ".";
 
 /** An I420 square whose planes are filled by the given functions of position. */
 const i420 = (
@@ -151,5 +154,81 @@ describe("rgbaFromYuv", () => {
     // Left column takes the tinted sample, the right is neutral.
     expect(pixel(rgba, 4, 0, 0)[2]).toBeLessThan(120);
     expect(pixel(rgba, 4, 3, 3)).toEqual([120, 120, 120, 255]);
+  });
+});
+
+describe("loadYuvAccelerator", () => {
+  /** A square of noise, which leaves no two cells alike to hide a slip. */
+  const noise = (side: number) => {
+    let seed = side;
+    const next = () => {
+      seed = (seed * 1_103_515_245 + 12_345) & 0x7fffffff;
+      return seed >> 16;
+    };
+    return i420(side, { y: next, u: next, v: next });
+  };
+
+  /** The same square held in the accelerator's memory, and a count of its use. */
+  const held = (accelerator: YuvAccelerator, square: YuvSquare) => {
+    const data = accelerator.planes(square.data.byteLength);
+    data.set(square.data);
+    let used = 0;
+    const counted: YuvAccelerator = {
+      planes: accelerator.planes,
+      sum: (...args) => {
+        const sums = accelerator.sum(...args);
+        used += sums ? 1 : 0;
+        return sums;
+      },
+    };
+    return { square: { ...square, data }, counted, used: () => used };
+  };
+
+  it.each([
+    // The camera's own case, then widths that end part-way through a vector,
+    // and one whose chroma has fewer samples than the output.
+    [2_160, 512],
+    [1_002, 512],
+    [600, 512],
+    [38, 8],
+  ])(
+    "gives the plain loop's pixels for a %i square at %i",
+    async (side, size) => {
+      const accelerator = await loadYuvAccelerator(512);
+      const square = noise(side);
+      const inMemory = held(accelerator, square);
+      const fast = rgbaFromYuv(inMemory.square, size, inMemory.counted);
+      expect(inMemory.used()).toBe(3);
+      expect(fast).toEqual(rgbaFromYuv(square, size));
+    },
+  );
+
+  it("leaves a square outside its memory, and interleaved chroma, to the plain loop", async () => {
+    const accelerator = await loadYuvAccelerator(512);
+    const square = noise(64);
+    const outside = held(accelerator, square);
+    expect(rgbaFromYuv(square, 16, outside.counted)).toEqual(
+      rgbaFromYuv(square, 16),
+    );
+    expect(outside.used()).toBe(0);
+
+    const interleaved = held(accelerator, asNv12(square));
+    expect(rgbaFromYuv(interleaved.square, 16, interleaved.counted)).toEqual(
+      rgbaFromYuv(square, 16),
+    );
+    // Only the luma plane is one it can take.
+    expect(interleaved.used()).toBe(1);
+  });
+
+  it("is the compiled form of the source beside it", async () => {
+    const source = readFileSync(
+      new URL("./sumPlane.wat", import.meta.url),
+      "utf8",
+    );
+    const compiler = await wabt();
+    const { buffer } = compiler
+      .parseWat("sumPlane.wat", source, { simd: true, bulk_memory: true })
+      .toBinary({});
+    expect(Buffer.from(buffer).toString("base64")).toBe(SUM_PLANE_WASM);
   });
 });

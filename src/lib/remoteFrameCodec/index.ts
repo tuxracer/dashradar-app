@@ -3,8 +3,8 @@ import {
   INPUT_SIZE,
   SAVED_FRAME_JPEG_QUALITY,
 } from "@/workers/detection/consts";
-import { rgbaFromYuv } from "@/lib/yuvSquare";
-import type { YuvFormat, YuvMatrix } from "@/lib/yuvSquare";
+import { loadYuvAccelerator, rgbaFromYuv } from "@/lib/yuvSquare";
+import type { YuvAccelerator, YuvFormat, YuvMatrix } from "@/lib/yuvSquare";
 import { centerCropRegion, cropRect } from "@/workers/detection/inference";
 import {
   HD_MIN_HEIGHT,
@@ -59,6 +59,15 @@ export const createFrameCodec = (): FrameCodec => {
   let video: HTMLVideoElement | undefined;
   // Grown to the largest square copied, so a scan does not allocate megabytes.
   let planes = new Uint8Array(0);
+  // Sums the square sixteen samples at a time where the browser can; until it
+  // loads, and where it cannot, the plain loop does the same work.
+  let accelerator: YuvAccelerator | undefined;
+  loadYuvAccelerator(INPUT_SIZE).then(
+    (loaded) => {
+      accelerator = loaded;
+    },
+    () => undefined,
+  );
 
   /**
    * The view's square read straight from the camera's own frame, with no
@@ -117,17 +126,21 @@ export const createFrameCodec = (): FrameCodec => {
         return undefined;
       }
       const bytes = camera.allocationSize({ rect });
-      if (planes.byteLength < bytes) {
+      // One read: the accelerator may finish loading during the copy.
+      const fast = accelerator;
+      if (!fast && planes.byteLength < bytes) {
         planes = new Uint8Array(bytes);
       }
+      // Copied straight into the accelerator's own memory when there is one.
+      const data = fast ? fast.planes(bytes) : planes;
       const copyStart = performance.now();
-      const layout = await camera.copyTo(planes, { rect });
+      const layout = await camera.copyTo(data, { rect });
       const convertStart = performance.now();
       const fullRange = camera.colorSpace.fullRange ?? false;
       const matrix = matrixOf(camera);
       const rgba = rgbaFromYuv(
         {
-          data: planes,
+          data,
           layout,
           format: camera.format,
           side: edge,
@@ -135,12 +148,13 @@ export const createFrameCodec = (): FrameCodec => {
           fullRange,
         },
         INPUT_SIZE,
+        fast,
       );
       return {
         copyMs: convertStart - copyStart,
         convertMs: performance.now() - convertStart,
         pixels: new ImageData(rgba, INPUT_SIZE, INPUT_SIZE),
-        readFrom: `camera ${camera.format} ${matrix} ${fullRange ? "full" : "limited"}`,
+        readFrom: `camera ${camera.format} ${matrix} ${fullRange ? "full" : "limited"}${fast ? ", wasm" : ""}`,
       };
     } finally {
       camera.close();

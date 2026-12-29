@@ -61,6 +61,7 @@
     "typescript-eslint": "^8.60.1",
     "vite": "^8.0.16",
     "vite-plugin-pwa": "^1.3.0",
-    "vitest": "^4.1.7"
+    "vitest": "^4.1.7",
+    "wabt": "^1.0.39"
   }
 }
