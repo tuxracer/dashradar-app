@@ -22,6 +22,13 @@ export type RemoteHostSnapshot = {
   inferenceMs: number;
   /** Where the time went on the last frame the phone finished, as it reported. */
   stages: RemoteScanStages | undefined;
+  /**
+   * The network's share of recent frames, since one frame's swings too far to
+   * judge a change by. Undefined until a frame has reported it.
+   */
+  network:
+    | { median: number; least: number; most: number; frames: number }
+    | undefined;
   /** The route the connection to the phone is using. */
   path: ConnectionPath | undefined;
 };

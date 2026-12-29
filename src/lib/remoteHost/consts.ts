@@ -11,6 +11,7 @@ export const INITIAL_HOST_SNAPSHOT: RemoteHostSnapshot = {
   scans: 0,
   inferenceMs: 0,
   stages: undefined,
+  network: undefined,
   path: undefined,
 };
 
@@ -19,3 +20,6 @@ export const INITIAL_HOST_SNAPSHOT: RemoteHostSnapshot = {
  * sampled on a clock instead of redrawing the screen for every frame served.
  */
 export const HOST_STATS_INTERVAL_MS = 500;
+
+/** How many recent frames the host's network summary covers. */
+export const NETWORK_WINDOW = 30;

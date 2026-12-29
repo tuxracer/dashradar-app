@@ -27,7 +27,11 @@ import type {
 import type { RemotePairing } from "@/lib/remotePairing";
 import { waitForServiceWorkerControl } from "@/lib/serviceWorker";
 import { DetectionError, isWorkerResponse } from "@/workers/detection/types";
-import { HOST_STATS_INTERVAL_MS, INITIAL_HOST_SNAPSHOT } from "./consts";
+import {
+  HOST_STATS_INTERVAL_MS,
+  INITIAL_HOST_SNAPSHOT,
+  NETWORK_WINDOW,
+} from "./consts";
 import type { RemoteHost, RemoteHostSnapshot } from "./types";
 
 export * from "./consts";
@@ -152,6 +156,20 @@ export const createRemoteHost = ({
     let scans = 0;
     let inferenceMs = 0;
     let stages: RemoteScanStages | undefined;
+    /** The network's share of each recent frame, oldest first. */
+    const networkMs: number[] = [];
+    const networkSummary = (): RemoteHostSnapshot["network"] => {
+      if (networkMs.length === 0) {
+        return undefined;
+      }
+      const sorted = networkMs.toSorted((a, b) => a - b);
+      return {
+        median: sorted[Math.floor(sorted.length / 2)],
+        least: sorted[0],
+        most: sorted[sorted.length - 1],
+        frames: sorted.length,
+      };
+    };
 
     const currentStatus = (): RemoteHostStatus => ({
       ready: session?.ready ?? false,
@@ -294,7 +312,15 @@ export const createRemoteHost = ({
         // The phone scans a refused frame itself.
         throw new DetectionError("INFERENCE_FAILED");
       }
-      stages = metadata.last ?? stages;
+      if (metadata.last) {
+        stages = metadata.last;
+        if (stages.host) {
+          networkMs.push(stages.requestMs - stages.host.totalMs);
+          if (networkMs.length > NETWORK_WINDOW) {
+            networkMs.shift();
+          }
+        }
+      }
       const received = performance.now();
       const bytes = await wholeFrame(peerId, last, metadata.pieces);
       if (!bytes || session !== serving) {
@@ -336,7 +362,7 @@ export const createRemoteHost = ({
 
     const stats = window.setInterval(() => {
       if (scans !== snapshot$.value.scans) {
-        publish({ scans, inferenceMs, stages });
+        publish({ scans, inferenceMs, stages, network: networkSummary() });
       }
       void readConnectionPath().then((path) => {
         // The stats answer late, and the round trip rarely moves between reads.

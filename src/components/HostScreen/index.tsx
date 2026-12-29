@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { LocalNetworkAsk, useLocalNetwork } from "@/components/LocalNetworkAsk";
-import { PathDetails, StageDetails } from "@/components/RemoteReadout";
+import { Detail, PathDetails, StageDetails } from "@/components/RemoteReadout";
 import { LockedTarget } from "@/components/ShareTarget";
 import { WORDMARK } from "@/lib/branding";
 import { createDetectionWorker } from "@/lib/detectionWorker";
@@ -147,6 +147,12 @@ export const HostScreen = () => {
                 className="flex flex-col divide-y divide-white/10"
               >
                 {snapshot.stages && <StageDetails stages={snapshot.stages} />}
+                {snapshot.network && (
+                  <Detail
+                    label={`Network, last ${snapshot.network.frames} frames`}
+                    value={`${Math.round(snapshot.network.median)} ms typical, ${Math.round(snapshot.network.least)} to ${Math.round(snapshot.network.most)}`}
+                  />
+                )}
                 <PathDetails path={snapshot.path} />
               </dl>
             </div>
