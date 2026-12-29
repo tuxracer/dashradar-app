@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { track } from "@vercel/analytics";
 import { Check, ChevronLeft } from "lucide-react";
+import { LocalNetworkAsk } from "@/components/LocalNetworkAsk";
 import { READOUT_INTERVAL_MS } from "@/components/RoundTripIndicator";
 import { useDetection } from "@/context/DetectionContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -163,6 +164,8 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                   ? STEP_HEADLINE[link.status.step]
                   : "Off while developer options are off"}
               </p>
+
+              <LocalNetworkAsk />
 
               <ol className="flex flex-col divide-y divide-white/10">
                 {LINK_STAGES.map((stage, index) => {

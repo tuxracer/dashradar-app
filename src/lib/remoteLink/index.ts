@@ -9,6 +9,7 @@ import {
   HELLO_ACTION,
   ICE_ATTEMPTS_KEPT,
   LOCAL_NETWORK_PERMISSIONS,
+  PRIVATE_IPV4,
   REMOTE_APP_ID,
   REMOTE_SCAN_TIMEOUT_MS,
   SCAN_ACTION,
@@ -214,6 +215,46 @@ export const localNetworkPermission = async (): Promise<string> => {
     }
   }
   return "not reported";
+};
+
+/**
+ * The first private IPv4 address among offered addresses ("192.168.1.20 host"),
+ * which is the other device as this network sees it.
+ */
+export const privateAddress = (
+  addresses: readonly string[],
+): string | undefined =>
+  addresses
+    .map((entry) => entry.split(" ")[0])
+    .find((address) => PRIVATE_IPV4.test(address));
+
+/**
+ * Make the browser ask for the local network permission, by attempting the one
+ * kind of request that needs it: a fetch to a device on this network, here the
+ * paired one. The request itself is expected to fail, since nothing answers
+ * there; only the question it raises matters. Resolves to the permission's
+ * state afterwards. Call from a tap, which a permission prompt may require.
+ */
+export const requestLocalNetwork = async (): Promise<string> => {
+  const { theirAddresses, ourAddresses } = iceDetails();
+  const address =
+    privateAddress(theirAddresses) ?? privateAddress(ourAddresses);
+  if (address) {
+    try {
+      await fetch(
+        `http://${address}/`,
+        // Declaring the target as local is what lets an https page make this
+        // request at all; the field is newer than the DOM typings.
+        Object.assign(
+          {},
+          { mode: "no-cors", targetAddressSpace: "local" },
+        ) as RequestInit,
+      );
+    } catch {
+      // Expected: see above.
+    }
+  }
+  return localNetworkPermission();
 };
 
 /**

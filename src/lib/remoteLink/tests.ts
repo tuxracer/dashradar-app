@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { candidateAddresses, remoteLinkStatus, summarizeCandidates } from ".";
+import {
+  candidateAddresses,
+  privateAddress,
+  remoteLinkStatus,
+  summarizeCandidates,
+} from ".";
 import type { RemoteLinkFacts } from ".";
 
 describe("summarizeCandidates", () => {
@@ -97,5 +102,25 @@ describe("candidateAddresses", () => {
         "end-of-candidates",
       ]),
     ).toEqual(["192.168.1.20 host", "203.0.113.9 srflx"]);
+  });
+});
+
+describe("privateAddress", () => {
+  it("picks the address on the local network over public and IPv6 ones", () => {
+    expect(
+      privateAddress([
+        "192.0.0.4 host",
+        "2607:fb91:1e1:a00b::1 host",
+        "24.253.47.28 srflx",
+        "192.168.86.55 host",
+      ]),
+    ).toBe("192.168.86.55");
+    expect(privateAddress(["172.20.10.2 host"])).toBe("172.20.10.2");
+  });
+
+  it("finds none among public addresses", () => {
+    expect(privateAddress(["172.217.4.1 host", "24.253.47.28 srflx"])).toBe(
+      undefined,
+    );
   });
 });

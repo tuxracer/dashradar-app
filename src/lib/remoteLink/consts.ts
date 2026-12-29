@@ -37,3 +37,6 @@ export const LOCAL_NETWORK_PERMISSIONS: readonly string[] = [
   "local-network",
   "local-network-access",
 ];
+
+/** An IPv4 address in one of the ranges reserved for private networks. */
+export const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { LocalNetworkAsk } from "@/components/LocalNetworkAsk";
 import { LockedTarget } from "@/components/ShareTarget";
 import { WORDMARK } from "@/lib/branding";
 import { createDetectionWorker } from "@/lib/detectionWorker";
@@ -126,6 +127,7 @@ export const HostScreen = () => {
               </div>
             )}
           </div>
+          <LocalNetworkAsk />
           <dl className="grid grid-cols-2 gap-x-8 gap-y-1 tabular-nums">
             <dt className="text-[11px] font-semibold tracking-[0.28em] text-white/45">
               FRAMES
