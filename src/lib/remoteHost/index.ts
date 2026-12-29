@@ -5,6 +5,7 @@ import type { DetectionWorkerLike } from "@/lib/detectionEngine";
 import { reportableModelName } from "@/lib/detectionModels";
 import type { DetectionModel } from "@/lib/detectionModels";
 import {
+  BUILD_LABEL_LENGTH,
   HELLO_ACTION,
   isRemoteHello,
   isRemotePieceMeta,
@@ -355,7 +356,11 @@ export const createRemoteHost = ({
       return JSON.parse(
         JSON.stringify({
           ...answered,
-          host: { decodeMs, totalMs: performance.now() - received },
+          host: {
+            decodeMs,
+            totalMs: performance.now() - received,
+            build: __COMMIT_SHA__.slice(0, BUILD_LABEL_LENGTH),
+          },
         }),
       );
     });

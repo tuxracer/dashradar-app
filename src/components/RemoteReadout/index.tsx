@@ -75,6 +75,9 @@ export const StageDetails = ({
       <Detail label="Capture" value={`${Math.round(captureMs)} ms`} />
     )}
     {stages.build && <Detail label="Phone build" value={stages.build} />}
+    {stages.host?.build && (
+      <Detail label="Computer build" value={stages.host.build} />
+    )}
     {stages.readFrom && <Detail label="Read from" value={stages.readFrom} />}
     {stageRows(stages).map(({ label, ms }) => (
       <Detail key={label} label={label} value={`${Math.round(ms)} ms`} />

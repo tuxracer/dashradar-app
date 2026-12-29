@@ -6,7 +6,7 @@ import { WORDMARK } from "@/lib/branding";
 import { createDetectionWorker } from "@/lib/detectionWorker";
 import { qrPath } from "@/lib/qrPath";
 import { createRemoteHost } from "@/lib/remoteHost";
-import { iceDetails } from "@/lib/remoteLink";
+import { BUILD_LABEL_LENGTH, iceDetails } from "@/lib/remoteLink";
 import type { RemoteHostSnapshot } from "@/lib/remoteHost";
 import { hostPairing, pairingUrl } from "@/lib/remotePairing";
 import { screenWakeLock } from "@/lib/wakeLock";
@@ -68,7 +68,7 @@ export const HostScreen = () => {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-10 bg-surface px-8 py-12 text-white">
       <span className="text-[13px] font-semibold tracking-[0.34em] text-white/85">
-        {WORDMARK} · REMOTE HOST
+        {WORDMARK} · REMOTE HOST · {__COMMIT_SHA__.slice(0, BUILD_LABEL_LENGTH)}
       </span>
       <div className="flex flex-wrap items-center justify-center gap-x-16 gap-y-10">
         <div className="flex flex-col items-center gap-5">

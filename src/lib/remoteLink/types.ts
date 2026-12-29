@@ -84,10 +84,15 @@ export type RemoteHostTiming = {
   decodeMs: number;
   /** Arrival to answer, the decode and the model's run included. */
   totalMs: number;
+  /** The commit the host is running. */
+  build?: string;
 };
 
 export const isRemoteHostTiming = (value: unknown): value is RemoteHostTiming =>
-  isPlainObject(value) && isNumber(value.decodeMs) && isNumber(value.totalMs);
+  isPlainObject(value) &&
+  isNumber(value.decodeMs) &&
+  isNumber(value.totalMs) &&
+  (value.build === undefined || isString(value.build));
 
 export type RemoteScanReply = {
   detections: RawDetection[];
