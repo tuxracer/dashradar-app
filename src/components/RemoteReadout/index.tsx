@@ -19,6 +19,7 @@ export const Detail = ({ label, value }: { label: string; value: string }) => (
  */
 const stageRows = ({
   readMs,
+  readParts,
   encodeMs,
   requestMs,
   host,
@@ -26,6 +27,14 @@ const stageRows = ({
   finishMs,
 }: RemoteScanStages): { label: string; ms: number }[] => [
   { label: "Cut and check the square", ms: readMs },
+  ...(readParts
+    ? [
+        { label: "· 16 pixel read first", ms: readParts.probeMs },
+        { label: "· draw the square", ms: readParts.drawMs },
+        { label: "· read its pixels", ms: readParts.pixelsMs },
+        { label: "· check the scene", ms: readParts.checkMs },
+      ]
+    : []),
   { label: "Encode", ms: encodeMs },
   ...(host
     ? [

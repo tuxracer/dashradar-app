@@ -1,4 +1,4 @@
-import { isString } from "remeda";
+import { isNumber, isPlainObject, isString } from "remeda";
 import { REMOTE_FRAME_FORMATS } from "./consts";
 import type { SceneSignature } from "@/lib/sceneChange";
 import type { NormalizedBox } from "@/types";
@@ -18,12 +18,32 @@ export const isRemoteFrameFormat = (
 
 export type DetectRequest = Extract<WorkerRequest, { type: "detect" }>;
 
+/**
+ * Where reading one frame's square went, to find what the step's time is
+ * spent on. `probeMs` is a 16 pixel read made first: it is slow when the cost
+ * is touching the frame at all, and quick when the cost grows with the pixels.
+ */
+export type ReadParts = {
+  probeMs: number;
+  drawMs: number;
+  pixelsMs: number;
+  checkMs: number;
+};
+
+export const isReadParts = (value: unknown): value is ReadParts =>
+  isPlainObject(value) &&
+  isNumber(value.probeMs) &&
+  isNumber(value.drawMs) &&
+  isNumber(value.pixelsMs) &&
+  isNumber(value.checkMs);
+
 /** One frame's model input, read once and encoded only if it is worth sending. */
 export type ModelInput = {
   /** What the scene-change gate compares, taken from the pixels to be sent. */
   signature: SceneSignature;
   /** The format `encode` will use, fixed when the input was read. */
   format: RemoteFrameFormat;
+  parts?: ReadParts;
   encode: () => Promise<Blob>;
 };
 

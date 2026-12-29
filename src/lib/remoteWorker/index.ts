@@ -118,6 +118,7 @@ export const createRemoteWorker = ({
         format: input.format,
         bytes: encoded.size,
         readMs: encodeStart - gateStart,
+        readParts: input.parts,
         encodeMs: requestStart - encodeStart,
         requestMs: performance.now() - requestStart,
       };

@@ -19,3 +19,6 @@ export const REMOTE_FRAME_FORMATS = ["jpeg", "webp", "lossless"] as const;
 
 /** The format in force until someone picks another. */
 export const REMOTE_FRAME_FORMAT_DEFAULT = "jpeg";
+
+/** Side of the canvas the read probe draws to: small enough that its pixels cost nothing. */
+export const READ_PROBE_SIZE = 16;

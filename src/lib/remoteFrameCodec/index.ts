@@ -5,6 +5,7 @@ import {
 } from "@/workers/detection/consts";
 import { centerCropRegion, cropRect } from "@/workers/detection/inference";
 import {
+  READ_PROBE_SIZE,
   REMOTE_FRAME_FORMAT_DEFAULT,
   REMOTE_JPEG_QUALITY,
   REMOTE_LOSSLESS_QUALITY,
@@ -34,6 +35,11 @@ export const createFrameCodec = (): FrameCodec => {
   const canvas = new OffscreenCanvas(INPUT_SIZE, INPUT_SIZE);
   const context = canvas.getContext("2d", { willReadFrequently: true });
 
+  // Temporary: measures what the read's time is spent on. Remove with
+  // `ReadParts` once a phone has answered that.
+  const probe = new OffscreenCanvas(READ_PROBE_SIZE, READ_PROBE_SIZE);
+  const probeContext = probe.getContext("2d", { willReadFrequently: true });
+
   let format: RemoteFrameFormat = REMOTE_FRAME_FORMAT_DEFAULT;
 
   return {
@@ -51,6 +57,20 @@ export const createFrameCodec = (): FrameCodec => {
         : (({ sx, sy, side: edge }) => ({ sx, sy, sw: edge, sh: edge }))(
             centerCropRegion(frame.width, frame.height, center, side),
           );
+      const probeStart = performance.now();
+      probeContext?.drawImage(
+        frame,
+        region.sx,
+        region.sy,
+        region.sw,
+        region.sh,
+        0,
+        0,
+        READ_PROBE_SIZE,
+        READ_PROBE_SIZE,
+      );
+      probeContext?.getImageData(0, 0, READ_PROBE_SIZE, READ_PROBE_SIZE);
+      const drawStart = performance.now();
       context.drawImage(
         frame,
         region.sx,
@@ -62,12 +82,19 @@ export const createFrameCodec = (): FrameCodec => {
         INPUT_SIZE,
         INPUT_SIZE,
       );
-      const signature = sceneSignature(
-        context.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE),
-      );
+      const pixelsStart = performance.now();
+      const pixels = context.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE);
+      const checkStart = performance.now();
+      const signature = sceneSignature(pixels);
       const encoding = format;
       return {
         signature,
+        parts: {
+          probeMs: drawStart - probeStart,
+          drawMs: pixelsStart - drawStart,
+          pixelsMs: checkStart - pixelsStart,
+          checkMs: performance.now() - checkStart,
+        },
         format: encoding,
         encode: () => canvas.convertToBlob(ENCODINGS[encoding]),
       };
