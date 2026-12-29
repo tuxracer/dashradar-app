@@ -4,7 +4,7 @@ import { WORDMARK } from "@/lib/branding";
 import { createDetectionWorker } from "@/lib/detectionWorker";
 import { qrPath } from "@/lib/qrPath";
 import { createRemoteHost } from "@/lib/remoteHost";
-import { iceDetails } from "@/lib/remoteLink";
+import { iceDetails, localNetworkPermission } from "@/lib/remoteLink";
 import type { RemoteHostSnapshot } from "@/lib/remoteHost";
 import { hostPairing, pairingUrl } from "@/lib/remotePairing";
 import { screenWakeLock } from "@/lib/wakeLock";
@@ -56,6 +56,18 @@ export const HostScreen = () => {
     };
   }, []);
 
+  const [localNetwork, setLocalNetwork] = useState("checking");
+  useEffect(() => {
+    let cancelled = false;
+    void localNetworkPermission().then((state) => {
+      if (!cancelled) {
+        setLocalNetwork(state);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   // Read at render: the snapshot republishes whenever the link reports an error.
   const ice = iceDetails();
   const connected = snapshot.peers > 0;
@@ -104,6 +116,7 @@ export const HostScreen = () => {
                   {ice.attempts} attempts, {ice.connectedAttempts} connected.
                   Latest: {ice.states.join(" → ") || "not attempted"}
                 </span>
+                <span>Local network permission: {localNetwork}</span>
                 <span className="break-all font-mono text-white/70">
                   This computer: {ice.ourAddresses.join(", ") || "none"}
                 </span>

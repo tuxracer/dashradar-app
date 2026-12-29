@@ -27,3 +27,13 @@ export const ACTION_ERROR_KINDS: readonly string[] = [
 
 /** Connection attempts remembered for the details screen; the link retries all drive. */
 export const ICE_ATTEMPTS_KEPT = 20;
+
+/**
+ * Names Chrome has used for the permission that lets a page reach devices on
+ * the local network, newest first. A direct link on one Wi-Fi network is such
+ * a connection, so a browser that withholds it leaves the link unable to form.
+ */
+export const LOCAL_NETWORK_PERMISSIONS: readonly string[] = [
+  "local-network",
+  "local-network-access",
+];

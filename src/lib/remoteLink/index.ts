@@ -8,6 +8,7 @@ import {
   ACTION_ERROR_KINDS,
   HELLO_ACTION,
   ICE_ATTEMPTS_KEPT,
+  LOCAL_NETWORK_PERMISSIONS,
   REMOTE_APP_ID,
   REMOTE_SCAN_TIMEOUT_MS,
   SCAN_ACTION,
@@ -193,6 +194,27 @@ const recordingPeerConnection = (): typeof RTCPeerConnection =>
       return super.addIceCandidate(candidate);
     }
   };
+
+/**
+ * Whether the browser lets this page reach the local network: "granted",
+ * "prompt", "denied", or "not reported" where the browser has no such
+ * permission to ask about. Read for the details screen only.
+ */
+export const localNetworkPermission = async (): Promise<string> => {
+  for (const name of LOCAL_NETWORK_PERMISSIONS) {
+    try {
+      // The name is newer than the DOM typings, and a browser that does not
+      // know it rejects, which is what moves on to the next one.
+      const status = await navigator.permissions.query(
+        Object.assign({}, { name }) as PermissionDescriptor,
+      );
+      return status.state;
+    } catch {
+      continue;
+    }
+  }
+  return "not reported";
+};
 
 /**
  * Join the room a pairing names. The relays only introduce the two sides, and

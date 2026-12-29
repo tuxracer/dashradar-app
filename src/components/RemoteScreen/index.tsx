@@ -4,6 +4,7 @@ import { Check, ChevronLeft } from "lucide-react";
 import { READOUT_INTERVAL_MS } from "@/components/RoundTripIndicator";
 import { useDetection } from "@/context/DetectionContext";
 import { useSettings } from "@/context/SettingsContext";
+import { localNetworkPermission } from "@/lib/remoteLink";
 import type { RemoteLinkDetails, RemoteLinkStatus } from "@/lib/remoteLink";
 import { clearPairing } from "@/lib/remotePairing";
 import {
@@ -94,6 +95,18 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
       ? { status: remoteLink.status(), details: remoteLink.details() }
       : undefined,
   );
+  const [localNetwork, setLocalNetwork] = useState<string>();
+  useEffect(() => {
+    let cancelled = false;
+    void localNetworkPermission().then((state) => {
+      if (!cancelled) {
+        setLocalNetwork(state);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   // A readout, so it is sampled on a clock; the link has no change event.
   useEffect(() => {
     if (!remoteLink) {
@@ -223,6 +236,10 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                     value={
                       link.details.roomError ?? link.details.hostError ?? "none"
                     }
+                  />
+                  <Detail
+                    label="Local network permission"
+                    value={localNetwork ?? "checking"}
                   />
                   <Detail
                     label="Connection attempts"
