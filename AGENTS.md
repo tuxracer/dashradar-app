@@ -95,7 +95,7 @@ Module map (internals in the TRD's Architecture and Detection domain sections):
 
 **Important**: Always run `pnpm check` before commits. It verifies formatting, lint, and types but fixes nothing; run `pnpm format` for the formatting failures.
 
-**Documentation**: When making major changes (architecture, new modules, API changes), update [docs/TRD.md](docs/TRD.md). When the model contract changes (tensor signature, decode, precision, registry fields), update [docs/Models.md](docs/Models.md). Other references under `docs/`: [Performance.md](docs/Performance.md) (per-device inference profiles; add a section whenever a device is profiled), [iPhone.md](docs/iPhone.md) (the open iPhone crash investigation; read before touching WebKit behavior), [Tracking.md](docs/Tracking.md) (how the tracker matches between scans), [Legacy.md](docs/Legacy.md) (the 2022 prototype).
+**Documentation**: When making major changes (architecture, new modules, API changes), update [docs/TRD.md](docs/TRD.md). When the model contract changes (tensor signature, decode, precision, registry fields), update [docs/Models.md](docs/Models.md). Other references under `docs/`: [Performance.md](docs/Performance.md) (per-device inference profiles; add a section whenever a device is profiled), [RemoteScanning.md](docs/RemoteScanning.md) (how remote scanning works end to end; update it with any change to the link, the codec, or the host), [iPhone.md](docs/iPhone.md) (the open iPhone crash investigation; read before touching WebKit behavior), [Tracking.md](docs/Tracking.md) (how the tracker matches between scans), [Legacy.md](docs/Legacy.md) (the 2022 prototype).
 
 ## Skills
 

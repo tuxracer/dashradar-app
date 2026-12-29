@@ -82,17 +82,11 @@ A look takes a scan's turn instead of adding one, so the GPU's busy share is unc
 
 ### Remote scanning (prototype)
 
-A developer-only mode that has a computer run the model in place of the phone. Opening the app at `/host` on the computer shows a pairing QR code; the phone scans it, confirms, and from then on sends each scan's 512x512 square to the host as a JPEG and gets the detections back. The phone still owns the camera, the sweep, the second look, and the scene gate, so nothing about what is scanned changes, only where the model runs.
+A developer-only mode that has a computer run the model in place of the phone. Opening the app at `/host` on the computer shows a pairing QR code; the phone scans it, confirms, and from then on sends each scan's 512x512 square to the host and gets the detections back. The phone still owns the camera, the sweep, the second look, and the scene gate, so nothing about what is scanned changes, only where the model runs.
 
-The two sides meet through [Trystero](https://trystero.dev/), which uses public relays to introduce them and then carries everything over a direct WebRTC data channel. The pairing's secret encrypts the introduction. There is no TURN relay configured, so a network that blocks direct connections leaves the phone scanning locally.
+Three properties hold it together. The phone's own worker still loads the model and takes any frame the host fails to answer, so a dropped link costs one slow scan and never a missed one. Only replies marked `remote` get the short pacing, and the next local reply is paced as usual. And because frames leave the device, the link is only joined while developer options are on, a pairing link asks before it is accepted, and the link's state is always shown in the status bar.
 
-On the phone this sits in front of the worker (`src/lib/remoteWorker`), so the engine still sees one worker answering one frame at a time. Three properties matter:
-
-- **The local worker still loads the model.** A frame the host does not answer within `REMOTE_SCAN_TIMEOUT_MS` is handed to it, so a dropped link costs one slow scan and never a missed one.
-- **Replies from the host are marked `remote`, and pacing reads that.** The floor and rest exist for the phone's GPU, which a remote scan did not use, so those replies wait only `REMOTE_MIN_FRAME_INTERVAL_MS`. The next local reply is paced as usual.
-- **Frames leave the device, so it is gated.** A pairing link asks before it is accepted, the link is only joined while developer options are on, and a status-bar pill shows the step the link is on, then REMOTE once frames are really being answered by the host. Tapping it opens the Remote scanning screen, which lists the stages, explains a failure, and shows the raw connection facts.
-
-The heat and data cost of capturing, encoding, and uploading several frames a second on a dash-mounted phone is unmeasured.
+[RemoteScanning.md](RemoteScanning.md) covers the rest: pairing, what one scan does, failure handling, how to read its timing breakdown, and what is still open.
 
 ## 6. Worker protocol
 
