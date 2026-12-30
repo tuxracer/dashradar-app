@@ -6,6 +6,7 @@ import {
   iou,
   predictBox,
   stepTracker,
+  tracksAlerting,
   tracksStanding,
   type Track,
   type TrackerConfig,
@@ -593,6 +594,7 @@ describe("predictBox", () => {
     score: 0.9,
     box: box(0.4, 0.4, 0.6, 0.6),
     lastSeenAt: 0,
+    strongAt: 0,
     boxAt: 0,
     truncated: false,
     velocityFrom: { box: box(0.4, 0.4, 0.6, 0.6), at: 0 },
@@ -678,6 +680,7 @@ describe("scans that read part of the frame", () => {
       boxAt: 0,
       truncated: false,
       lastSeenAt: 0,
+      strongAt: 0,
       velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
       velocityFrom: { box: at, at: 0 },
       missed: false,
@@ -695,6 +698,84 @@ describe("scans that read part of the frame", () => {
     );
     expect(stepped.tracks).toHaveLength(1);
     expect(stepped.tracks[0].id).toBe("elder");
+  });
+});
+
+describe("weak sightings", () => {
+  const here = box(0.4, 0.5, 0.6, 0.8);
+  const weak = (at: NormalizedBox = here) => detection({ box: at, score: 0.3 });
+
+  it("keeps a track's id through scans that only find it weakly", () => {
+    const tracker = createDetectionTracker(testConfig());
+    const first = tracker.update([detection({ box: here })], 0);
+    // Weak for longer than a track may coast.
+    for (let at = 500; at <= 4_000; at += 500) {
+      tracker.update([], at, undefined, [weak()]);
+    }
+    const back = tracker.update([detection({ box: here })], 4_500);
+    expect(back.tracks).toHaveLength(1);
+    expect(back.identified[0].id).toBe(first.identified[0].id);
+  });
+
+  it("follows the box of a weak sighting", () => {
+    const tracker = createDetectionTracker(testConfig());
+    tracker.update([detection({ box: here })], 0);
+    const moved = box(0.44, 0.5, 0.64, 0.8);
+    const { tracks } = tracker.update([], 500, undefined, [weak(moved)]);
+    expect(tracks[0].box).toEqual(moved);
+    expect(tracksStanding(tracks, 500, 100)).toHaveLength(1);
+  });
+
+  it("never starts a track from a weak sighting", () => {
+    const tracker = createDetectionTracker(testConfig());
+    const { tracks, identified } = tracker.update([], 0, undefined, [weak()]);
+    expect(tracks).toHaveLength(0);
+    expect(identified).toHaveLength(0);
+  });
+
+  it("does not let weak sightings hold the alert past the coast budget", () => {
+    const tracker = createDetectionTracker(config);
+    tracker.update([detection({ box: here })], 0);
+    let tracks: Track[] = [];
+    for (let at = 500; at <= 3_000; at += 500) {
+      tracks = tracker.update([], at, undefined, [weak()]).tracks;
+    }
+    expect(tracks).toHaveLength(1);
+    expect(tracksAlerting(tracks, 3_000, config)).toHaveLength(0);
+    // A weak sighting leaves the score a strong one earned alone.
+    expect(tracks[0].score).toBe(0.9);
+  });
+
+  it("keeps a coasting track alerting inside the coast budget", () => {
+    const tracker = createDetectionTracker(config);
+    tracker.update([detection({ box: here })], 0);
+    const { tracks } = tracker.update([], 1_000);
+    expect(tracksAlerting(tracks, 1_000, config)).toHaveLength(1);
+  });
+
+  it("does not match a weak box that is merely nearby", () => {
+    const tracker = createDetectionTracker(testConfig());
+    tracker.update([detection({ box: here })], 0);
+    // Beside the track, not on it: near enough for a strong match, which may
+    // go on nearness, and not for a weak one.
+    const beside = box(0.6, 0.5, 0.8, 0.8);
+    const { tracks } = tracker.update([], 500, undefined, [weak(beside)]);
+    expect(tracks[0].box).toEqual(here);
+    expect(tracks[0].lastSeenAt).toBe(0);
+  });
+
+  it("gives a track to a strong detection before a weak one", () => {
+    const tracker = createDetectionTracker(testConfig());
+    tracker.update([detection({ box: here })], 0);
+    const strong = box(0.42, 0.5, 0.62, 0.8);
+    const { tracks } = tracker.update(
+      [detection({ box: strong })],
+      500,
+      undefined,
+      [weak()],
+    );
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0].box).toEqual(strong);
   });
 });
 

@@ -18,6 +18,7 @@ const identity = (detections: Detection[]) => {
     tracks: identified.map((detection) => ({
       ...detection,
       lastSeenAt: 0,
+      strongAt: 0,
       boxAt: 0,
       truncated: false,
       velocityFrom: { box: detection.box, at: 0 },
@@ -48,6 +49,29 @@ describe("processDetectionResult", () => {
     expect(hud.faint).toBe(true);
     // Faint only: it must not reach the meter as a detection.
     expect(hud.top).toBeUndefined();
+  });
+
+  it("hands the tracker what scored under the threshold, apart from the rest", () => {
+    const seen: { strong: number[]; weak: number[] }[] = [];
+    processDetectionResult({
+      detections: [
+        police(0.9),
+        police(0.5, { xmin: 0.6, ymin: 0.4, xmax: 0.7, ymax: 0.6 }),
+        police(0.05, { xmin: 0.8, ymin: 0.4, xmax: 0.9, ymax: 0.6 }),
+      ],
+      crop: undefined,
+      confidenceThreshold: 0.85,
+      identifyDetections: (detections, weak) => {
+        seen.push({
+          strong: detections.map((d) => d.score),
+          weak: weak.map((d) => d.score),
+        });
+        return identity(detections);
+      },
+      includeContact: false,
+      at: 0,
+    });
+    expect(seen).toEqual([{ strong: [0.9], weak: [0.5] }]);
   });
 
   it("reports nothing faint for an empty frame or one of stray low scores", () => {

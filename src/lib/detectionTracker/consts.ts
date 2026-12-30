@@ -42,6 +42,14 @@ export const MATCH_GATE_TIGHT_MS = 1_000;
 export const MATCH_GATE_LOOSE_MS = 5_000;
 
 /**
+ * Weakest score that still counts as a sighting of a track that already
+ * exists. A detector's score for one vehicle wanders across the threshold from
+ * frame to frame, and treating each dip as the vehicle leaving costs it its
+ * id. Such a sighting never starts a track and never feeds the alert.
+ */
+export const WEAK_SIGHTING_FLOOR = 0.25;
+
+/**
  * Score a cut-off box earns for lying wholly inside the box it is compared
  * with. Tune on-device.
  */

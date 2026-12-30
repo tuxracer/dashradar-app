@@ -4,6 +4,7 @@ import {
   enrichDetections,
   FAINT_THRESHOLD,
 } from "@/lib/detection";
+import { tracksAlerting, WEAK_SIGHTING_FLOOR } from "@/lib/detectionTracker";
 import type { Track } from "@/lib/detectionTracker";
 import type { ContactDirection } from "@/lib/radarSignal";
 import { contactDirection, signalFromScore } from "@/lib/radarSignal";
@@ -38,7 +39,7 @@ export type ProcessedDetectionResult = {
   /** The frame's detections after validation and the confidence filter, each
    * carrying the id of the object it re-detects. */
   detections: IdentifiedDetection[];
-  /** The coasted tracker output (what the HUD renders), with stable ids. */
+  /** The coasted tracker output with stable ids, weakly held tracks included. */
   tracked: Track[];
   hud: HudModel;
   /** Contact built from the crop, when it survived validation and is wanted. */
@@ -73,7 +74,11 @@ export const processDetectionResult = ({
   /** The region the frame was scanned at, for the own-hood filter; without it
    * hood-shaped boxes pass through. */
   scanRegion?: NormalizedBox;
-  identifyDetections: (detections: Detection[]) => {
+  /** `weak` is what scored under the threshold, for matching existing tracks. */
+  identifyDetections: (
+    detections: Detection[],
+    weak: Detection[],
+  ) => {
     detections: IdentifiedDetection[];
     tracks: Track[];
   };
@@ -81,9 +86,16 @@ export const processDetectionResult = ({
   at: number;
 }): ProcessedDetectionResult => {
   const filtered = enrichDetections(raw, confidenceThreshold, scanRegion);
-  const { detections, tracks: tracked } = identifyDetections(filtered);
+  // Deduped together with the strong ones first, so a faint second box on a
+  // vehicle already detected is not offered as a sighting of something else.
+  const weak = enrichDetections(
+    raw,
+    Math.min(confidenceThreshold, WEAK_SIGHTING_FLOOR),
+    scanRegion,
+  ).filter((detection) => detection.score < confidenceThreshold);
+  const { detections, tracks: tracked } = identifyDetections(filtered, weak);
   const hud: HudModel = {
-    ...buildHudModel(tracked),
+    ...buildHudModel(tracksAlerting(tracked, at)),
     faint:
       enrichDetections(
         raw,

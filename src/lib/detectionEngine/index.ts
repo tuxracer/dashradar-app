@@ -271,8 +271,13 @@ export const createDetectionEngine = ({
    * same ids the snapshot publishes.
    */
   const identifiedDetections$ = rawDetections.pipe(
-    map(({ detections, at, region }) => {
-      const { identified, tracks } = tracker.update(detections, at, region);
+    map(({ detections, at, region, weak }) => {
+      const { identified, tracks } = tracker.update(
+        detections,
+        at,
+        region,
+        weak,
+      );
       return { detections: identified, tracks, at };
     }),
     share(),
@@ -288,6 +293,7 @@ export const createDetectionEngine = ({
     detections: Detection[],
     at: number,
     region?: NormalizedBox,
+    weak?: Detection[],
   ): IdentifiedDetections => {
     // Subject delivery is synchronous, so the capture is filled before next()
     // returns; the assertion states that, not a hope.
@@ -295,7 +301,7 @@ export const createDetectionEngine = ({
     const capture = identifiedDetections$.subscribe((scanned) => {
       emitted = scanned;
     });
-    rawDetections.next({ detections, at, region });
+    rawDetections.next({ detections, at, region, weak });
     capture.unsubscribe();
     return emitted;
   };
@@ -826,8 +832,8 @@ export const createDetectionEngine = ({
           crop: message.crop,
           confidenceThreshold,
           scanRegion,
-          identifyDetections: (detections) =>
-            identifyScan(detections, at, scanRegion),
+          identifyDetections: (detections, weak) =>
+            identifyScan(detections, at, scanRegion, weak),
           includeContact: settings$.value.includeContact,
           at,
         });

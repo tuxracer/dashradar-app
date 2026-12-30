@@ -236,6 +236,7 @@ const mergeDuplicates = (
       id: elder.id,
       color: elder.color,
       lastSeenAt: Math.max(elder.lastSeenAt, track.lastSeenAt),
+      strongAt: Math.max(elder.strongAt, track.strongAt),
       missed: elder.missed && track.missed,
     };
     kept[index] = merged;
@@ -256,6 +257,11 @@ const mergeDuplicates = (
  * absent. With the sweep or a second look most scans read only part of the
  * frame, and an unmatched track outside it was not looked for, so it is not
  * marked missed.
+ *
+ * `weak` is what the scan found under the confidence threshold. A track no
+ * detection claimed may be matched to one of those instead, on overlap alone,
+ * which keeps its id through a dip in the model's score. A weak sighting moves
+ * the box but not the score or `strongAt`, and never starts a track.
  */
 export const stepTracker = (
   state: TrackerState,
@@ -263,6 +269,7 @@ export const stepTracker = (
   config: TrackerConfig,
   atMs: number,
   region?: NormalizedBox,
+  weak: Detection[] = [],
 ): {
   state: TrackerState;
   identified: IdentifiedDetection[];
@@ -306,7 +313,11 @@ export const stepTracker = (
 
   const trackClaimed = new Array<boolean>(tracks.length).fill(false);
   const detectionClaimed = new Array<boolean>(detections.length).fill(false);
-  const matchedDetByTrack = new Map<number, number>();
+  /** What each matched track was matched to, and whether above the threshold. */
+  const sightingByTrack = new Map<
+    number,
+    { detection: Detection; cut: boolean; strong: boolean }
+  >();
   /** Index of the track each detection matched, aligned with `detections`. */
   const matchByDetection = new Array<number>(detections.length).fill(-1);
   for (const { trackIndex, detectionIndex } of candidates) {
@@ -316,30 +327,86 @@ export const stepTracker = (
     trackClaimed[trackIndex] = true;
     detectionClaimed[detectionIndex] = true;
     matchByDetection[detectionIndex] = trackIndex;
-    matchedDetByTrack.set(trackIndex, detectionIndex);
+    sightingByTrack.set(trackIndex, {
+      detection: detections[detectionIndex],
+      cut: cut[detectionIndex],
+      strong: true,
+    });
+  }
+
+  // Second pass, for the tracks nothing claimed: the weak sightings, on
+  // overlap alone. Nearness is not enough here, since a faint box somewhere
+  // close is not evidence the object is still there.
+  const weakCandidates: Array<{
+    trackIndex: number;
+    weakIndex: number;
+    cut: boolean;
+    score: number;
+  }> = [];
+  for (let t = 0; t < tracks.length; t += 1) {
+    if (trackClaimed[t]) {
+      continue;
+    }
+    for (let w = 0; w < weak.length; w += 1) {
+      if (tracks[t].label !== weak[w].label) {
+        continue;
+      }
+      const weakCut = isTruncated(weak[w].box, region, config.truncationMargin);
+      const score = overlapScore(
+        predicted[t],
+        weak[w].box,
+        weakCut || tracks[t].truncated,
+        config,
+      );
+      if (score >= config.matchThreshold) {
+        weakCandidates.push({
+          trackIndex: t,
+          weakIndex: w,
+          cut: weakCut,
+          score,
+        });
+      }
+    }
+  }
+  weakCandidates.sort((a, b) => b.score - a.score);
+  const weakClaimed = new Array<boolean>(weak.length).fill(false);
+  for (const { trackIndex, weakIndex, cut: weakCut } of weakCandidates) {
+    if (trackClaimed[trackIndex] || weakClaimed[weakIndex]) {
+      continue;
+    }
+    trackClaimed[trackIndex] = true;
+    weakClaimed[weakIndex] = true;
+    sightingByTrack.set(trackIndex, {
+      detection: weak[weakIndex],
+      cut: weakCut,
+      strong: false,
+    });
   }
 
   const nextTracks: Track[] = [];
   for (let i = 0; i < tracks.length; i += 1) {
     const track = tracks[i];
-    const detectionIndex = matchedDetByTrack.get(i);
-    if (detectionIndex !== undefined) {
-      const detection = detections[detectionIndex];
-      const seen = {
-        ...track,
-        // Ease toward the new score, so model jitter does not whipsaw the
-        // readouts. Matching is class-gated, so the blend never crosses
-        // classes.
-        score:
-          track.score +
-          (detection.score - track.score) * config.scoreSmoothingAlpha,
-        // The latest sighting's word, not the birth one: a vehicle seen as a
-        // car and then a truck should read as what the model says now.
-        rawLabel: detection.rawLabel,
-        lastSeenAt: atMs,
-        missed: false,
-      };
-      if (!cut[detectionIndex]) {
+    const sighting = sightingByTrack.get(i);
+    if (sighting) {
+      const { detection } = sighting;
+      const seen: Track = sighting.strong
+        ? {
+            ...track,
+            // Ease toward the new score, so model jitter does not whipsaw the
+            // readouts. Matching is class-gated, so the blend never crosses
+            // classes.
+            score:
+              track.score +
+              (detection.score - track.score) * config.scoreSmoothingAlpha,
+            // The latest sighting's word, not the birth one: a vehicle seen as
+            // a car and then a truck should read as what the model says now.
+            rawLabel: detection.rawLabel,
+            lastSeenAt: atMs,
+            strongAt: atMs,
+            missed: false,
+          }
+        : { ...track, lastSeenAt: atMs, missed: false };
+      if (!sighting.cut) {
         const elapsed = atMs - track.velocityFrom.at;
         // A whole box after a cut-off one has nothing sound to measure from.
         const measured =
@@ -412,6 +479,7 @@ export const stepTracker = (
       truncated: cut[i],
       rawLabel: detection.rawLabel,
       lastSeenAt: atMs,
+      strongAt: atMs,
       velocity: zeroVelocity(),
       velocityFrom: { box: detection.box, at: atMs },
       missed: false,
@@ -447,6 +515,19 @@ export const tracksStanding = (
   tracks.filter((track) => !track.missed || atMs - track.lastSeenAt <= holdMs);
 
 /**
+ * The tracks that may drive the meter and the alert at `atMs`: the ones a
+ * detection over the confidence threshold has matched within the coast budget.
+ * A track held only by weak sightings stays in the set for its identity, and
+ * is left out here so that a score under the threshold never holds an alert.
+ */
+export const tracksAlerting = (
+  tracks: Track[],
+  atMs: number,
+  config: TrackerConfig = DEFAULT_TRACKER_CONFIG,
+): Track[] =>
+  tracks.filter((track) => atMs - track.strongAt <= config.maxCoastMs);
+
+/**
  * Stateful wrapper holding tracker state across frames. `update` returns the
  * frame's detections with their assigned ids, and the tracks to render (this
  * frame's plus any coasting), each keeping its id for as long as it lives.
@@ -460,8 +541,9 @@ export const createDetectionTracker = (
       detections: Detection[],
       atMs: number,
       region?: NormalizedBox,
+      weak?: Detection[],
     ): { identified: IdentifiedDetection[]; tracks: Track[] } => {
-      const result = stepTracker(state, detections, config, atMs, region);
+      const result = stepTracker(state, detections, config, atMs, region, weak);
       state = result.state;
       return { identified: result.identified, tracks: result.tracks };
     },

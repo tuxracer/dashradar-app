@@ -18,6 +18,12 @@ export type Track = IdentifiedDetection & {
   /** Result timestamp (performance.now() ms) a detection last matched this
    * track, which is what its coasting budget is measured from. */
   lastSeenAt: number;
+  /**
+   * Result timestamp of the last sighting that cleared the confidence
+   * threshold. `lastSeenAt` also moves on a weak sighting, which keeps the
+   * track's identity alive but is no grounds for an alert.
+   */
+  strongAt: number;
   /** When `box` was last taken from a detection, which prediction runs from. */
   boxAt: number;
   /**

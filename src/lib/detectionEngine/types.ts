@@ -93,6 +93,8 @@ export type RawDetections = {
   detections: Detection[];
   /** The part of the frame the scan read; the whole of it when absent. */
   region?: NormalizedBox;
+  /** What the scan found under the threshold, for the tracker alone. */
+  weak?: Detection[];
   /** performance.now() when the result arrived. */
   at: number;
 };
