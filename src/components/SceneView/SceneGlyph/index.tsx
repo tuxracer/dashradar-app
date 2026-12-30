@@ -1,10 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { useThree } from "@react-three/fiber";
 import { AdditiveBlending } from "three";
+import type { CanvasTexture } from "three";
 import type { PlacedKind } from "@/lib/scenePlacement";
 import {
+  ID_TAG,
   LIGHTBAR_GLOW,
+  RANGE_LABEL_FONT,
   RENDER_ORDER,
   SIGNAL_HALO,
   TAIL_HALO,
@@ -21,7 +24,12 @@ import {
 } from "../glyphGeometry";
 import type { GlyphModel, GlyphPoint, LampSpot } from "../glyphGeometry";
 import { usePoliceStrobe } from "../policeStrobe";
-import { haloTexture, poolTexture, streakTexture } from "../sceneTextures";
+import {
+  haloTexture,
+  poolTexture,
+  streakTexture,
+  textTexture,
+} from "../sceneTextures";
 
 /** Lays a quad flat on the road. */
 const FLAT: [number, number, number] = [-Math.PI / 2, 0, 0];
@@ -233,6 +241,59 @@ const Body = ({ model, paint }: { model: GlyphModel; paint: string }) => (
 );
 
 /**
+ * A track's short id, floating over its glyph so two alike objects can be told
+ * apart and followed from scan to scan. Anchored by its bottom edge and never
+ * mirrored, fogged, or shrunk with distance: it is a caption, not part of the
+ * scene.
+ */
+const IdTag = ({ text, heightM }: { text: string; heightM: number }) => {
+  const invalidate = useThree((state) => state.invalidate);
+  const [texture, setTexture] = useState<CanvasTexture>();
+
+  useEffect(() => {
+    let cancelled = false;
+    let minted: CanvasTexture | undefined;
+    // After the HUD font is ready, since a canvas drawn before it stays in the
+    // fallback face.
+    const draw = () => {
+      if (cancelled) {
+        return;
+      }
+      minted = textTexture(text, ID_TAG.color);
+      setTexture(minted);
+      invalidate();
+    };
+    void document.fonts.load(RANGE_LABEL_FONT).then(draw, draw);
+    return () => {
+      cancelled = true;
+      minted?.dispose();
+    };
+  }, [text, invalidate]);
+
+  if (!texture) {
+    return null;
+  }
+  const { width, height } = texture.image as HTMLCanvasElement;
+  return (
+    <sprite
+      position={[0, heightM, 0]}
+      center={[0.5, 0]}
+      scale={[(ID_TAG.height * width) / height, ID_TAG.height, 1]}
+      renderOrder={RENDER_ORDER.glow}
+    >
+      <spriteMaterial
+        map={texture}
+        sizeAttenuation={false}
+        depthWrite={false}
+        fog={false}
+        opacity={ID_TAG.opacity}
+        {...fades(ID_TAG.opacity)}
+      />
+    </sprite>
+  );
+};
+
+/**
  * The glyph for one placed kind, based at the group origin so the animator only
  * ever positions the group. Anything standing on the road is drawn a second
  * time upside down beneath it; the road is laid over that copy, and what shows
@@ -242,11 +303,14 @@ export const SceneGlyph = ({
   kind,
   color,
   elevationM,
+  tag,
 }: {
   kind: PlacedKind;
   /** The object's minted identity color, worn by a plain car's paint. */
   color?: string;
   elevationM: number;
+  /** The short id written over the glyph. */
+  tag: string;
 }): ReactElement => {
   const model = glyphModel(kind);
   const paint = color ?? CAR_PAINT_COLOR;
@@ -272,6 +336,7 @@ export const SceneGlyph = ({
         />
       ))}
       {model.lightbar && <Lightbar model={model} />}
+      <IdTag text={tag} heightM={model.heightM} />
     </group>
   );
 };

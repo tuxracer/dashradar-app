@@ -23,6 +23,7 @@ import {
   FADE_OUT_MS,
   FOG_FAR_M,
   FOG_NEAR_M,
+  ID_TAG_LENGTH,
   SCENE_SURFACE,
   TWEEN_MS,
 } from "./consts";
@@ -362,6 +363,7 @@ const SceneGlyphs = ({
             kind={placement.kind}
             color={placement.color}
             elevationM={placement.elevationM}
+            tag={placement.id.slice(0, ID_TAG_LENGTH).toUpperCase()}
           />
         </group>
       ))}

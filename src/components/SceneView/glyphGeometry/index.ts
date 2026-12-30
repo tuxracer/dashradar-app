@@ -329,7 +329,10 @@ const rider = (
 };
 
 /** What a builder hands back before its pieces are merged and shifted. */
-type Draft = Omit<GlyphModel, "parts" | "widthM" | "lengthM" | "grounded"> & {
+type Draft = Omit<
+  GlyphModel,
+  "parts" | "widthM" | "heightM" | "lengthM" | "grounded"
+> & {
   pieces: Piece[];
 };
 
@@ -678,7 +681,7 @@ const tint = (geometry: BufferGeometry, hex: string) => {
  */
 const finish = (
   draft: Draft,
-  { w, l }: Dims,
+  { w, h, l }: Dims,
   grounded: boolean,
   shiftZ: number,
 ): GlyphModel => {
@@ -709,6 +712,7 @@ const finish = (
   return {
     parts,
     widthM: w,
+    heightM: h,
     lengthM: l,
     grounded,
     tailLamps: draft.tailLamps.map(shiftLamp),

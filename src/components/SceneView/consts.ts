@@ -155,6 +155,17 @@ export const RANGE_LABEL = {
 /** Canvas font the range labels are drawn in: the HUD's own face. */
 export const RANGE_LABEL_FONT = "600 64px Rajdhani, sans-serif";
 
+/** How many characters of a track's id are written over its glyph. */
+export const ID_TAG_LENGTH = 4;
+
+/**
+ * The id written over each glyph: color, opacity, and its height as a multiple
+ * of the view's height at one meter, since it is drawn the same size on the
+ * glass at any range. A tag that shrank with distance would be unreadable on
+ * exactly the far objects that are hardest to tell apart.
+ */
+export const ID_TAG = { color: "#f2f5ff", opacity: 0.9, height: 0.065 };
+
 /** Halo over a lit tail lamp: opacity, and height in meters. */
 export const TAIL_HALO = { opacity: 0.6, heightM: 0.7 };
 

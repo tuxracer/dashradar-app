@@ -60,6 +60,7 @@ export type LampSpot = {
 export type GlyphModel = {
   parts: Partial<Record<GlyphPart, BufferGeometry>>;
   widthM: number;
+  heightM: number;
   lengthM: number;
   /** Tail lamps, which also streak the road beneath them. */
   tailLamps: readonly LampSpot[];
