@@ -12,6 +12,9 @@ import {
   HEIGHT_PRIORS,
   MAX_PLACEMENT_M,
   MIN_PLACEMENT_M,
+  SIDE_ON_ASPECT,
+  SIDE_ON_ASPECT_SLACK,
+  SIDE_ON_HALF_WIDTH_M,
 } from "./consts";
 import type { HeightPrior, PlacedKind, ScenePlacement } from "./types";
 
@@ -96,6 +99,7 @@ export const placeTrack = (
     kind: prior.kind,
     label: track.label,
     score: track.score,
+    aspect: ((box.xmax - box.xmin) * frame.width) / hPx,
     xM,
     zM,
     elevationM: prior.elevationM,
@@ -142,9 +146,12 @@ export const worthDrawing = (
   if (!CORRIDOR_KINDS.includes(placement.kind)) {
     return true;
   }
+  const sideOn =
+    placement.aspect > SIDE_ON_ASPECT + (drawn ? SIDE_ON_ASPECT_SLACK : 0);
   const halfWidth =
-    CORRIDOR_HALF_WIDTH_M +
-    CORRIDOR_SPREAD * placement.zM +
+    (sideOn
+      ? SIDE_ON_HALF_WIDTH_M
+      : CORRIDOR_HALF_WIDTH_M + CORRIDOR_SPREAD * placement.zM) +
     (drawn ? CORRIDOR_SLACK_M : 0);
   return Math.abs(placement.xM) <= halfWidth;
 };

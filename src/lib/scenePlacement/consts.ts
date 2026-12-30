@@ -94,20 +94,38 @@ export const DRAW_RANGE_SLACK_M = 10;
 
 /**
  * Half the width of the corridor ahead that a vehicle has to be in to be
- * drawn, in meters at the camera. About two lanes either side of the one the
- * car is in. There is no road detection behind this: it is where a road
- * usually is, which is enough to leave out a parking lot beside it.
+ * drawn, in meters at the camera: the lane the car is in and most of the one
+ * either side. There is no road detection behind this. It is where the road
+ * ahead usually is, kept narrow because a car parked beside the road sits only
+ * a lane's width from one driving on it.
  */
-export const CORRIDOR_HALF_WIDTH_M = 7;
+export const CORRIDOR_HALF_WIDTH_M = 4.5;
 
 /**
  * How much the corridor widens per meter of depth, each side. A road ahead
  * bends, and a vehicle's sideways position is less sure the farther it is.
  */
-export const CORRIDOR_SPREAD = 0.08;
+export const CORRIDOR_SPREAD = 0.05;
 
 /** How much wider the corridor is for a vehicle already drawn, in meters. */
-export const CORRIDOR_SLACK_M = 2;
+export const CORRIDOR_SLACK_M = 1.5;
+
+/**
+ * Box width over height past which a vehicle is being seen from the side. One
+ * seen from behind or ahead is about as wide as it is tall; one more than
+ * this much wider is parked across the view or crossing it.
+ */
+export const SIDE_ON_ASPECT = 1.8;
+
+/** How much wider a box already drawn may get before it counts as side-on. */
+export const SIDE_ON_ASPECT_SLACK = 0.3;
+
+/**
+ * Half the width of the corridor for a vehicle seen from the side, in meters:
+ * the car's own path. A vehicle crossing right ahead is worth drawing, and one
+ * side-on anywhere else is far more often parked in a lot than in traffic.
+ */
+export const SIDE_ON_HALF_WIDTH_M = 2.5;
 
 /**
  * Kinds the corridor applies to: ordinary traffic. A patrol car is drawn

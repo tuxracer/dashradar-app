@@ -40,6 +40,8 @@ export type ScenePlacement = {
   /** The detection label as the model produced it. */
   label: string;
   score: number;
+  /** Width over height of the object's box, in pixels. */
+  aspect: number;
   /** Meters right of the camera axis (negative is left). */
   xM: number;
   /** Meters ahead along the camera axis (axial depth, not slant range). */

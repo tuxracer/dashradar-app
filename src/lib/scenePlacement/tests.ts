@@ -206,7 +206,9 @@ describe("worthDrawing", () => {
     xM: number,
     zM: number,
     kind: ScenePlacement["kind"] = "car",
+    aspect = 1.3,
   ): ScenePlacement => ({
+    aspect,
     id: "p",
     color: "#fff",
     kind,
@@ -227,8 +229,15 @@ describe("worthDrawing", () => {
   });
 
   it("allows more sideways room the farther ahead a vehicle is", () => {
-    expect(worthDrawing(at(10, 10), false)).toBe(false);
-    expect(worthDrawing(at(10, 50), false)).toBe(true);
+    expect(worthDrawing(at(6, 10), false)).toBe(false);
+    expect(worthDrawing(at(6, 50), false)).toBe(true);
+  });
+
+  it("draws a vehicle seen side-on only when it is in the car's own path", () => {
+    // In the next lane from behind, but side-on there it is parked or turning.
+    expect(worthDrawing(at(4, 20), false)).toBe(true);
+    expect(worthDrawing(at(4, 20, "car", 2.6), false)).toBe(false);
+    expect(worthDrawing(at(1, 20, "car", 2.6), false)).toBe(true);
   });
 
   it("draws a patrol car wherever it is", () => {
@@ -241,7 +250,7 @@ describe("worthDrawing", () => {
   });
 
   it("keeps what is already drawn a little past either limit", () => {
-    const edgeOfRoad = at(9.5, 20);
+    const edgeOfRoad = at(6.5, 20);
     expect(worthDrawing(edgeOfRoad, false)).toBe(false);
     expect(worthDrawing(edgeOfRoad, true)).toBe(true);
     const edgeOfRange = at(0, 65);
