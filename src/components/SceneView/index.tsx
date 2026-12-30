@@ -23,7 +23,6 @@ import {
   FADE_OUT_MS,
   FOG_FAR_M,
   FOG_NEAR_M,
-  ID_TAG_LENGTH,
   SCENE_SURFACE,
   STANDING_HOLD_MS,
   TWEEN_MS,
@@ -364,7 +363,7 @@ const SceneGlyphs = ({
             kind={placement.kind}
             color={placement.color}
             elevationM={placement.elevationM}
-            tag={placement.id.slice(0, ID_TAG_LENGTH).toUpperCase()}
+            tag={`${Math.round(placement.score * 100)}%`}
           />
         </group>
       ))}

@@ -2,10 +2,9 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { useThree } from "@react-three/fiber";
 import { AdditiveBlending } from "three";
-import type { CanvasTexture } from "three";
 import type { PlacedKind } from "@/lib/scenePlacement";
 import {
-  ID_TAG,
+  SCORE_TAG,
   LIGHTBAR_GLOW,
   RANGE_LABEL_FONT,
   RENDER_ORDER,
@@ -28,7 +27,7 @@ import {
   haloTexture,
   poolTexture,
   streakTexture,
-  textTexture,
+  tagTexture,
 } from "../sceneTextures";
 
 /** Lays a quad flat on the road. */
@@ -241,35 +240,30 @@ const Body = ({ model, paint }: { model: GlyphModel; paint: string }) => (
 );
 
 /**
- * A track's short id, floating over its glyph so two alike objects can be told
- * apart and followed from scan to scan. Anchored by its bottom edge and never
- * mirrored, fogged, or shrunk with distance: it is a caption, not part of the
- * scene.
+ * The detection's confidence, floating over its glyph. Anchored by its bottom
+ * edge and never mirrored, fogged, or shrunk with distance: it is a caption,
+ * not part of the scene.
  */
-const IdTag = ({ text, heightM }: { text: string; heightM: number }) => {
+const ScoreTag = ({ text, heightM }: { text: string; heightM: number }) => {
   const invalidate = useThree((state) => state.invalidate);
-  const [texture, setTexture] = useState<CanvasTexture>();
+  const [fontReady, setFontReady] = useState(false);
 
+  // A canvas drawn before the HUD font is ready stays in the fallback face.
   useEffect(() => {
     let cancelled = false;
-    let minted: CanvasTexture | undefined;
-    // After the HUD font is ready, since a canvas drawn before it stays in the
-    // fallback face.
-    const draw = () => {
-      if (cancelled) {
-        return;
+    const ready = () => {
+      if (!cancelled) {
+        setFontReady(true);
+        invalidate();
       }
-      minted = textTexture(text, ID_TAG.color);
-      setTexture(minted);
-      invalidate();
     };
-    void document.fonts.load(RANGE_LABEL_FONT).then(draw, draw);
+    void document.fonts.load(RANGE_LABEL_FONT).then(ready, ready);
     return () => {
       cancelled = true;
-      minted?.dispose();
     };
-  }, [text, invalidate]);
+  }, [invalidate]);
 
+  const texture = fontReady ? tagTexture(text, SCORE_TAG.color) : undefined;
   if (!texture) {
     return null;
   }
@@ -278,7 +272,7 @@ const IdTag = ({ text, heightM }: { text: string; heightM: number }) => {
     <sprite
       position={[0, heightM, 0]}
       center={[0.5, 0]}
-      scale={[(ID_TAG.height * width) / height, ID_TAG.height, 1]}
+      scale={[(SCORE_TAG.height * width) / height, SCORE_TAG.height, 1]}
       renderOrder={RENDER_ORDER.glow}
     >
       <spriteMaterial
@@ -286,8 +280,8 @@ const IdTag = ({ text, heightM }: { text: string; heightM: number }) => {
         sizeAttenuation={false}
         depthWrite={false}
         fog={false}
-        opacity={ID_TAG.opacity}
-        {...fades(ID_TAG.opacity)}
+        opacity={SCORE_TAG.opacity}
+        {...fades(SCORE_TAG.opacity)}
       />
     </sprite>
   );
@@ -309,7 +303,7 @@ export const SceneGlyph = ({
   /** The object's minted identity color, worn by a plain car's paint. */
   color?: string;
   elevationM: number;
-  /** The short id written over the glyph. */
+  /** The confidence written over the glyph. */
   tag: string;
 }): ReactElement => {
   const model = glyphModel(kind);
@@ -336,7 +330,7 @@ export const SceneGlyph = ({
         />
       ))}
       {model.lightbar && <Lightbar model={model} />}
-      <IdTag text={tag} heightM={model.heightM} />
+      <ScoreTag text={tag} heightM={model.heightM} />
     </group>
   );
 };

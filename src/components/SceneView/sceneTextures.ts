@@ -133,3 +133,25 @@ export const textTexture = (
   texture.colorSpace = SRGBColorSpace;
   return texture;
 };
+
+const tagTextures = new Map<string, CanvasTexture>();
+
+/**
+ * The texture for a score tag, drawn once per distinct text and kept. A fast
+ * detector changes a glyph's score many times a second, and there are only a
+ * hundred and one percentages to draw. Ask only once the HUD font has loaded.
+ */
+export const tagTexture = (
+  text: string,
+  color: string,
+): CanvasTexture | undefined => {
+  const cached = tagTextures.get(text);
+  if (cached) {
+    return cached;
+  }
+  const texture = textTexture(text, color);
+  if (texture) {
+    tagTextures.set(text, texture);
+  }
+  return texture;
+};
