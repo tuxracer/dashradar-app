@@ -2,6 +2,7 @@ import { DEFAULT_MOTION_CONFIG, startMotion } from "@/lib/groundMotion";
 import { describe, expect, it } from "vitest";
 import type { Size } from "@/lib/detection";
 import type { Track } from "@/lib/detectionTracker";
+import type { ScenePlacement } from "@/lib/scenePlacement";
 import {
   focalLengthPx,
   HEIGHT_PRIORS,
@@ -9,6 +10,7 @@ import {
   MAX_PLACEMENT_M,
   MIN_PLACEMENT_M,
   placeTrack,
+  worthDrawing,
   placeTracks,
   SCENE_FOV_DEG_DEFAULT,
 } from "@/lib/scenePlacement";
@@ -196,6 +198,55 @@ describe("placing from filtered motion", () => {
     const truth = placeTrack(track({ box: steady }), frame, F_PX);
     expect(filtered?.zM).toBeCloseTo(truth?.zM ?? 0);
     expect(raw?.zM).toBeCloseTo(2 * (truth?.zM ?? 0));
+  });
+});
+
+describe("worthDrawing", () => {
+  const at = (
+    xM: number,
+    zM: number,
+    kind: ScenePlacement["kind"] = "car",
+  ): ScenePlacement => ({
+    id: "p",
+    color: "#fff",
+    kind,
+    label: kind,
+    score: 0.9,
+    xM,
+    zM,
+    elevationM: 0,
+    rangeM: Math.hypot(xM, zM),
+    bearingRad: Math.atan2(xM, zM),
+  });
+
+  it("draws traffic in the lanes ahead and leaves out a car parked well off to the side", () => {
+    expect(worthDrawing(at(0, 20), false)).toBe(true);
+    expect(worthDrawing(at(-4, 20), false)).toBe(true);
+    expect(worthDrawing(at(15, 20), false)).toBe(false);
+    expect(worthDrawing(at(-15, 20), false)).toBe(false);
+  });
+
+  it("allows more sideways room the farther ahead a vehicle is", () => {
+    expect(worthDrawing(at(10, 10), false)).toBe(false);
+    expect(worthDrawing(at(10, 50), false)).toBe(true);
+  });
+
+  it("draws a patrol car wherever it is", () => {
+    expect(worthDrawing(at(15, 20, "police"), false)).toBe(true);
+  });
+
+  it("leaves out anything too far for its range to be believed", () => {
+    expect(worthDrawing(at(0, 90), false)).toBe(false);
+    expect(worthDrawing(at(0, 90, "police"), false)).toBe(false);
+  });
+
+  it("keeps what is already drawn a little past either limit", () => {
+    const edgeOfRoad = at(9.5, 20);
+    expect(worthDrawing(edgeOfRoad, false)).toBe(false);
+    expect(worthDrawing(edgeOfRoad, true)).toBe(true);
+    const edgeOfRange = at(0, 65);
+    expect(worthDrawing(edgeOfRange, false)).toBe(false);
+    expect(worthDrawing(edgeOfRange, true)).toBe(true);
   });
 });
 

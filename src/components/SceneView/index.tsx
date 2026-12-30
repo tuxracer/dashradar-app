@@ -7,7 +7,7 @@ import type { Group, Mesh, Object3D, Sprite } from "three";
 import type { Track } from "@/context/DetectionContext";
 import type { Size } from "@/lib/detection";
 import { tracksStanding } from "@/lib/detectionTracker";
-import { placeTracks } from "@/lib/scenePlacement";
+import { placeTracks, worthDrawing } from "@/lib/scenePlacement";
 import type { ScenePlacement } from "@/lib/scenePlacement";
 import { prefersReducedMotion } from "@/utils/prefersReducedMotion";
 import { useOrientationAccess } from "@/utils/useOrientationAccess";
@@ -23,8 +23,6 @@ import {
   FADE_OUT_MS,
   FOG_FAR_M,
   FOG_NEAR_M,
-  GLYPH_RANGE_ENTER_M,
-  GLYPH_RANGE_EXIT_M,
   SCENE_SURFACE,
   STANDING_HOLD_MS,
   TWEEN_MS,
@@ -253,10 +251,10 @@ const SceneGlyphs = ({
     const seen = new Set<string>();
     for (const placement of placements) {
       const existing = motions.get(placement.id);
-      // The view above already dropped what is past the exit range; a glyph
-      // not yet drawn has to come inside the nearer one to start.
+      // The view above already dropped what fails the looser limits; a
+      // glyph not yet drawn has to pass the tighter ones to start.
       const drawn = existing !== undefined && existing.phase !== "out";
-      if (!drawn && placement.rangeM > GLYPH_RANGE_ENTER_M) {
+      if (!drawn && !worthDrawing(placement, false)) {
         continue;
       }
       seen.add(placement.id);
@@ -451,9 +449,9 @@ export const SceneView = ({
     [liveTracks, frame, fovDeg, scanAt],
   );
 
-  // Only what is near enough for a box's height to say where it is.
+  // Only what is near enough to place and, for traffic, on the road ahead.
   const placements = useMemo(
-    () => placed.filter((placement) => placement.rangeM <= GLYPH_RANGE_EXIT_M),
+    () => placed.filter((placement) => worthDrawing(placement, true)),
     [placed],
   );
 
@@ -504,15 +502,15 @@ export const SceneView = ({
     [],
   );
 
-  // The readout names what the scene shows, so nothing too far to draw.
-  const tooFar = new Set(
+  // The readout names what the scene shows, so nothing it leaves out.
+  const leftOut = new Set(
     placed
-      .filter((placement) => placement.rangeM > GLYPH_RANGE_EXIT_M)
+      .filter((placement) => !worthDrawing(placement, true))
       .map((placement) => placement.id),
   );
   const topTrack = liveTracks.reduce<Track | undefined>(
     (best, track) =>
-      !tooFar.has(track.id) && (best === undefined || track.score > best.score)
+      !leftOut.has(track.id) && (best === undefined || track.score > best.score)
         ? track
         : best,
     undefined,

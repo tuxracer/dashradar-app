@@ -2,7 +2,17 @@ import { clamp, isDefined } from "remeda";
 import type { Size } from "@/lib/detection";
 import { predictBox } from "@/lib/detectionTracker";
 import type { Track } from "@/lib/detectionTracker";
-import { HEIGHT_PRIORS, MAX_PLACEMENT_M, MIN_PLACEMENT_M } from "./consts";
+import {
+  CORRIDOR_HALF_WIDTH_M,
+  CORRIDOR_KINDS,
+  CORRIDOR_SLACK_M,
+  CORRIDOR_SPREAD,
+  DRAW_RANGE_M,
+  DRAW_RANGE_SLACK_M,
+  HEIGHT_PRIORS,
+  MAX_PLACEMENT_M,
+  MIN_PLACEMENT_M,
+} from "./consts";
 import type { HeightPrior, PlacedKind, ScenePlacement } from "./types";
 
 export * from "./consts";
@@ -114,4 +124,27 @@ export const placeTracks = ({
   return tracks
     .map((track) => placeTrack(track, frame, fPx, atMs))
     .filter(isDefined);
+};
+
+/**
+ * Whether a placed object belongs in the scene: near enough for its range to
+ * be believed and, for ordinary traffic, inside the corridor of road ahead.
+ * `drawn` is whether it is in the scene already, which loosens both limits so
+ * an object at the edge of one does not blink in and out.
+ */
+export const worthDrawing = (
+  placement: ScenePlacement,
+  drawn: boolean,
+): boolean => {
+  if (placement.rangeM > DRAW_RANGE_M + (drawn ? DRAW_RANGE_SLACK_M : 0)) {
+    return false;
+  }
+  if (!CORRIDOR_KINDS.includes(placement.kind)) {
+    return true;
+  }
+  const halfWidth =
+    CORRIDOR_HALF_WIDTH_M +
+    CORRIDOR_SPREAD * placement.zM +
+    (drawn ? CORRIDOR_SLACK_M : 0);
+  return Math.abs(placement.xM) <= halfWidth;
 };
