@@ -23,6 +23,8 @@ import {
   FADE_OUT_MS,
   FOG_FAR_M,
   FOG_NEAR_M,
+  GLYPH_RANGE_ENTER_M,
+  GLYPH_RANGE_EXIT_M,
   SCENE_SURFACE,
   STANDING_HOLD_MS,
   TWEEN_MS,
@@ -250,9 +252,15 @@ const SceneGlyphs = ({
     const motions = motionsRef.current;
     const seen = new Set<string>();
     for (const placement of placements) {
+      const existing = motions.get(placement.id);
+      // The view above already dropped what is past the exit range; a glyph
+      // not yet drawn has to come inside the nearer one to start.
+      const drawn = existing !== undefined && existing.phase !== "out";
+      if (!drawn && placement.rangeM > GLYPH_RANGE_ENTER_M) {
+        continue;
+      }
       seen.add(placement.id);
       const target = toScenePosition(placement);
-      const existing = motions.get(placement.id);
       if (existing) {
         existing.from = reducedMotion
           ? target
@@ -435,12 +443,18 @@ export const SceneView = ({
 
   // Nothing to place until a scan has reported the frame the boxes describe,
   // which the pinhole math needs to turn a box into a range.
-  const placements = useMemo(
+  const placed = useMemo(
     () =>
       frame
         ? placeTracks({ tracks: liveTracks, frame, fovDeg, atMs: scanAt })
         : [],
     [liveTracks, frame, fovDeg, scanAt],
+  );
+
+  // Only what is near enough for a box's height to say where it is.
+  const placements = useMemo(
+    () => placed.filter((placement) => placement.rangeM <= GLYPH_RANGE_EXIT_M),
+    [placed],
   );
 
   useEffect(() => {
@@ -490,9 +504,17 @@ export const SceneView = ({
     [],
   );
 
+  // The readout names what the scene shows, so nothing too far to draw.
+  const tooFar = new Set(
+    placed
+      .filter((placement) => placement.rangeM > GLYPH_RANGE_EXIT_M)
+      .map((placement) => placement.id),
+  );
   const topTrack = liveTracks.reduce<Track | undefined>(
     (best, track) =>
-      best === undefined || track.score > best.score ? track : best,
+      !tooFar.has(track.id) && (best === undefined || track.score > best.score)
+        ? track
+        : best,
     undefined,
   );
   const topPlacement =

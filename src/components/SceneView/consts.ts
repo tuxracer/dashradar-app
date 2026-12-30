@@ -206,6 +206,21 @@ export const GLOW_TEXTURE_PX = 128;
 export const TWEEN_MS = 400;
 
 /**
+ * Farthest an object may be to get a glyph, in meters. Range is read off the
+ * height of a box, and past here a car is under twenty pixels tall in the
+ * model's 512-pixel picture: one pixel of error is several meters, and what
+ * the detector reports at that size is as often a parked car or a shape in the
+ * distance as traffic worth drawing.
+ */
+export const GLYPH_RANGE_ENTER_M = 60;
+
+/**
+ * Range past which a glyph already drawn is taken away, in meters. Farther
+ * than the entry range so an object hovering at the limit does not blink.
+ */
+export const GLYPH_RANGE_EXIT_M = 70;
+
+/**
  * How long a glyph stands after its object was last found, once a scan has
  * looked for it and missed. Longer than a fast detector's dropped frame and
  * shorter than the 1 s scan floor, so a phone's glyph still leaves on its
