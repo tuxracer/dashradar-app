@@ -20,6 +20,7 @@ const identity = (detections: Detection[]) => {
       ...detection,
       lastSeenAt: 0,
       strongAt: 0,
+      bornAt: 0,
       truncated: false,
       motion: startMotion(detection.box, 0, DEFAULT_MOTION_CONFIG),
       missed: false,

@@ -12,9 +12,12 @@ import {
   HEIGHT_PRIORS,
   MAX_PLACEMENT_M,
   MIN_PLACEMENT_M,
+  OWN_PATH_HALF_WIDTH_M,
+  PASSING_SPEED_MPS,
+  PASSING_SPEED_SLACK_MPS,
+  SETTLE_MS,
   SIDE_ON_ASPECT,
   SIDE_ON_ASPECT_SLACK,
-  SIDE_ON_HALF_WIDTH_M,
 } from "./consts";
 import type { HeightPrior, PlacedKind, ScenePlacement } from "./types";
 
@@ -100,6 +103,10 @@ export const placeTrack = (
     label: track.label,
     score: track.score,
     aspect: ((box.xmax - box.xmin) * frame.width) / hPx,
+    // The filter's depth is one over the box height, the same quantity the
+    // range above is built from, so its rate converts by the same factor.
+    closingMps: (-track.motion.depth.rate * fPx * prior.heightM) / frame.height,
+    ageMs: (atMs ?? track.lastSeenAt) - track.bornAt,
     xM,
     zM,
     elevationM: prior.elevationM,
@@ -131,9 +138,20 @@ export const placeTracks = ({
 };
 
 /**
+ * Half the width of the corridor of road ahead at a depth, in meters. Exported
+ * so the scene can draw the same line the filter uses.
+ */
+export const corridorHalfWidthM = (zM: number): number =>
+  CORRIDOR_HALF_WIDTH_M + CORRIDOR_SPREAD * zM;
+
+/**
  * Whether a placed object belongs in the scene: near enough for its range to
- * be believed and, for ordinary traffic, inside the corridor of road ahead.
- * `drawn` is whether it is in the scene already, which loosens both limits so
+ * be believed and, for ordinary traffic, on the road ahead and going the car's
+ * way. A vehicle in the car's own path is always drawn. Anywhere else it has
+ * to be inside the corridor, seen from behind rather than from the side, and
+ * not closing at the speed of something being driven past.
+ *
+ * `drawn` is whether it is in the scene already, which loosens every limit so
  * an object at the edge of one does not blink in and out.
  */
 export const worthDrawing = (
@@ -146,12 +164,16 @@ export const worthDrawing = (
   if (!CORRIDOR_KINDS.includes(placement.kind)) {
     return true;
   }
-  const sideOn =
-    placement.aspect > SIDE_ON_ASPECT + (drawn ? SIDE_ON_ASPECT_SLACK : 0);
-  const halfWidth =
-    (sideOn
-      ? SIDE_ON_HALF_WIDTH_M
-      : CORRIDOR_HALF_WIDTH_M + CORRIDOR_SPREAD * placement.zM) +
-    (drawn ? CORRIDOR_SLACK_M : 0);
-  return Math.abs(placement.xM) <= halfWidth;
+  const offset = Math.abs(placement.xM);
+  const slack = drawn ? CORRIDOR_SLACK_M : 0;
+  if (offset <= OWN_PATH_HALF_WIDTH_M + slack) {
+    return true;
+  }
+  return (
+    offset <= corridorHalfWidthM(placement.zM) + slack &&
+    placement.aspect <= SIDE_ON_ASPECT + (drawn ? SIDE_ON_ASPECT_SLACK : 0) &&
+    (drawn || placement.ageMs >= SETTLE_MS) &&
+    placement.closingMps <=
+      PASSING_SPEED_MPS + (drawn ? PASSING_SPEED_SLACK_MPS : 0)
+  );
 };

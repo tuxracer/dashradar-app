@@ -6,6 +6,8 @@ export type Track = IdentifiedDetection & {
   /** Result timestamp (performance.now() ms) a detection last matched this
    * track, which is what its coasting budget is measured from. */
   lastSeenAt: number;
+  /** Result timestamp of the sighting that started the track. */
+  bornAt: number;
   /**
    * Result timestamp of the last sighting that cleared the confidence
    * threshold. `lastSeenAt` also moves on a weak sighting, which keeps the

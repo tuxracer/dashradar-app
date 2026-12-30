@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import { AdditiveBlending } from "three";
 import type { CanvasTexture } from "three";
+import { corridorHalfWidthM, DRAW_RANGE_M } from "@/lib/scenePlacement";
 import {
+  CORRIDOR_LINE,
   GROUND_COLOR,
   GROUND_OPACITY,
   GROUND_SIZE_M,
@@ -25,6 +27,22 @@ import { horizonTexture, poolTexture, textTexture } from "../sceneTextures";
 
 /** Lays a quad flat on the road. */
 const FLAT: [number, number, number] = [-Math.PI / 2, 0, 0];
+
+/**
+ * The corridor's left and right edges as straight strips from the camera out
+ * to the drawing range, built from the filter's own width so the line on the
+ * road is the line the filter cuts at.
+ */
+const CORRIDOR_EDGES = ([-1, 1] as const).map((side) => {
+  const near = corridorHalfWidthM(0);
+  const far = corridorHalfWidthM(DRAW_RANGE_M);
+  return {
+    side,
+    midX: (near + far) / 2,
+    angle: Math.atan2(far - near, DRAW_RANGE_M),
+    length: Math.hypot(far - near, DRAW_RANGE_M),
+  };
+});
 
 /** A distance and the texture that spells it. */
 type RangeLabel = { rangeM: number; texture: CanvasTexture };
@@ -71,7 +89,9 @@ const useRangeLabels = (): RangeLabel[] => {
  * nothing between the frames the glyphs ask for.
  *
  * The arcs replace a ground grid because distance is the one thing about the
- * road this app actually knows. Lane lines would be a guess.
+ * road this app actually knows. Lane lines would be a guess. The two amber
+ * lines are not the road either: they are the corridor the scene draws traffic
+ * inside, shown so that what is left out can be checked against it.
  */
 export const SceneGround = () => {
   const labels = useRangeLabels();
@@ -171,6 +191,27 @@ export const SceneGround = () => {
           </mesh>
         );
       })}
+      {CORRIDOR_EDGES.map((edge) => (
+        <group
+          key={edge.side}
+          position={[edge.side * edge.midX, 0.012, -DRAW_RANGE_M / 2]}
+          rotation={[0, -edge.side * edge.angle, 0]}
+        >
+          <mesh
+            geometry={UNIT_PLANE}
+            rotation={FLAT}
+            scale={[CORRIDOR_LINE.widthM, edge.length, 1]}
+            renderOrder={RENDER_ORDER.onRoad}
+          >
+            <meshBasicMaterial
+              color={CORRIDOR_LINE.color}
+              opacity={CORRIDOR_LINE.opacity}
+              transparent
+              depthWrite={false}
+            />
+          </mesh>
+        </group>
+      ))}
       {labels.map(({ rangeM, texture }) => {
         const height = RANGE_LABEL.heightM + rangeM * RANGE_LABEL.heightPerM;
         const { width, height: rows } = texture.image as HTMLCanvasElement;

@@ -152,6 +152,12 @@ export const RANGE_LABEL = {
   heightPerM: 0.024,
 };
 
+/**
+ * The two lines marking the corridor of road a vehicle has to be in to be
+ * drawn: color, opacity, and painted width in meters.
+ */
+export const CORRIDOR_LINE = { color: "#ffb454", opacity: 0.32, widthM: 0.14 };
+
 /** Canvas font the range labels are drawn in: the HUD's own face. */
 export const RANGE_LABEL_FONT = "600 64px Rajdhani, sans-serif";
 

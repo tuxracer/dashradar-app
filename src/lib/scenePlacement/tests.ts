@@ -24,6 +24,7 @@ const track = (overrides: Partial<Track> = {}): Track => ({
   box: { xmin: 0.45, ymin: 0.4, xmax: 0.55, ymax: 0.5 },
   lastSeenAt: 0,
   strongAt: 0,
+  bornAt: 0,
   truncated: false,
   motion: startMotion(
     { xmin: 0.45, ymin: 0.4, xmax: 0.55, ymax: 0.5 },
@@ -207,8 +208,12 @@ describe("worthDrawing", () => {
     zM: number,
     kind: ScenePlacement["kind"] = "car",
     aspect = 1.3,
+    closingMps = 0,
+    ageMs = 10_000,
   ): ScenePlacement => ({
     aspect,
+    closingMps,
+    ageMs,
     id: "p",
     color: "#fff",
     kind,
@@ -240,8 +245,27 @@ describe("worthDrawing", () => {
     expect(worthDrawing(at(1, 20, "car", 2.6), false)).toBe(true);
   });
 
+  it("leaves out a vehicle beside the path that the car is driving past", () => {
+    expect(worthDrawing(at(4, 20, "car", 1.3, 2), false)).toBe(true);
+    expect(worthDrawing(at(4, 20, "car", 1.3, 14), false)).toBe(false);
+    // Pulling away is traffic too.
+    expect(worthDrawing(at(4, 20, "car", 1.3, -6), false)).toBe(true);
+  });
+
+  it("draws whatever is in the car's own path, however fast it is closing", () => {
+    expect(worthDrawing(at(1, 20, "car", 1.3, 14), false)).toBe(true);
+  });
+
+  it("waits for a vehicle beside the path to be tracked long enough to judge", () => {
+    expect(worthDrawing(at(4, 20, "car", 1.3, 0, 100), false)).toBe(false);
+    expect(worthDrawing(at(1, 20, "car", 1.3, 0, 100), false)).toBe(true);
+    // One already drawn is not taken away for being young.
+    expect(worthDrawing(at(4, 20, "car", 1.3, 0, 100), true)).toBe(true);
+  });
+
   it("draws a patrol car wherever it is", () => {
     expect(worthDrawing(at(15, 20, "police"), false)).toBe(true);
+    expect(worthDrawing(at(15, 20, "police", 2.6, 14, 0), false)).toBe(true);
   });
 
   it("leaves out anything too far for its range to be believed", () => {

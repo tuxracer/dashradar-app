@@ -641,6 +641,7 @@ describe("scans that read part of the frame", () => {
       motion: startMotion(at, 0, DEFAULT_MOTION_CONFIG),
       lastSeenAt: 0,
       strongAt: 0,
+      bornAt: 0,
       missed: false,
     });
     const stepped = stepTracker(

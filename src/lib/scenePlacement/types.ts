@@ -42,6 +42,13 @@ export type ScenePlacement = {
   score: number;
   /** Width over height of the object's box, in pixels. */
   aspect: number;
+  /**
+   * How fast the gap to the object is closing, in meters a second, from the
+   * tracker's motion filter. Negative when it is pulling away.
+   */
+  closingMps: number;
+  /** How long the object has been tracked, in ms. */
+  ageMs: number;
   /** Meters right of the camera axis (negative is left). */
   xM: number;
   /** Meters ahead along the camera axis (axial depth, not slant range). */

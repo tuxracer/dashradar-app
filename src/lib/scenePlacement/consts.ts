@@ -121,11 +121,31 @@ export const SIDE_ON_ASPECT = 1.8;
 export const SIDE_ON_ASPECT_SLACK = 0.3;
 
 /**
- * Half the width of the corridor for a vehicle seen from the side, in meters:
- * the car's own path. A vehicle crossing right ahead is worth drawing, and one
- * side-on anywhere else is far more often parked in a lot than in traffic.
+ * Half the width of the car's own path, in meters. A vehicle here is drawn
+ * whatever else is true of it, side-on or closing fast, since it is what the
+ * driver is about to meet.
  */
-export const SIDE_ON_HALF_WIDTH_M = 2.5;
+export const OWN_PATH_HALF_WIDTH_M = 2.5;
+
+/**
+ * Closing speed past which a vehicle outside the car's own path is being
+ * driven past, in meters a second. Traffic going the same way closes slowly
+ * or not at all; a parked car closes at the car's own speed. This is the one
+ * test here that does not depend on the lens, and it also leaves out oncoming
+ * traffic. It says nothing while the car is stopped or crawling.
+ */
+export const PASSING_SPEED_MPS = 7;
+
+/** How much faster a vehicle already drawn may close before it is taken away. */
+export const PASSING_SPEED_SLACK_MPS = 2;
+
+/**
+ * How long a vehicle outside the car's own path has to be tracked before it is
+ * drawn, in ms. The motion filter needs about this long to tell how fast
+ * something is closing, and drawing it sooner would flash every parked car
+ * onto the road for a moment.
+ */
+export const SETTLE_MS = 600;
 
 /**
  * Kinds the corridor applies to: ordinary traffic. A patrol car is drawn
