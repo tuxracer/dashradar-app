@@ -164,7 +164,7 @@ export const ID_TAG_LENGTH = 4;
  * glass at any range. A tag that shrank with distance would be unreadable on
  * exactly the far objects that are hardest to tell apart.
  */
-export const ID_TAG = { color: "#f2f5ff", opacity: 0.9, height: 0.065 };
+export const ID_TAG = { color: "#f2f5ff", opacity: 0.9, height: 0.04 };
 
 /** Halo over a lit tail lamp: opacity, and height in meters. */
 export const TAIL_HALO = { opacity: 0.6, heightM: 0.7 };
@@ -215,6 +215,14 @@ export const TWEEN_MS = 400;
  * first miss.
  */
 export const STANDING_HOLD_MS = 500;
+
+/**
+ * Time constant of the filter each new fix passes through, in ms. Range comes
+ * off a box's height, so a pixel of jitter on a distant box is meters of range,
+ * and a detector answering many times a second would shake every glyph with it.
+ * Short against the 1 s scan floor, where it passes a fix through almost whole.
+ */
+export const FIX_SMOOTHING_MS = 300;
 
 /** Fade-in duration for a newly tracked glyph, in ms. */
 export const FADE_IN_MS = 250;

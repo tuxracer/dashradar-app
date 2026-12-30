@@ -65,7 +65,7 @@ const measureVelocity = (
  * with anything is then 0) rather than inverting.
  */
 export const predictBox = (track: Track, atMs: number): NormalizedBox => {
-  const elapsed = atMs - track.lastSeenAt;
+  const elapsed = atMs - track.boxAt;
   const { centerX, centerY, width, height } = boxGeometry(track.box);
   const { velocity } = track;
   const predictedWidth = Math.max(0, width + velocity.width * elapsed);
@@ -80,6 +80,34 @@ export const predictBox = (track: Track, atMs: number): NormalizedBox => {
   };
 };
 
+const area = (box: NormalizedBox): number =>
+  Math.max(0, box.xmax - box.xmin) * Math.max(0, box.ymax - box.ymin);
+
+const intersection = (a: NormalizedBox, b: NormalizedBox): number =>
+  Math.max(0, Math.min(a.xmax, b.xmax) - Math.max(a.xmin, b.xmin)) *
+  Math.max(0, Math.min(a.ymax, b.ymax) - Math.max(a.ymin, b.ymin));
+
+/**
+ * How much two boxes describe the same object, by overlap alone. `loose` is
+ * for a pair where either box is cut off: a piece of a vehicle has little IoU
+ * with the whole of it, so the share of the smaller box inside the larger
+ * counts too.
+ */
+const overlapScore = (
+  a: NormalizedBox,
+  b: NormalizedBox,
+  loose: boolean,
+  config: TrackerConfig,
+): number => {
+  const overlap = iou(a, b);
+  if (!loose) {
+    return overlap;
+  }
+  const smaller = Math.min(area(a), area(b));
+  const contained = smaller > 0 ? intersection(a, b) / smaller : 0;
+  return Math.max(overlap, config.containmentScoreCeiling * contained);
+};
+
 /**
  * How well a detection fits a track: the stronger of two signals, overlap
  * with the track's predicted box and nearness to its center. Overlap is the
@@ -91,9 +119,10 @@ export const predictBox = (track: Track, atMs: number): NormalizedBox => {
 const pairScore = (
   predicted: NormalizedBox,
   detection: NormalizedBox,
+  loose: boolean,
   config: TrackerConfig,
 ): number => {
-  const overlap = iou(predicted, detection);
+  const overlap = overlapScore(predicted, detection, loose, config);
   const p = boxGeometry(predicted);
   const d = boxGeometry(detection);
   const distance = Math.hypot(d.centerX - p.centerX, d.centerY - p.centerY);
@@ -105,6 +134,29 @@ const pairScore = (
       ? config.proximityScoreCeiling * Math.max(0, 1 - distance / reach)
       : 0;
   return Math.max(overlap, proximity);
+};
+
+/**
+ * Whether a box is cut off by the square the scan read: one of its edges sits
+ * on an edge of the region that is not also the edge of the frame. The object
+ * carries on past it, so the box is neither its size nor its center.
+ */
+const isTruncated = (
+  box: NormalizedBox,
+  region: NormalizedBox | undefined,
+  margin: number,
+): boolean => {
+  if (!region) {
+    return false;
+  }
+  const mx = margin * (region.xmax - region.xmin);
+  const my = margin * (region.ymax - region.ymin);
+  return (
+    (region.xmin > mx && box.xmin - region.xmin <= mx) ||
+    (region.xmax < 1 - mx && region.xmax - box.xmax <= mx) ||
+    (region.ymin > my && box.ymin - region.ymin <= my) ||
+    (region.ymax < 1 - my && region.ymax - box.ymax <= my)
+  );
 };
 
 /**
@@ -140,17 +192,56 @@ const covers = (
   if (!region) {
     return true;
   }
-  const area = (box.xmax - box.xmin) * (box.ymax - box.ymin);
-  const inside =
-    Math.max(
-      0,
-      Math.min(box.xmax, region.xmax) - Math.max(box.xmin, region.xmin),
-    ) *
-    Math.max(
-      0,
-      Math.min(box.ymax, region.ymax) - Math.max(box.ymin, region.ymin),
+  const whole = area(box);
+  return whole > 0 && intersection(region, box) / whole >= share;
+};
+
+/**
+ * Folds tracks that have come to describe one object into the oldest of them,
+ * so its id survives. Scans read different squares of the frame, and the same
+ * vehicle seen whole in one and cut off in another, or drifted to by a coasting
+ * track, otherwise stands as two. The bar is the match threshold, the same one
+ * that collapses duplicates inside a single scan.
+ */
+const mergeDuplicates = (
+  tracks: Track[],
+  config: TrackerConfig,
+): { kept: Track[]; mergedInto: Map<string, Track> } => {
+  const kept: Track[] = [];
+  const mergedInto = new Map<string, Track>();
+  for (const track of tracks) {
+    const index = kept.findIndex(
+      (elder) =>
+        elder.label === track.label &&
+        overlapScore(
+          elder.box,
+          track.box,
+          elder.truncated || track.truncated,
+          config,
+        ) >= config.matchThreshold,
     );
-  return area > 0 && inside / area >= share;
+    if (index < 0) {
+      kept.push(track);
+      continue;
+    }
+    const elder = kept[index];
+    // The elder keeps its identity and takes whichever sighting says more: a
+    // whole box over a cut-off one, then the fresher.
+    const better =
+      elder.truncated !== track.truncated
+        ? elder.truncated
+        : track.boxAt > elder.boxAt;
+    const merged: Track = {
+      ...(better ? track : elder),
+      id: elder.id,
+      color: elder.color,
+      lastSeenAt: Math.max(elder.lastSeenAt, track.lastSeenAt),
+      missed: elder.missed && track.missed,
+    };
+    kept[index] = merged;
+    mergedInto.set(track.id, merged);
+  }
+  return { kept, mergedInto };
 };
 
 /**
@@ -178,6 +269,9 @@ export const stepTracker = (
   tracks: Track[];
 } => {
   const { tracks } = state;
+  const cut = detections.map((detection) =>
+    isTruncated(detection.box, region, config.truncationMargin),
+  );
 
   // Every viable track/detection pair, scored up front, then claimed from the
   // strongest pair down. Greedy-in-detection-order let an early detection take
@@ -197,7 +291,12 @@ export const stepTracker = (
       if (tracks[t].label !== detections[d].label) {
         continue;
       }
-      const score = pairScore(predicted[t], detections[d].box, config);
+      const score = pairScore(
+        predicted[t],
+        detections[d].box,
+        cut[d] || tracks[t].truncated,
+        config,
+      );
       if (score >= matchGateAt(atMs - tracks[t].lastSeenAt, config)) {
         candidates.push({ trackIndex: t, detectionIndex: d, score });
       }
@@ -207,7 +306,7 @@ export const stepTracker = (
 
   const trackClaimed = new Array<boolean>(tracks.length).fill(false);
   const detectionClaimed = new Array<boolean>(detections.length).fill(false);
-  const matchedDetByTrack = new Map<number, Detection>();
+  const matchedDetByTrack = new Map<number, number>();
   /** Index of the track each detection matched, aligned with `detections`. */
   const matchByDetection = new Array<number>(detections.length).fill(-1);
   for (const { trackIndex, detectionIndex } of candidates) {
@@ -217,34 +316,66 @@ export const stepTracker = (
     trackClaimed[trackIndex] = true;
     detectionClaimed[detectionIndex] = true;
     matchByDetection[detectionIndex] = trackIndex;
-    matchedDetByTrack.set(trackIndex, detections[detectionIndex]);
+    matchedDetByTrack.set(trackIndex, detectionIndex);
   }
 
   const nextTracks: Track[] = [];
   for (let i = 0; i < tracks.length; i += 1) {
     const track = tracks[i];
-    const detection = matchedDetByTrack.get(i);
-    if (detection) {
-      // Ease toward the new score, so model jitter does not whipsaw the
-      // readouts. Matching is class-gated, so the blend never crosses classes.
-      const score =
-        track.score +
-        (detection.score - track.score) * config.scoreSmoothingAlpha;
-      const elapsed = atMs - track.lastSeenAt;
-      nextTracks.push({
+    const detectionIndex = matchedDetByTrack.get(i);
+    if (detectionIndex !== undefined) {
+      const detection = detections[detectionIndex];
+      const seen = {
         ...track,
-        score,
-        box: detection.box,
-        velocity:
-          elapsed > 0
-            ? measureVelocity(track.box, detection.box, elapsed)
-            : track.velocity,
+        // Ease toward the new score, so model jitter does not whipsaw the
+        // readouts. Matching is class-gated, so the blend never crosses
+        // classes.
+        score:
+          track.score +
+          (detection.score - track.score) * config.scoreSmoothingAlpha,
         // The latest sighting's word, not the birth one: a vehicle seen as a
         // car and then a truck should read as what the model says now.
         rawLabel: detection.rawLabel,
         lastSeenAt: atMs,
         missed: false,
-      });
+      };
+      if (!cut[detectionIndex]) {
+        const elapsed = atMs - track.velocityFrom.at;
+        // A whole box after a cut-off one has nothing sound to measure from.
+        const measured =
+          !track.truncated && elapsed >= config.velocityBaselineMs;
+        nextTracks.push({
+          ...seen,
+          box: detection.box,
+          boxAt: atMs,
+          truncated: false,
+          velocity: track.truncated
+            ? zeroVelocity()
+            : measured
+              ? measureVelocity(track.velocityFrom.box, detection.box, elapsed)
+              : track.velocity,
+          velocityFrom:
+            track.truncated || measured
+              ? { box: detection.box, at: atMs }
+              : track.velocityFrom,
+        });
+      } else if (
+        track.truncated ||
+        atMs - track.boxAt > config.truncatedTrustMs
+      ) {
+        // Nothing better to go on than the piece this scan saw.
+        nextTracks.push({
+          ...seen,
+          box: detection.box,
+          boxAt: atMs,
+          truncated: true,
+          velocity: zeroVelocity(),
+          velocityFrom: { box: detection.box, at: atMs },
+        });
+      } else {
+        // Still there, but the whole box in hand says more than this piece.
+        nextTracks.push(seen);
+      }
     } else if (atMs - track.lastSeenAt <= config.maxCoastMs) {
       // Coasting: keep the stale box and score. There is no detection this
       // frame to refresh either from.
@@ -277,14 +408,27 @@ export const stepTracker = (
       label: detection.label,
       score: detection.score,
       box: detection.box,
+      boxAt: atMs,
+      truncated: cut[i],
       rawLabel: detection.rawLabel,
       lastSeenAt: atMs,
       velocity: zeroVelocity(),
+      velocityFrom: { box: detection.box, at: atMs },
       missed: false,
     });
   }
 
-  return { state: { tracks: nextTracks }, identified, tracks: nextTracks };
+  const { kept, mergedInto } = mergeDuplicates(nextTracks, config);
+  return {
+    state: { tracks: kept },
+    identified: identified.map((detection) => {
+      const survivor = mergedInto.get(detection.id);
+      return survivor
+        ? { ...detection, id: survivor.id, color: survivor.color }
+        : detection;
+    }),
+    tracks: kept,
+  };
 };
 
 /**

@@ -18,6 +18,9 @@ const identity = (detections: Detection[]) => {
     tracks: identified.map((detection) => ({
       ...detection,
       lastSeenAt: 0,
+      boxAt: 0,
+      truncated: false,
+      velocityFrom: { box: detection.box, at: 0 },
       velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
       missed: false,
     })),

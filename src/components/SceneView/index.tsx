@@ -21,6 +21,7 @@ import {
   DPR_MAX,
   FADE_IN_MS,
   FADE_OUT_MS,
+  FIX_SMOOTHING_MS,
   FOG_FAR_M,
   FOG_NEAR_M,
   ID_TAG_LENGTH,
@@ -252,9 +253,16 @@ const SceneGlyphs = ({
     const seen = new Set<string>();
     for (const placement of placements) {
       seen.add(placement.id);
-      const target = toScenePosition(placement);
+      const fix = toScenePosition(placement);
       const existing = motions.get(placement.id);
       if (existing) {
+        // Each fix moves the target only part of the way, by how long it has
+        // been since the last one: a fast detector's fixes average out, while
+        // a fix a second after the last is taken nearly whole.
+        const weight = reducedMotion
+          ? 1
+          : 1 - Math.exp(-(now - existing.tweenStart) / FIX_SMOOTHING_MS);
+        const target = lerpPosition(existing.to, fix, weight);
         existing.from = reducedMotion
           ? target
           : motionPositionAt(existing, now);
@@ -269,8 +277,8 @@ const SceneGlyphs = ({
       } else {
         motions.set(placement.id, {
           placement,
-          from: target,
-          to: target,
+          from: fix,
+          to: fix,
           tweenStart: now,
           phase: reducedMotion ? "live" : "in",
           phaseStart: now,

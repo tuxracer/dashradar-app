@@ -42,6 +42,24 @@ export const MATCH_GATE_TIGHT_MS = 1_000;
 export const MATCH_GATE_LOOSE_MS = 5_000;
 
 /**
+ * Score a cut-off box earns for lying wholly inside the box it is compared
+ * with. Tune on-device.
+ */
+export const CONTAINMENT_SCORE_CEILING = 0.6;
+
+/** How near a region's edge counts as cut off by it, in region sides. */
+export const TRUNCATION_MARGIN = 0.02;
+
+/** How long a whole box outranks cut-off sightings of the same object. */
+export const TRUNCATED_TRUST_MS = 500;
+
+/**
+ * Shortest span a track's velocity is measured over. Under the 1 s scan floor,
+ * so a phone still measures between consecutive sightings.
+ */
+export const VELOCITY_BASELINE_MS = 400;
+
+/**
  * How much of a track's box a scan has to have read before coming back without
  * it counts against the track. Tune on-device.
  */
@@ -71,6 +89,10 @@ export const DEFAULT_TRACKER_CONFIG: TrackerConfig = {
   matchGateFloor: MATCH_GATE_FLOOR,
   matchGateTightMs: MATCH_GATE_TIGHT_MS,
   matchGateLooseMs: MATCH_GATE_LOOSE_MS,
+  containmentScoreCeiling: CONTAINMENT_SCORE_CEILING,
+  truncationMargin: TRUNCATION_MARGIN,
+  truncatedTrustMs: TRUNCATED_TRUST_MS,
+  velocityBaselineMs: VELOCITY_BASELINE_MS,
   coveredShare: COVERED_SHARE,
   maxCoastMs: MAX_COAST_MS,
   scoreSmoothingAlpha: SCORE_SMOOTHING_ALPHA,

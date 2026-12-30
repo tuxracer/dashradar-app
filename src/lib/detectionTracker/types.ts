@@ -1,4 +1,4 @@
-import type { IdentifiedDetection } from "@/types";
+import type { IdentifiedDetection, NormalizedBox } from "@/types";
 
 /**
  * Per-millisecond motion of a track's box, measured between its last two
@@ -18,8 +18,18 @@ export type Track = IdentifiedDetection & {
   /** Result timestamp (performance.now() ms) a detection last matched this
    * track, which is what its coasting budget is measured from. */
   lastSeenAt: number;
-  /** Box motion between the last two sightings; zero until seen twice. */
+  /** When `box` was last taken from a detection, which prediction runs from. */
+  boxAt: number;
+  /**
+   * Whether `box` is only the part of the object one scan's square could see.
+   * Such a box is the wrong size and in the wrong place, so it is matched more
+   * loosely and replaced by the first whole one.
+   */
+  truncated: boolean;
+  /** Box motion, measured over at least `velocityBaselineMs`; zero until then. */
   velocity: BoxVelocity;
+  /** The whole box and time the next velocity measurement runs from. */
+  velocityFrom: { box: NormalizedBox; at: number };
   /**
    * Whether a scan that read where this track stands has failed to find it
    * since its last match. A scan of another part of the frame says nothing
@@ -55,6 +65,28 @@ export type TrackerConfig = {
   matchGateTightMs: number;
   /** Unseen-for duration at which the relaxing gate reaches its floor. */
   matchGateLooseMs: number;
+  /**
+   * Score of a cut-off box lying wholly inside the box it is compared with.
+   * Below 1 so real overlap outranks it, and above the match threshold so a
+   * piece of a vehicle still matches the vehicle.
+   */
+  containmentScoreCeiling: number;
+  /**
+   * How near a scan region's edge a box's edge must be, as a fraction of the
+   * region's side, to count as cut off by it.
+   */
+  truncationMargin: number;
+  /**
+   * How long a track seen only cut off keeps the last whole box it had. Past
+   * this the cut-off box is better than a stale one.
+   */
+  truncatedTrustMs: number;
+  /**
+   * Shortest span a velocity is measured over. Box jitter divided by a 20 ms
+   * scan gap is not a speed, and extrapolating it through a coast throws the
+   * prediction off the object.
+   */
+  velocityBaselineMs: number;
   /**
    * Share of a track's box a scan's region must hold for a failure to find it
    * there to count as a miss. A vehicle cut off by the region's edge is one the

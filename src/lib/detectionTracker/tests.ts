@@ -35,6 +35,10 @@ const testConfig = (): TrackerConfig => {
     matchGateFloor: 0.15,
     matchGateTightMs: 1_000,
     matchGateLooseMs: 5_000,
+    containmentScoreCeiling: 0.6,
+    truncationMargin: 0.02,
+    truncatedTrustMs: 500,
+    velocityBaselineMs: 400,
     coveredShare: 0.75,
     maxCoastMs: 2_500,
     scoreSmoothingAlpha: 0.5,
@@ -347,8 +351,8 @@ describe("stepTracker", () => {
     const stepped = stepTracker(
       state,
       [
-        detection({ box: box(0.42, 0.42, 0.62, 0.62) }),
-        detection({ box: box(0.38, 0.38, 0.58, 0.58) }),
+        detection({ box: box(0.5, 0.4, 0.7, 0.6) }),
+        detection({ box: box(0.3, 0.4, 0.5, 0.6) }),
       ],
       config,
       FLOOR_CADENCE_MS,
@@ -376,8 +380,8 @@ describe("stepTracker", () => {
     const stepped = stepTracker(
       state,
       [
-        detection({ box: box(0.45, 0.45, 0.65, 0.65) }), // IoU ~0.39
-        detection({ box: box(0.41, 0.41, 0.61, 0.61) }), // IoU ~0.82
+        detection({ box: box(0.5, 0.4, 0.7, 0.6) }), // IoU ~0.33
+        detection({ box: box(0.36, 0.4, 0.56, 0.6) }), // IoU ~0.67
       ],
       config,
       FLOOR_CADENCE_MS,
@@ -387,8 +391,8 @@ describe("stepTracker", () => {
   });
 
   it("assigns contested tracks as a whole instead of letting an early detection force a swap", () => {
-    // Two adjacent tracks. D0 overlaps both, fitting T2 a little better than
-    // T1; D1 fits T2 strongly and T1 below the gate. Detection order lets D0
+    // Two tracks side by side. D0 lands between them, fitting T2 a little
+    // better than T1; D1 fits T2 strongly and T1 below the gate. Detection order lets D0
     // take T2 first, which orphans D1 into a fresh id and coasts T1 unmatched:
     // one real match dressed as a swap plus a phantom newcomer. Best pair
     // first settles both correctly: D1 keeps T2, D0 keeps T1.
@@ -397,7 +401,7 @@ describe("stepTracker", () => {
       state,
       [
         detection({ box: box(0.1, 0.1, 0.3, 0.3) }), // T1
-        detection({ box: box(0.24, 0.1, 0.44, 0.3) }), // T2
+        detection({ box: box(0.4, 0.1, 0.6, 0.3) }), // T2
       ],
       config,
       0,
@@ -407,8 +411,8 @@ describe("stepTracker", () => {
     const stepped = stepTracker(
       state,
       [
-        detection({ box: box(0.18, 0.1, 0.38, 0.3) }), // T1 ~0.43, T2 ~0.54
-        detection({ box: box(0.25, 0.1, 0.45, 0.3) }), // T1 ~0.14, T2 ~0.90
+        detection({ box: box(0.27, 0.1, 0.47, 0.3) }), // T1 ~0.42, T2 ~0.46
+        detection({ box: box(0.41, 0.1, 0.61, 0.3) }), // T1 ~0.27, T2 ~0.90
       ],
       config,
       FLOOR_CADENCE_MS,
@@ -589,6 +593,9 @@ describe("predictBox", () => {
     score: 0.9,
     box: box(0.4, 0.4, 0.6, 0.6),
     lastSeenAt: 0,
+    boxAt: 0,
+    truncated: false,
+    velocityFrom: { box: box(0.4, 0.4, 0.6, 0.6), at: 0 },
     velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
     missed: false,
     ...overrides,
@@ -615,6 +622,105 @@ describe("predictBox", () => {
     );
     expect(predicted.xmax - predicted.xmin).toBe(0);
     expect(predicted.xmax).toBeCloseTo(0.5);
+  });
+});
+
+describe("scans that read part of the frame", () => {
+  const LEFT = box(0, 0, 0.6, 1);
+  const RIGHT = box(0.4, 0, 1, 1);
+  /** A vehicle across the left square's right edge, and the piece inside it. */
+  const whole = box(0.5, 0.5, 0.7, 0.8);
+  const piece = box(0.5, 0.5, 0.6, 0.8);
+
+  it("keeps one track for a vehicle seen whole in one square and cut off in the next", () => {
+    const tracker = createDetectionTracker(testConfig());
+    const first = tracker.update([detection({ box: whole })], 0, RIGHT);
+    const second = tracker.update([detection({ box: piece })], 20, LEFT);
+    expect(second.tracks).toHaveLength(1);
+    expect(second.identified[0].id).toBe(first.identified[0].id);
+    // The piece confirms it is still there without replacing what is known.
+    expect(second.tracks[0].box).toEqual(whole);
+    expect(second.tracks[0].lastSeenAt).toBe(20);
+  });
+
+  it("replaces a cut-off box with the whole one, under the same id", () => {
+    const tracker = createDetectionTracker(testConfig());
+    const first = tracker.update([detection({ box: piece })], 0, LEFT);
+    const second = tracker.update([detection({ box: whole })], 20, RIGHT);
+    expect(second.tracks).toHaveLength(1);
+    expect(second.tracks[0].id).toBe(first.identified[0].id);
+    expect(second.tracks[0].box).toEqual(whole);
+  });
+
+  it("falls back to the cut-off box once the whole one has gone stale", () => {
+    const tracker = createDetectionTracker(testConfig());
+    tracker.update([detection({ box: whole })], 0, RIGHT);
+    const later = tracker.update([detection({ box: piece })], 600, LEFT);
+    expect(later.tracks).toHaveLength(1);
+    expect(later.tracks[0].box).toEqual(piece);
+  });
+
+  it("does not treat a box at the frame's own edge as cut off", () => {
+    const tracker = createDetectionTracker(testConfig());
+    const atEdge = box(0, 0.5, 0.2, 0.8);
+    tracker.update([detection({ box: box(0.02, 0.5, 0.24, 0.8) })], 0, LEFT);
+    const moved = tracker.update([detection({ box: atEdge })], 20, LEFT);
+    expect(moved.tracks[0].box).toEqual(atEdge);
+  });
+
+  it("folds two tracks standing on one vehicle into the older of them", () => {
+    const held = (id: string, at: Track["box"]): Track => ({
+      id,
+      color: `color-${id}`,
+      label: "police",
+      score: 0.9,
+      box: at,
+      boxAt: 0,
+      truncated: false,
+      lastSeenAt: 0,
+      velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
+      velocityFrom: { box: at, at: 0 },
+      missed: false,
+    });
+    const stepped = stepTracker(
+      {
+        tracks: [
+          held("elder", whole),
+          held("ghost", box(0.52, 0.5, 0.72, 0.8)),
+        ],
+      },
+      [detection({ box: whole })],
+      testConfig(),
+      20,
+    );
+    expect(stepped.tracks).toHaveLength(1);
+    expect(stepped.tracks[0].id).toBe("elder");
+  });
+});
+
+describe("velocity at a fast scan cadence", () => {
+  it("ignores box jitter between scans a few milliseconds apart", () => {
+    const tracker = createDetectionTracker(testConfig());
+    tracker.update([detection({ box: box(0.4, 0.5, 0.6, 0.8) })], 0);
+    const jittered = tracker.update(
+      [detection({ box: box(0.41, 0.5, 0.61, 0.8) })],
+      20,
+    ).tracks[0];
+    // 0.01 in 20 ms would read as half the frame a second.
+    expect(jittered.velocity.centerX).toBe(0);
+  });
+
+  it("measures motion once enough time has passed to tell it from jitter", () => {
+    const tracker = createDetectionTracker(testConfig());
+    let last = tracker.update([detection({ box: box(0.4, 0.5, 0.6, 0.8) })], 0);
+    for (let at = 20; at <= 400; at += 20) {
+      const x = 0.4 + at * 0.0001;
+      last = tracker.update(
+        [detection({ box: box(x, 0.5, x + 0.2, 0.8) })],
+        at,
+      );
+    }
+    expect(last.tracks[0].velocity.centerX).toBeCloseTo(0.0001);
   });
 });
 
