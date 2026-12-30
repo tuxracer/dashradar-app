@@ -6,7 +6,7 @@ import {
   iou,
   predictBox,
   stepTracker,
-  tracksSeenAt,
+  tracksStanding,
   type Track,
   type TrackerConfig,
 } from "@/lib/detectionTracker";
@@ -35,6 +35,7 @@ const testConfig = (): TrackerConfig => {
     matchGateFloor: 0.15,
     matchGateTightMs: 1_000,
     matchGateLooseMs: 5_000,
+    coveredShare: 0.75,
     maxCoastMs: 2_500,
     scoreSmoothingAlpha: 0.5,
     mintId: () => `id-${(minted += 1)}`,
@@ -589,6 +590,7 @@ describe("predictBox", () => {
     box: box(0.4, 0.4, 0.6, 0.6),
     lastSeenAt: 0,
     velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
+    missed: false,
     ...overrides,
   });
 
@@ -616,43 +618,88 @@ describe("predictBox", () => {
   });
 });
 
-describe("tracksSeenAt", () => {
-  it("keeps a track the scan matched and drops one the tracker is coasting", () => {
+describe("tracksStanding", () => {
+  /** A hold shorter than the floor cadence, as the scene view's is. */
+  const HOLD_MS = 500;
+  const LEFT_HALF = box(0, 0, 0.5, 1);
+  const RIGHT_HALF = box(0.5, 0, 1, 1);
+  const onTheLeft = box(0.1, 0.5, 0.3, 0.8);
+  const onTheRight = box(0.7, 0.5, 0.9, 0.8);
+
+  it("keeps a track the scan matched and drops one it looked for and missed", () => {
     const tracker = createDetectionTracker(config);
     const stayer = box(0.4, 0.5, 0.6, 0.8);
     const leaver = box(0.0, 0.0, 0.15, 0.15);
     tracker.update([detection({ box: stayer }), detection({ box: leaver })], 0);
-    // Second scan finds only one of them. The tracker still reports both,
-    // because the other is inside its coasting budget.
+    // The tracker still reports both, because the other is inside its
+    // coasting budget.
     const coasted = tracker.update(
       [detection({ box: stayer })],
       FLOOR_CADENCE_MS,
     ).tracks;
     expect(coasted).toHaveLength(2);
 
-    const seen = tracksSeenAt(coasted, FLOOR_CADENCE_MS);
-    expect(seen).toHaveLength(1);
-    expect(seen[0].box).toEqual(stayer);
+    const standing = tracksStanding(coasted, FLOOR_CADENCE_MS, HOLD_MS);
+    expect(standing).toHaveLength(1);
+    expect(standing[0].box).toEqual(stayer);
   });
 
-  it("keeps every track while the scan is still finding them all", () => {
-    const tracker = createDetectionTracker(config);
-    const first = box(0.4, 0.5, 0.6, 0.8);
-    const second = box(0.0, 0.0, 0.15, 0.15);
-    tracker.update([detection({ box: first }), detection({ box: second })], 0);
-    const both = tracker.update(
-      [detection({ box: first }), detection({ box: second })],
-      FLOOR_CADENCE_MS,
-    ).tracks;
-    expect(tracksSeenAt(both, FLOOR_CADENCE_MS)).toHaveLength(2);
-  });
-
-  it("drops everything on a scan that found nothing at all", () => {
+  it("drops everything on a whole-frame scan that found nothing at all", () => {
     const tracker = createDetectionTracker(config);
     tracker.update([detection()], 0);
     const coasted = tracker.update([], FLOOR_CADENCE_MS).tracks;
-    expect(coasted).toHaveLength(1);
-    expect(tracksSeenAt(coasted, FLOOR_CADENCE_MS)).toHaveLength(0);
+    expect(tracksStanding(coasted, FLOOR_CADENCE_MS, HOLD_MS)).toHaveLength(0);
+  });
+
+  it("keeps a track standing through a scan of another part of the frame", () => {
+    const tracker = createDetectionTracker(config);
+    tracker.update([detection({ box: onTheLeft })], 0, LEFT_HALF);
+    const swept = tracker.update(
+      [detection({ box: onTheRight })],
+      FLOOR_CADENCE_MS,
+      RIGHT_HALF,
+    ).tracks;
+    expect(tracksStanding(swept, FLOOR_CADENCE_MS, HOLD_MS)).toHaveLength(2);
+  });
+
+  it("drops a track once a scan of its own part of the frame misses it", () => {
+    const tracker = createDetectionTracker(config);
+    tracker.update([detection({ box: onTheLeft })], 0, LEFT_HALF);
+    tracker.update([], FLOOR_CADENCE_MS, RIGHT_HALF);
+    const at = 2 * FLOOR_CADENCE_MS;
+    const missed = tracker.update([], at, LEFT_HALF).tracks;
+    expect(missed).toHaveLength(1);
+    expect(tracksStanding(missed, at, HOLD_MS)).toHaveLength(0);
+  });
+
+  it("does not count a miss against a track the scan's edge cuts in half", () => {
+    const tracker = createDetectionTracker(config);
+    tracker.update([detection({ box: box(0.4, 0.5, 0.6, 0.8) })], 0);
+    const cut = tracker.update([], FLOOR_CADENCE_MS, LEFT_HALF).tracks;
+    expect(tracksStanding(cut, FLOOR_CADENCE_MS, HOLD_MS)).toHaveLength(1);
+  });
+
+  it("holds a missed track through a fast detector's dropped frame", () => {
+    const tracker = createDetectionTracker(config);
+    tracker.update([detection()], 0);
+    const dropped = tracker.update([], 100).tracks;
+    expect(tracksStanding(dropped, 100, HOLD_MS)).toHaveLength(1);
+    // Still missing once the hold has run out.
+    const gone = tracker.update([], HOLD_MS + 100).tracks;
+    expect(tracksStanding(gone, HOLD_MS + 100, HOLD_MS)).toHaveLength(0);
+  });
+
+  it("stands a missed track back up when it is found again", () => {
+    const tracker = createDetectionTracker(config);
+    tracker.update([detection()], 0);
+    tracker.update([], FLOOR_CADENCE_MS);
+    const at = 2 * FLOOR_CADENCE_MS;
+    const found = tracker.update([detection()], at).tracks;
+    expect(found).toHaveLength(1);
+    // Asked well after the sighting, so only a cleared miss keeps it standing.
+    expect(tracksStanding(found, at + FLOOR_CADENCE_MS, HOLD_MS)).toHaveLength(
+      1,
+    );
   });
 });
 

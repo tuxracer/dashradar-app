@@ -7,7 +7,7 @@ import type { Track } from "@/lib/detectionTracker";
 import type { OperationProfile } from "@/lib/operationProfile";
 import type { Contact } from "@/lib/processDetectionResult";
 import type { ScanViewKind } from "@/lib/scanPlanner";
-import type { Detection, IdentifiedDetection } from "@/types";
+import type { Detection, IdentifiedDetection, NormalizedBox } from "@/types";
 import type { FramePoint } from "@/workers/detection/inference";
 import type {
   BackendProbe,
@@ -91,6 +91,8 @@ export type DebugSnapshot = {
  * validated and confidence-filtered, stamped with the result's arrival time. */
 export type RawDetections = {
   detections: Detection[];
+  /** The part of the frame the scan read; the whole of it when absent. */
+  region?: NormalizedBox;
   /** performance.now() when the result arrived. */
   at: number;
 };

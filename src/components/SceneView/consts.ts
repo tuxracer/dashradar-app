@@ -208,6 +208,14 @@ export const GLOW_TEXTURE_PX = 128;
  */
 export const TWEEN_MS = 400;
 
+/**
+ * How long a glyph stands after its object was last found, once a scan has
+ * looked for it and missed. Longer than a fast detector's dropped frame and
+ * shorter than the 1 s scan floor, so a phone's glyph still leaves on its
+ * first miss.
+ */
+export const STANDING_HOLD_MS = 500;
+
 /** Fade-in duration for a newly tracked glyph, in ms. */
 export const FADE_IN_MS = 250;
 

@@ -64,7 +64,7 @@ import { INPUT_SIZE } from "@/workers/detection/consts";
 import { centerCropRegion } from "@/workers/detection/inference";
 import type { WorkerResponse } from "@/workers/detection/types";
 import { isWorkerResponse } from "@/workers/detection/types";
-import type { Detection } from "@/types";
+import type { Detection, NormalizedBox } from "@/types";
 import {
   BYTES_PER_MIB,
   FRAME_RETRY_MS,
@@ -271,8 +271,8 @@ export const createDetectionEngine = ({
    * same ids the snapshot publishes.
    */
   const identifiedDetections$ = rawDetections.pipe(
-    map(({ detections, at }) => {
-      const { identified, tracks } = tracker.update(detections, at);
+    map(({ detections, at, region }) => {
+      const { identified, tracks } = tracker.update(detections, at, region);
       return { detections: identified, tracks, at };
     }),
     share(),
@@ -287,6 +287,7 @@ export const createDetectionEngine = ({
   const identifyScan = (
     detections: Detection[],
     at: number,
+    region?: NormalizedBox,
   ): IdentifiedDetections => {
     // Subject delivery is synchronous, so the capture is filled before next()
     // returns; the assertion states that, not a hope.
@@ -294,7 +295,7 @@ export const createDetectionEngine = ({
     const capture = identifiedDetections$.subscribe((scanned) => {
       emitted = scanned;
     });
-    rawDetections.next({ detections, at });
+    rawDetections.next({ detections, at, region });
     capture.unsubscribe();
     return emitted;
   };
@@ -825,7 +826,8 @@ export const createDetectionEngine = ({
           crop: message.crop,
           confidenceThreshold,
           scanRegion,
-          identifyDetections: (detections) => identifyScan(detections, at),
+          identifyDetections: (detections) =>
+            identifyScan(detections, at, scanRegion),
           includeContact: settings$.value.includeContact,
           at,
         });

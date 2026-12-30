@@ -19,6 +19,7 @@ const identity = (detections: Detection[]) => {
       ...detection,
       lastSeenAt: 0,
       velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
+      missed: false,
     })),
   };
 };

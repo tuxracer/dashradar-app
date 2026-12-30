@@ -6,7 +6,7 @@ import type { RootState } from "@react-three/fiber";
 import type { Group, Mesh, Object3D, Sprite } from "three";
 import type { Track } from "@/context/DetectionContext";
 import type { Size } from "@/lib/detection";
-import { tracksSeenAt } from "@/lib/detectionTracker";
+import { tracksStanding } from "@/lib/detectionTracker";
 import { placeTracks } from "@/lib/scenePlacement";
 import type { ScenePlacement } from "@/lib/scenePlacement";
 import { prefersReducedMotion } from "@/utils/prefersReducedMotion";
@@ -25,6 +25,7 @@ import {
   FOG_NEAR_M,
   ID_TAG_LENGTH,
   SCENE_SURFACE,
+  STANDING_HOLD_MS,
   TWEEN_MS,
 } from "./consts";
 import { CameraFraming, CameraRig, verticalFovDeg } from "./cameraRig";
@@ -43,9 +44,9 @@ export { glyphModel } from "./glyphGeometry";
 export { usePoliceStrobe } from "./policeStrobe";
 
 type SceneViewProps = {
-  /** The published tracker output; this view drops the coasted ones. */
+  /** The published tracker output; this view drops the ones a scan missed. */
   tracks: Track[];
-  /** Timestamp of the scan that produced `tracks`; a match means a live find. */
+  /** Timestamp of the scan that produced `tracks`. */
   scanAt?: number;
   /** Native size of the frame the tracks' boxes are normalized to. */
   frame?: Size;
@@ -422,11 +423,14 @@ export const SceneView = ({
   // motion has a view that would not pan with the phone anyway.
   const orientation = useOrientationAccess(!reducedMotion);
 
-  // Only what the last scan actually saw. A glyph standing on the ground plane
-  // says something is there now, which is a claim a coasted track no longer
-  // supports, however useful coasting is to the meter.
+  // Not the whole coasted set. A glyph standing on the ground plane says
+  // something is there now, which a track a scan looked for and missed no
+  // longer supports, however useful coasting is to the meter.
   const liveTracks = useMemo(
-    () => (scanAt === undefined ? [] : tracksSeenAt(tracks, scanAt)),
+    () =>
+      scanAt === undefined
+        ? []
+        : tracksStanding(tracks, scanAt, STANDING_HOLD_MS),
     [tracks, scanAt],
   );
 

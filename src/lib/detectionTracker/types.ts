@@ -20,6 +20,12 @@ export type Track = IdentifiedDetection & {
   lastSeenAt: number;
   /** Box motion between the last two sightings; zero until seen twice. */
   velocity: BoxVelocity;
+  /**
+   * Whether a scan that read where this track stands has failed to find it
+   * since its last match. A scan of another part of the frame says nothing
+   * about it, so it leaves this alone.
+   */
+  missed: boolean;
 };
 
 /** All tracks currently held. */
@@ -49,6 +55,12 @@ export type TrackerConfig = {
   matchGateTightMs: number;
   /** Unseen-for duration at which the relaxing gate reaches its floor. */
   matchGateLooseMs: number;
+  /**
+   * Share of a track's box a scan's region must hold for a failure to find it
+   * there to count as a miss. A vehicle cut off by the region's edge is one the
+   * model may fairly not report.
+   */
+  coveredShare: number;
   /** Elapsed ms since a track's last match it may coast before being dropped. */
   maxCoastMs: number;
   /**

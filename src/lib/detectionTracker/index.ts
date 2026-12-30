@@ -129,18 +129,49 @@ const matchGateAt = (unseenMs: number, config: TrackerConfig): number => {
 };
 
 /**
+ * Whether a scan of `region` read enough of `box` to have found what is in it.
+ * A scan with no region read the whole frame.
+ */
+const covers = (
+  region: NormalizedBox | undefined,
+  box: NormalizedBox,
+  share: number,
+): boolean => {
+  if (!region) {
+    return true;
+  }
+  const area = (box.xmax - box.xmin) * (box.ymax - box.ymin);
+  const inside =
+    Math.max(
+      0,
+      Math.min(box.xmax, region.xmax) - Math.max(box.xmin, region.xmin),
+    ) *
+    Math.max(
+      0,
+      Math.min(box.ymax, region.ymax) - Math.max(box.ymin, region.ymin),
+    );
+  return area > 0 && inside / area >= share;
+};
+
+/**
  * One frame of the coasting tracker: match this frame's detections to
  * same-class tracks by pair score, show every detection immediately, and coast
  * an unmatched track for up to `maxCoastMs` so its box does not flicker off
  * through a brief miss.
  * `identified` is the input detections in order, each carrying the id of the
  * track it matched or the fresh one it spawned; `tracks` adds the coasted set.
+ *
+ * `region` is the part of the frame this scan read, the whole of it when
+ * absent. With the sweep or a second look most scans read only part of the
+ * frame, and an unmatched track outside it was not looked for, so it is not
+ * marked missed.
  */
 export const stepTracker = (
   state: TrackerState,
   detections: Detection[],
   config: TrackerConfig,
   atMs: number,
+  region?: NormalizedBox,
 ): {
   state: TrackerState;
   identified: IdentifiedDetection[];
@@ -212,11 +243,16 @@ export const stepTracker = (
         // car and then a truck should read as what the model says now.
         rawLabel: detection.rawLabel,
         lastSeenAt: atMs,
+        missed: false,
       });
     } else if (atMs - track.lastSeenAt <= config.maxCoastMs) {
       // Coasting: keep the stale box and score. There is no detection this
       // frame to refresh either from.
-      nextTracks.push(track);
+      nextTracks.push(
+        track.missed || !covers(region, track.box, config.coveredShare)
+          ? track
+          : { ...track, missed: true },
+      );
     }
     // Past the coast budget: dropped.
   }
@@ -244,6 +280,7 @@ export const stepTracker = (
       rawLabel: detection.rawLabel,
       lastSeenAt: atMs,
       velocity: zeroVelocity(),
+      missed: false,
     });
   }
 
@@ -251,13 +288,19 @@ export const stepTracker = (
 };
 
 /**
- * The tracks a detection actually matched at `atMs`, dropping the coasted ones.
- * The meter and the contact card want the full set; a consumer drawing where
- * something stands right now wants this one, since a held track is a claim the
- * latest scan does not support.
+ * The tracks still standing at `atMs`: every one no scan has looked for and
+ * failed to find, plus a missed one for `holdMs` after its last sighting. The
+ * meter and the contact card want the full coasted set; a consumer drawing
+ * where something stands right now wants this one. The hold is what keeps one
+ * dropped frame from a fast detector blinking the object off, and at a slow
+ * cadence it has always run out by the first miss.
  */
-export const tracksSeenAt = (tracks: Track[], atMs: number): Track[] =>
-  tracks.filter((track) => track.lastSeenAt === atMs);
+export const tracksStanding = (
+  tracks: Track[],
+  atMs: number,
+  holdMs: number,
+): Track[] =>
+  tracks.filter((track) => !track.missed || atMs - track.lastSeenAt <= holdMs);
 
 /**
  * Stateful wrapper holding tracker state across frames. `update` returns the
@@ -272,8 +315,9 @@ export const createDetectionTracker = (
     update: (
       detections: Detection[],
       atMs: number,
+      region?: NormalizedBox,
     ): { identified: IdentifiedDetection[]; tracks: Track[] } => {
-      const result = stepTracker(state, detections, config, atMs);
+      const result = stepTracker(state, detections, config, atMs, region);
       state = result.state;
       return { identified: result.identified, tracks: result.tracks };
     },

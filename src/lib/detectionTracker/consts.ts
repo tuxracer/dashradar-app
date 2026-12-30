@@ -42,6 +42,12 @@ export const MATCH_GATE_TIGHT_MS = 1_000;
 export const MATCH_GATE_LOOSE_MS = 5_000;
 
 /**
+ * How much of a track's box a scan has to have read before coming back without
+ * it counts against the track. Tune on-device.
+ */
+export const COVERED_SHARE = 0.75;
+
+/**
  * Longest a track may coast unmatched, so a box does not flicker off when the
  * model briefly loses it. A time budget rather than a miss count: results arrive
  * anywhere from every second to every five, so a count would keep a vanished
@@ -65,6 +71,7 @@ export const DEFAULT_TRACKER_CONFIG: TrackerConfig = {
   matchGateFloor: MATCH_GATE_FLOOR,
   matchGateTightMs: MATCH_GATE_TIGHT_MS,
   matchGateLooseMs: MATCH_GATE_LOOSE_MS,
+  coveredShare: COVERED_SHARE,
   maxCoastMs: MAX_COAST_MS,
   scoreSmoothingAlpha: SCORE_SMOOTHING_ALPHA,
   mintId: () => crypto.randomUUID(),

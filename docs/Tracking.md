@@ -9,6 +9,7 @@ Alerting does not use identity. The meter, the alert ring, and the beeper read t
 - The scene view glides a glyph between fixes instead of re-creating it each scan, and the glyph's color is seeded from the id.
 - A matched track eases its score toward the new value, damping jitter before it reaches the meter.
 - An unmatched track coasts for `MAX_COAST_MS`, so one missed detection does not flicker the box and the alert behind it.
+- The scene view draws a track until a scan looks for it and fails to find it. Most scans read only part of the frame, a sweep position or a second look, so each one tells the tracker which part it read, and a track standing somewhere else is left alone instead of counted as missed. A track that was looked for and missed still stands for `STANDING_HOLD_MS` after its last sighting, which covers a fast detector dropping one frame and has always run out by the first miss at a phone's one scan a second.
 
 A wrongly minted id therefore costs a glyph popping instead of gliding, a color change mid-drive, and a smoothing reset. Real costs, but presentation costs, which bounds how much machinery the problem deserves.
 
