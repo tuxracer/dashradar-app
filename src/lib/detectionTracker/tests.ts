@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_MOTION_CONFIG, startMotion } from "@/lib/groundMotion";
 import type { Detection, NormalizedBox } from "@/types";
 import {
   createDetectionTracker,
@@ -39,7 +40,7 @@ const testConfig = (): TrackerConfig => {
     containmentScoreCeiling: 0.6,
     truncationMargin: 0.02,
     truncatedTrustMs: 500,
-    velocityBaselineMs: 400,
+    motion: DEFAULT_MOTION_CONFIG,
     coveredShare: 0.75,
     maxCoastMs: 2_500,
     scoreSmoothingAlpha: 0.5,
@@ -586,47 +587,6 @@ describe("stepTracker", () => {
   });
 });
 
-describe("predictBox", () => {
-  const track = (overrides: Partial<Track>): Track => ({
-    id: "id-track",
-    color: "#123456",
-    label: "vehicle",
-    score: 0.9,
-    box: box(0.4, 0.4, 0.6, 0.6),
-    lastSeenAt: 0,
-    strongAt: 0,
-    boxAt: 0,
-    truncated: false,
-    velocityFrom: { box: box(0.4, 0.4, 0.6, 0.6), at: 0 },
-    velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
-    missed: false,
-    ...overrides,
-  });
-
-  it("extrapolates center and size per elapsed millisecond", () => {
-    const predicted = predictBox(
-      track({
-        velocity: { centerX: 0.0001, centerY: 0, width: 0.00004, height: 0 },
-      }),
-      2_000,
-    );
-    // Center moves 0.2 right; width grows 0.08, split across both edges.
-    expect(predicted.xmin).toBeCloseTo(0.56);
-    expect(predicted.xmax).toBeCloseTo(0.84);
-    expect(predicted.ymin).toBeCloseTo(0.4);
-    expect(predicted.ymax).toBeCloseTo(0.6);
-  });
-
-  it("clamps a shrinking box at zero size instead of inverting", () => {
-    const predicted = predictBox(
-      track({ velocity: { centerX: 0, centerY: 0, width: -0.001, height: 0 } }),
-      1_000,
-    );
-    expect(predicted.xmax - predicted.xmin).toBe(0);
-    expect(predicted.xmax).toBeCloseTo(0.5);
-  });
-});
-
 describe("scans that read part of the frame", () => {
   const LEFT = box(0, 0, 0.6, 1);
   const RIGHT = box(0.4, 0, 1, 1);
@@ -677,12 +637,10 @@ describe("scans that read part of the frame", () => {
       label: "police",
       score: 0.9,
       box: at,
-      boxAt: 0,
       truncated: false,
+      motion: startMotion(at, 0, DEFAULT_MOTION_CONFIG),
       lastSeenAt: 0,
       strongAt: 0,
-      velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
-      velocityFrom: { box: at, at: 0 },
       missed: false,
     });
     const stepped = stepTracker(
@@ -779,29 +737,33 @@ describe("weak sightings", () => {
   });
 });
 
-describe("velocity at a fast scan cadence", () => {
-  it("ignores box jitter between scans a few milliseconds apart", () => {
+describe("prediction at a fast scan cadence", () => {
+  it("does not read box jitter between scans 20 ms apart as speed", () => {
     const tracker = createDetectionTracker(testConfig());
-    tracker.update([detection({ box: box(0.4, 0.5, 0.6, 0.8) })], 0);
-    const jittered = tracker.update(
-      [detection({ box: box(0.41, 0.5, 0.61, 0.8) })],
-      20,
-    ).tracks[0];
-    // 0.01 in 20 ms would read as half the frame a second.
-    expect(jittered.velocity.centerX).toBe(0);
-  });
-
-  it("measures motion once enough time has passed to tell it from jitter", () => {
-    const tracker = createDetectionTracker(testConfig());
-    let last = tracker.update([detection({ box: box(0.4, 0.5, 0.6, 0.8) })], 0);
-    for (let at = 20; at <= 400; at += 20) {
-      const x = 0.4 + at * 0.0001;
-      last = tracker.update(
+    let tracks: Track[] = [];
+    for (let at = 0; at <= 400; at += 20) {
+      const x = at % 40 === 0 ? 0.4 : 0.41;
+      tracks = tracker.update(
         [detection({ box: box(x, 0.5, x + 0.2, 0.8) })],
         at,
-      );
+      ).tracks;
     }
-    expect(last.tracks[0].velocity.centerX).toBeCloseTo(0.0001);
+    // 0.01 in 20 ms, carried on for a second, would be half the frame.
+    const predicted = predictBox(tracks[0], 1_400);
+    expect(Math.abs(predicted.xmin - 0.405)).toBeLessThan(0.05);
+  });
+
+  it("carries real motion on through the gap", () => {
+    const tracker = createDetectionTracker(testConfig());
+    let tracks: Track[] = [];
+    for (let at = 0; at <= 1_000; at += 20) {
+      const x = 0.2 + at * 0.0001;
+      tracks = tracker.update(
+        [detection({ box: box(x, 0.5, x + 0.2, 0.8) })],
+        at,
+      ).tracks;
+    }
+    expect(predictBox(tracks[0], 2_000).xmin).toBeCloseTo(0.4, 1);
   });
 });
 

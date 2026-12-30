@@ -1,3 +1,4 @@
+import { DEFAULT_MOTION_CONFIG, startMotion } from "@/lib/groundMotion";
 import { describe, expect, it, vi } from "vitest";
 import { FAINT_THRESHOLD } from "@/lib/detection";
 import { processDetectionResult } from "@/lib/processDetectionResult";
@@ -19,10 +20,8 @@ const identity = (detections: Detection[]) => {
       ...detection,
       lastSeenAt: 0,
       strongAt: 0,
-      boxAt: 0,
       truncated: false,
-      velocityFrom: { box: detection.box, at: 0 },
-      velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
+      motion: startMotion(detection.box, 0, DEFAULT_MOTION_CONFIG),
       missed: false,
     })),
   };

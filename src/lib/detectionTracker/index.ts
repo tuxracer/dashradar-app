@@ -1,6 +1,7 @@
 import type { Detection, IdentifiedDetection, NormalizedBox } from "@/types";
+import { motionBox, observeMotion, startMotion } from "@/lib/groundMotion";
 import { DEFAULT_TRACKER_CONFIG } from "./consts";
-import type { BoxVelocity, Track, TrackerConfig, TrackerState } from "./types";
+import type { Track, TrackerConfig, TrackerState } from "./types";
 
 export * from "./consts";
 export * from "./types";
@@ -26,14 +27,7 @@ export const initialTrackerState = (): TrackerState => ({
   tracks: [],
 });
 
-const zeroVelocity = (): BoxVelocity => ({
-  centerX: 0,
-  centerY: 0,
-  width: 0,
-  height: 0,
-});
-
-/** A corner box as center plus size, the frame velocity is expressed in. */
+/** A corner box as center plus size. */
 const boxGeometry = (box: NormalizedBox) => ({
   centerX: (box.xmin + box.xmax) / 2,
   centerY: (box.ymin + box.ymax) / 2,
@@ -41,44 +35,16 @@ const boxGeometry = (box: NormalizedBox) => ({
   height: box.ymax - box.ymin,
 });
 
-const measureVelocity = (
-  from: NormalizedBox,
-  to: NormalizedBox,
-  elapsedMs: number,
-): BoxVelocity => {
-  const a = boxGeometry(from);
-  const b = boxGeometry(to);
-  return {
-    centerX: (b.centerX - a.centerX) / elapsedMs,
-    centerY: (b.centerY - a.centerY) / elapsedMs,
-    width: (b.width - a.width) / elapsedMs,
-    height: (b.height - a.height) / elapsedMs,
-  };
-};
-
 /**
- * Where a track's box should be at `atMs`, extrapolating its velocity from
- * where it was last seen. Matching scores detections against this box rather
- * than the stale one: at the pacing cadence a vehicle with real relative speed
- * moves far enough between scans that its old box may not overlap its new one
- * at all. A box shrinking through extrapolation clamps at zero size (its IoU
- * with anything is then 0) rather than inverting.
+ * Where a track's box should be at `atMs`, carried on from its filtered
+ * position at its filtered speed over the ground. Matching scores detections
+ * against this box rather than the stale one: at the pacing cadence a vehicle
+ * with real relative speed moves far enough between scans that its old box may
+ * not overlap its new one at all. Asked for the moment of the last sighting, it
+ * is the smoothed box, which is what the scene view places.
  */
-export const predictBox = (track: Track, atMs: number): NormalizedBox => {
-  const elapsed = atMs - track.boxAt;
-  const { centerX, centerY, width, height } = boxGeometry(track.box);
-  const { velocity } = track;
-  const predictedWidth = Math.max(0, width + velocity.width * elapsed);
-  const predictedHeight = Math.max(0, height + velocity.height * elapsed);
-  const predictedCenterX = centerX + velocity.centerX * elapsed;
-  const predictedCenterY = centerY + velocity.centerY * elapsed;
-  return {
-    xmin: predictedCenterX - predictedWidth / 2,
-    ymin: predictedCenterY - predictedHeight / 2,
-    xmax: predictedCenterX + predictedWidth / 2,
-    ymax: predictedCenterY + predictedHeight / 2,
-  };
-};
+export const predictBox = (track: Track, atMs: number): NormalizedBox =>
+  motionBox(track.motion, atMs);
 
 const area = (box: NormalizedBox): number =>
   Math.max(0, box.xmax - box.xmin) * Math.max(0, box.ymax - box.ymin);
@@ -230,7 +196,7 @@ const mergeDuplicates = (
     const better =
       elder.truncated !== track.truncated
         ? elder.truncated
-        : track.boxAt > elder.boxAt;
+        : track.motion.at > elder.motion.at;
     const merged: Track = {
       ...(better ? track : elder),
       id: elder.id,
@@ -407,37 +373,26 @@ export const stepTracker = (
           }
         : { ...track, lastSeenAt: atMs, missed: false };
       if (!sighting.cut) {
-        const elapsed = atMs - track.velocityFrom.at;
-        // A whole box after a cut-off one has nothing sound to measure from.
-        const measured =
-          !track.truncated && elapsed >= config.velocityBaselineMs;
         nextTracks.push({
           ...seen,
           box: detection.box,
-          boxAt: atMs,
           truncated: false,
-          velocity: track.truncated
-            ? zeroVelocity()
-            : measured
-              ? measureVelocity(track.velocityFrom.box, detection.box, elapsed)
-              : track.velocity,
-          velocityFrom:
-            track.truncated || measured
-              ? { box: detection.box, at: atMs }
-              : track.velocityFrom,
+          // A whole box after a cut-off one has nothing sound to carry on
+          // from, so the filter starts over.
+          motion: track.truncated
+            ? startMotion(detection.box, atMs, config.motion)
+            : observeMotion(track.motion, detection.box, atMs, config.motion),
         });
       } else if (
         track.truncated ||
-        atMs - track.boxAt > config.truncatedTrustMs
+        atMs - track.motion.at > config.truncatedTrustMs
       ) {
         // Nothing better to go on than the piece this scan saw.
         nextTracks.push({
           ...seen,
           box: detection.box,
-          boxAt: atMs,
           truncated: true,
-          velocity: zeroVelocity(),
-          velocityFrom: { box: detection.box, at: atMs },
+          motion: startMotion(detection.box, atMs, config.motion),
         });
       } else {
         // Still there, but the whole box in hand says more than this piece.
@@ -475,13 +430,11 @@ export const stepTracker = (
       label: detection.label,
       score: detection.score,
       box: detection.box,
-      boxAt: atMs,
       truncated: cut[i],
+      motion: startMotion(detection.box, atMs, config.motion),
       rawLabel: detection.rawLabel,
       lastSeenAt: atMs,
       strongAt: atMs,
-      velocity: zeroVelocity(),
-      velocityFrom: { box: detection.box, at: atMs },
       missed: false,
     });
   }

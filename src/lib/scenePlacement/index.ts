@@ -1,5 +1,6 @@
 import { clamp, isDefined } from "remeda";
 import type { Size } from "@/lib/detection";
+import { predictBox } from "@/lib/detectionTracker";
 import type { Track } from "@/lib/detectionTracker";
 import { HEIGHT_PRIORS, MAX_PLACEMENT_M, MIN_PLACEMENT_M } from "./consts";
 import type { HeightPrior, PlacedKind, ScenePlacement } from "./types";
@@ -42,17 +43,22 @@ export const focalLengthPx = (fovDeg: number, frameWidthPx: number): number =>
  * lateral offset follows from that. Never compute a slant range first and
  * decompose it by bearing, which double-counts the cosine and pulls off-axis
  * objects too close. `rangeM` is for readouts only.
+ *
+ * With `atMs` the object is placed where the tracker's motion filter has it at
+ * that moment, not where its last raw box was: range comes off a box's height,
+ * and the raw box of a distant vehicle jitters by meters from scan to scan.
  */
 export const placeTrack = (
   track: Track,
   frame: Size,
   fPx: number,
+  atMs?: number,
 ): ScenePlacement | undefined => {
   const prior = matchHeightPrior(track.label);
   if (!prior) {
     return undefined;
   }
-  const { box } = track;
+  const box = atMs === undefined ? track.box : predictBox(track, atMs);
   const inputs = [
     box.xmin,
     box.ymin,
@@ -96,11 +102,16 @@ export const placeTracks = ({
   tracks,
   frame,
   fovDeg,
+  atMs,
 }: {
   tracks: readonly Track[];
   frame: Size;
   fovDeg: number;
+  /** The moment to place them at, from each track's filtered motion. */
+  atMs?: number;
 }): ScenePlacement[] => {
   const fPx = focalLengthPx(fovDeg, frame.width);
-  return tracks.map((track) => placeTrack(track, frame, fPx)).filter(isDefined);
+  return tracks
+    .map((track) => placeTrack(track, frame, fPx, atMs))
+    .filter(isDefined);
 };

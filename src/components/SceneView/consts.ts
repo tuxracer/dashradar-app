@@ -216,14 +216,6 @@ export const TWEEN_MS = 400;
  */
 export const STANDING_HOLD_MS = 500;
 
-/**
- * Time constant of the filter each new fix passes through, in ms. Range comes
- * off a box's height, so a pixel of jitter on a distant box is meters of range,
- * and a detector answering many times a second would shake every glyph with it.
- * Short against the 1 s scan floor, where it passes a fix through almost whole.
- */
-export const FIX_SMOOTHING_MS = 300;
-
 /** Fade-in duration for a newly tracked glyph, in ms. */
 export const FADE_IN_MS = 250;
 

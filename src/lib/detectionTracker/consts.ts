@@ -1,4 +1,5 @@
 import randomColor from "randomcolor";
+import { DEFAULT_MOTION_CONFIG } from "@/lib/groundMotion";
 import type { TrackerConfig } from "./types";
 
 /**
@@ -62,12 +63,6 @@ export const TRUNCATION_MARGIN = 0.02;
 export const TRUNCATED_TRUST_MS = 500;
 
 /**
- * Shortest span a track's velocity is measured over. Under the 1 s scan floor,
- * so a phone still measures between consecutive sightings.
- */
-export const VELOCITY_BASELINE_MS = 400;
-
-/**
  * How much of a track's box a scan has to have read before coming back without
  * it counts against the track. Tune on-device.
  */
@@ -100,7 +95,7 @@ export const DEFAULT_TRACKER_CONFIG: TrackerConfig = {
   containmentScoreCeiling: CONTAINMENT_SCORE_CEILING,
   truncationMargin: TRUNCATION_MARGIN,
   truncatedTrustMs: TRUNCATED_TRUST_MS,
-  velocityBaselineMs: VELOCITY_BASELINE_MS,
+  motion: DEFAULT_MOTION_CONFIG,
   coveredShare: COVERED_SHARE,
   maxCoastMs: MAX_COAST_MS,
   scoreSmoothingAlpha: SCORE_SMOOTHING_ALPHA,

@@ -1,17 +1,5 @@
-import type { IdentifiedDetection, NormalizedBox } from "@/types";
-
-/**
- * Per-millisecond motion of a track's box, measured between its last two
- * sightings. Per elapsed time, never per result: scans arrive anywhere from
- * one to five seconds apart, so a per-result delta would predict a different
- * physical speed at every pacing rate.
- */
-export type BoxVelocity = {
-  centerX: number;
-  centerY: number;
-  width: number;
-  height: number;
-};
+import type { GroundMotion, MotionConfig } from "@/lib/groundMotion";
+import type { IdentifiedDetection } from "@/types";
 
 /** A detection tracked across frames, with anti-flicker bookkeeping. */
 export type Track = IdentifiedDetection & {
@@ -24,18 +12,17 @@ export type Track = IdentifiedDetection & {
    * track's identity alive but is no grounds for an alert.
    */
   strongAt: number;
-  /** When `box` was last taken from a detection, which prediction runs from. */
-  boxAt: number;
   /**
    * Whether `box` is only the part of the object one scan's square could see.
    * Such a box is the wrong size and in the wrong place, so it is matched more
    * loosely and replaced by the first whole one.
    */
   truncated: boolean;
-  /** Box motion, measured over at least `velocityBaselineMs`; zero until then. */
-  velocity: BoxVelocity;
-  /** The whole box and time the next velocity measurement runs from. */
-  velocityFrom: { box: NormalizedBox; at: number };
+  /**
+   * The object's filtered position and speed on the ground, which prediction
+   * runs from. `motion.at` is when `box` was last taken from a detection.
+   */
+  motion: GroundMotion;
   /**
    * Whether a scan that read where this track stands has failed to find it
    * since its last match. A scan of another part of the frame says nothing
@@ -87,12 +74,8 @@ export type TrackerConfig = {
    * this the cut-off box is better than a stale one.
    */
   truncatedTrustMs: number;
-  /**
-   * Shortest span a velocity is measured over. Box jitter divided by a 20 ms
-   * scan gap is not a speed, and extrapolating it through a coast throws the
-   * prediction off the object.
-   */
-  velocityBaselineMs: number;
+  /** Tuning of the filter each track's motion runs through. */
+  motion: MotionConfig;
   /**
    * Share of a track's box a scan's region must hold for a failure to find it
    * there to count as a miss. A vehicle cut off by the region's edge is one the

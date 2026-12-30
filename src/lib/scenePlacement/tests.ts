@@ -1,3 +1,4 @@
+import { DEFAULT_MOTION_CONFIG, startMotion } from "@/lib/groundMotion";
 import { describe, expect, it } from "vitest";
 import type { Size } from "@/lib/detection";
 import type { Track } from "@/lib/detectionTracker";
@@ -21,13 +22,12 @@ const track = (overrides: Partial<Track> = {}): Track => ({
   box: { xmin: 0.45, ymin: 0.4, xmax: 0.55, ymax: 0.5 },
   lastSeenAt: 0,
   strongAt: 0,
-  boxAt: 0,
   truncated: false,
-  velocityFrom: {
-    box: { xmin: 0.45, ymin: 0.4, xmax: 0.55, ymax: 0.5 },
-    at: 0,
-  },
-  velocity: { centerX: 0, centerY: 0, width: 0, height: 0 },
+  motion: startMotion(
+    { xmin: 0.45, ymin: 0.4, xmax: 0.55, ymax: 0.5 },
+    0,
+    DEFAULT_MOTION_CONFIG,
+  ),
   missed: false,
   ...overrides,
 });
@@ -179,6 +179,23 @@ describe("placeTrack", () => {
       Math.hypot(placement.xM, placement.zM),
     );
     expect(placement.rangeM).toBeGreaterThan(placement.zM);
+  });
+});
+
+describe("placing from filtered motion", () => {
+  it("places a track where its motion has it, not where its raw box was", () => {
+    const steady = { xmin: 0.45, ymin: 0.4, xmax: 0.55, ymax: 0.5 };
+    // One scan's box comes back half as tall, which read raw is twice as far.
+    const misread = { ...steady, ymax: 0.45 };
+    const held = track({
+      box: misread,
+      motion: startMotion(steady, 0, DEFAULT_MOTION_CONFIG),
+    });
+    const raw = placeTrack(held, frame, F_PX);
+    const filtered = placeTrack(held, frame, F_PX, 0);
+    const truth = placeTrack(track({ box: steady }), frame, F_PX);
+    expect(filtered?.zM).toBeCloseTo(truth?.zM ?? 0);
+    expect(raw?.zM).toBeCloseTo(2 * (truth?.zM ?? 0));
   });
 });
 
