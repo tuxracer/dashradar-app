@@ -125,6 +125,8 @@ export const DeveloperScreen = ({
     toggleSaveDetections,
     tapToSaveFrame,
     toggleTapToSaveFrame,
+    tapSaveUnasked,
+    toggleTapSaveUnasked,
     roboflowUpload,
     toggleRoboflowUpload,
     roboflowProject,
@@ -290,6 +292,23 @@ export const DeveloperScreen = ({
         />
       ),
     },
+    ...(tapToSaveFrame
+      ? [
+          {
+            key: "tapSaveUnasked",
+            row: (
+              <div className="animate-rise-in motion-reduce:animate-none">
+                <ToggleRow
+                  label="Save taps without asking"
+                  description="Keeps a tapped frame without the Voting question."
+                  on={tapSaveUnasked}
+                  onToggle={toggleTapSaveUnasked}
+                />
+              </div>
+            ),
+          },
+        ]
+      : []),
     {
       key: "roboflowUpload",
       row: (

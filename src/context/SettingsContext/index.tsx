@@ -65,6 +65,7 @@ export const SettingsProvider = ({ children }: SettingsProviderProps) => {
       toggleConsoleDiagnostics: () => store.toggle("consoleDiagnostics"),
       toggleSaveDetections: () => store.toggle("saveDetections"),
       toggleTapToSaveFrame: () => store.toggle("tapToSaveFrame"),
+      toggleTapSaveUnasked: () => store.toggle("tapSaveUnasked"),
       toggleRoboflowUpload: () => store.toggle("roboflowUpload"),
       toggleVoting: () => store.toggle("voting"),
       setRoboflowProject: store.setRoboflowProject,

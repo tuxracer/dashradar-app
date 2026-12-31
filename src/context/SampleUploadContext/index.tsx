@@ -85,8 +85,13 @@ export const SampleUploadProvider = ({
   children,
   createUploader = createDefaultUploader,
 }: SampleUploadProviderProps) => {
-  const { roboflowUpload, roboflowProject, roboflowApiKey, voting } =
-    useSettings();
+  const {
+    roboflowUpload,
+    roboflowProject,
+    roboflowApiKey,
+    voting,
+    tapSaveUnasked,
+  } = useSettings();
   const [uploader] = useState(createUploader);
   const snapshot = useSyncExternalStore(
     uploader.subscribe,
@@ -120,8 +125,8 @@ export const SampleUploadProvider = ({
   }, [uploader, target]);
 
   useEffect(() => {
-    uploader.setAsking(voting);
-  }, [uploader, voting]);
+    uploader.setAsking(voting && !tapSaveUnasked);
+  }, [uploader, voting, tapSaveUnasked]);
 
   // A connection coming back is the one event that says a retry is worth it.
   useEffect(() => {

@@ -59,6 +59,7 @@ export const DEVELOPER_GROUPS: readonly {
     keys: [
       "saveDetections",
       "tapToSaveFrame",
+      "tapSaveUnasked",
       "roboflowUpload",
       "voting",
       "roboflowTarget",

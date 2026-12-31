@@ -131,6 +131,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "tapSaveUnasked",
+    toggle: "toggleTapSaveUnasked",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "saveDetections",
     toggle: "toggleSaveDetections",
     fresh: false,
@@ -230,6 +236,7 @@ describe("SettingsContext", () => {
       consoleDiagnostics: false,
       saveDetections: false,
       tapToSaveFrame: false,
+      tapSaveUnasked: false,
       roboflowUpload: false,
       voting: false,
       roboflowProject: "",

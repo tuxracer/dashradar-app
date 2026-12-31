@@ -163,6 +163,7 @@ export const createSettingsStore = (): SettingsStore => {
           consoleDiagnostics: stored.consoleDiagnostics,
           saveDetections: stored.saveDetections,
           tapToSaveFrame: stored.tapToSaveFrame,
+          tapSaveUnasked: stored.tapSaveUnasked,
           roboflowUpload: stored.roboflowUpload,
           voting: stored.voting,
           roboflowProject: stored.roboflowProject,

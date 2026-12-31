@@ -171,6 +171,11 @@ export type Settings = {
    */
   tapToSaveFrame: boolean;
   /**
+   * Whether a frame saved by a tap skips the Voting question and is kept for
+   * its boxes to be drawn, as it is with Voting off.
+   */
+  tapSaveUnasked: boolean;
+  /**
    * Whether saved frames go to a Roboflow project instead of the downloads
    * folder. Gated: it is the one path that sends camera frames off the device.
    */
@@ -237,6 +242,7 @@ export type DeveloperOptions = Pick<
   | "consoleDiagnostics"
   | "saveDetections"
   | "tapToSaveFrame"
+  | "tapSaveUnasked"
   | "roboflowUpload"
   | "voting"
   | "roboflowProject"
@@ -350,6 +356,7 @@ const FIELD_VALIDATORS: {
   consoleDiagnostics: isBoolean,
   saveDetections: isBoolean,
   tapToSaveFrame: isBoolean,
+  tapSaveUnasked: isBoolean,
   roboflowUpload: isBoolean,
   voting: isBoolean,
   roboflowProject: isString,
