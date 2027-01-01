@@ -32,6 +32,8 @@ type RadarDetectorScreenProps = {
   direction?: ContactDirection;
   /** Per-frame diagnostics, polled for the idle heartbeat. None, no heartbeat. */
   getDebug?: () => DebugSnapshot;
+  /** Whether something sits along the bottom of the glass to keep clear of. */
+  footerReserved?: boolean;
 };
 
 /** Bracket color: the loop's, or dim amber while there is nothing to hold. */
@@ -113,6 +115,7 @@ export const RadarDetectorScreen = ({
   detectedLabel,
   direction,
   getDebug,
+  footerReserved,
 }: RadarDetectorScreenProps) => {
   const confidenceRef = useRef(confidence);
   const contactRef = useRef(contact);
@@ -331,7 +334,9 @@ export const RadarDetectorScreen = ({
       data-direction="ahead"
       data-starting={initializing === true}
       data-faint={faint === true}
-      className="group absolute inset-0 flex flex-col bg-surface pb-[3vh] pt-16 [--pos:50%] data-[direction=left]:[--pos:10%] data-[direction=right]:[--pos:90%]"
+      className={`group absolute inset-0 flex flex-col bg-surface pt-16 [--pos:50%] data-[direction=left]:[--pos:10%] data-[direction=right]:[--pos:90%] ${
+        footerReserved ? "pb-24" : "pb-[3vh]"
+      }`}
     >
       <div className="relative min-h-0 flex-1">
         {/* Idle, the minimums hold the brackets open across the glass. A
@@ -380,7 +385,9 @@ export const RadarDetectorScreen = ({
       {rawConfidence !== undefined && (
         <span
           data-testid="raw-score"
-          className="absolute bottom-3 left-4 text-lg font-semibold tabular-nums text-white/70"
+          className={`absolute left-4 text-lg font-semibold tabular-nums text-white/70 ${
+            footerReserved ? "bottom-24" : "bottom-3"
+          }`}
         >
           {rawConfidence.toFixed(RAW_CONFIDENCE_DECIMALS)}
         </span>

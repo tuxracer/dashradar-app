@@ -195,7 +195,7 @@ export type Settings = {
   voting: boolean;
   /**
    * How many frames rated right the developer is out to collect, shown as a
-   * progress pill in the status bar. Zero is off.
+   * progress bar along the bottom of the glass. Zero is off.
    */
   collectionGoal: number;
   /**

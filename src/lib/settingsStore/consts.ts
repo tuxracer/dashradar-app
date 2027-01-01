@@ -40,8 +40,8 @@ export const RECORDING_MAX_VIDEOS_OPTIONS = [2, 3, 5, 10] as const;
 export const RECORDING_MAX_VIDEOS_DEFAULT = 5;
 
 /**
- * The largest collection goal that can be set. Four digits is what the
- * status-bar pill has room for.
+ * The largest collection goal that can be set. Four digits is what the bar
+ * on the glass has room for.
  */
 export const COLLECTION_GOAL_MAX = 9_999;
 

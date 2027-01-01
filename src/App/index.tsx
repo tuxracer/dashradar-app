@@ -6,7 +6,7 @@ import {
   shouldShowCameraPrompt,
 } from "@/components/CameraPermissionScreen";
 import { CameraPreview } from "@/components/CameraPreview";
-import { CollectionGoalIndicator } from "@/components/CollectionGoalIndicator";
+import { CollectionGoalBar } from "@/components/CollectionGoalBar";
 import { CameraView } from "@/components/CameraView";
 import { DebugOverlay } from "@/components/DebugOverlay";
 import { DetectionView } from "@/components/DetectionView";
@@ -392,7 +392,11 @@ const RadarScreen = () => {
           detectedLabel={hud?.top?.label}
           direction={hud?.top ? contactDirection(hud.top.box) : undefined}
           getDebug={getDebugSnapshot}
+          footerReserved={collectionGoal > 0}
         />
+      )}
+      {collectionGoal > 0 && (
+        <CollectionGoalBar count={collectionCount} goal={collectionGoal} />
       )}
 
       {/* Never in the detection view, where the full feed is already on screen
@@ -417,8 +421,7 @@ const RadarScreen = () => {
           remotePaired ||
           roundTripIndicator ||
           scanIntervalIndicator ||
-          resolutionIndicator ||
-          collectionGoal > 0 ? (
+          resolutionIndicator ? (
             <span className="flex items-center gap-2">
               {source && <VideoFileIndicator onClear={clearVideoFile} />}
               <RecordingIndicator
@@ -439,12 +442,6 @@ const RadarScreen = () => {
                 <ScanIntervalIndicator getDebug={getDebugSnapshot} />
               )}
               {resolutionIndicator && <ResolutionIndicator size={videoSize} />}
-              {collectionGoal > 0 && (
-                <CollectionGoalIndicator
-                  count={collectionCount}
-                  goal={collectionGoal}
-                />
-              )}
             </span>
           ) : undefined
         }
