@@ -3,6 +3,9 @@ import type { ViewMode } from "@/context/SettingsContext";
 /** Confirmation prompt shown before the Reset app data row wipes the install. */
 export const RESET_CONFIRM_MESSAGE = "Erase all app data and reload?";
 
+/** Confirmation prompt shown before the collection count is zeroed. */
+export const RESTART_COLLECTION_MESSAGE = "Start the count over from zero?";
+
 /** Segments of the HUD mode row's picker, in display order. */
 export const VIEW_MODE_OPTIONS: readonly {
   mode: ViewMode;
@@ -64,6 +67,7 @@ export const DEVELOPER_GROUPS: readonly {
       "roboflowUpload",
       "voting",
       "roboflowTarget",
+      "collectionGoal",
     ],
   },
   {

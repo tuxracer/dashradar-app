@@ -246,6 +246,8 @@ describe("SettingsContext", () => {
       tapSaveUnasked: false,
       roboflowUpload: false,
       voting: false,
+      collectionGoal: 0,
+      collectionCount: 0,
       roboflowProject: "",
       roboflowApiKey: "",
       profileOperations: false,

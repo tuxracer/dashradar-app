@@ -19,6 +19,7 @@ import type {
 } from "./types";
 import {
   isPersistedSettings,
+  snapCollection,
   snapConfidence,
   snapRecordingMaxVideos,
   snapRecordingMinutes,
@@ -88,6 +89,8 @@ export const loadSettings = (): Settings => {
       sceneFov: snapSceneFov(merged.sceneFov),
       recordingMinutes: snapRecordingMinutes(merged.recordingMinutes),
       recordingMaxVideos: snapRecordingMaxVideos(merged.recordingMaxVideos),
+      collectionGoal: snapCollection(merged.collectionGoal),
+      collectionCount: snapCollection(merged.collectionCount),
     };
     // Each migration runs for blobs older than the version that introduced
     // it, so a later one never re-runs an earlier one over choices made since.
@@ -167,6 +170,8 @@ export const createSettingsStore = (): SettingsStore => {
           tapSaveUnasked: stored.tapSaveUnasked,
           roboflowUpload: stored.roboflowUpload,
           voting: stored.voting,
+          collectionGoal: stored.collectionGoal,
+          collectionCount: stored.collectionCount,
           roboflowProject: stored.roboflowProject,
           roboflowApiKey: stored.roboflowApiKey,
           profileOperations: stored.profileOperations,
@@ -236,6 +241,17 @@ export const createSettingsStore = (): SettingsStore => {
     },
     setRoboflowApiKey: (apiKey) => {
       update({ roboflowApiKey: apiKey });
+    },
+    setCollectionGoal: (goal) => {
+      update({ collectionGoal: snapCollection(goal) });
+    },
+    addCollected: (frames) => {
+      update({
+        collectionCount: snapCollection(stored.collectionCount + frames),
+      });
+    },
+    restartCollection: () => {
+      update({ collectionCount: 0 });
     },
     commitModelIds: (ids) => {
       const wrote = writeSettings({ ...persisted(), modelIds: ids });

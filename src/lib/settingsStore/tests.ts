@@ -276,3 +276,53 @@ describe("snapRecordingMaxVideos", () => {
     expect(RECORDING_MAX_VIDEOS_OPTIONS).toContain(snapRecordingMaxVideos(NaN));
   });
 });
+
+describe("collection goal", () => {
+  it("counts up under a goal and starts over on a restart", () => {
+    const store = mountStore({ developerOptions: true });
+    store.setCollectionGoal(200);
+    store.addCollected(2);
+    store.addCollected(1);
+    expect(store.getSnapshot().collectionCount).toBe(3);
+    // Survives a relaunch: a goal is collected over several drives.
+    expect(createSettingsStore().getSnapshot().collectionCount).toBe(3);
+    store.restartCollection();
+    expect(store.getSnapshot().collectionCount).toBe(0);
+    expect(store.getSnapshot().collectionGoal).toBe(200);
+  });
+
+  it("keeps the count when the goal is changed or cleared", () => {
+    const store = mountStore({ developerOptions: true });
+    store.setCollectionGoal(200);
+    store.addCollected(40);
+    store.setCollectionGoal(0);
+    store.setCollectionGoal(250);
+    expect(store.getSnapshot().collectionCount).toBe(40);
+  });
+
+  it("reports no goal while developer options are off", () => {
+    const store = mountStore({
+      developerOptions: false,
+      collectionGoal: 200,
+      collectionCount: 40,
+    });
+    expect(store.getSnapshot().collectionGoal).toBe(0);
+    expect(store.getSnapshot().collectionCount).toBe(0);
+  });
+
+  // NaN is stored as null, which fails validation and resets every setting.
+  it("never stores a goal that is not a number", () => {
+    const store = mountStore({ developerOptions: true, radarAudio: false });
+    store.setCollectionGoal(NaN);
+    expect(store.getSnapshot().collectionGoal).toBe(0);
+    expect(createSettingsStore().getSnapshot().radarAudio).toBe(false);
+  });
+
+  it("snaps a goal to a whole number from zero up", () => {
+    const store = mountStore({ developerOptions: true });
+    store.setCollectionGoal(-5);
+    expect(store.getSnapshot().collectionGoal).toBe(0);
+    store.setCollectionGoal(12.6);
+    expect(store.getSnapshot().collectionGoal).toBe(13);
+  });
+});

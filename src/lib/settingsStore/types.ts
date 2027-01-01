@@ -14,6 +14,7 @@ import {
   SCENE_FOV_DEG_MIN,
 } from "@/lib/scenePlacement";
 import {
+  COLLECTION_GOAL_MAX,
   CONFIDENCE_LEVELS,
   RECORDING_MAX_VIDEOS_DEFAULT,
   RECORDING_MAX_VIDEOS_OPTIONS,
@@ -192,6 +193,16 @@ export type Settings = {
    * Save detections, and asks nothing until the upload is set up.
    */
   voting: boolean;
+  /**
+   * How many frames rated right the developer is out to collect, shown as a
+   * progress pill in the status bar. Zero is off.
+   */
+  collectionGoal: number;
+  /**
+   * Frames that reached Roboflow rated right while a goal was set. Kept until
+   * the count is restarted by hand, so a goal can be changed mid-collection.
+   */
+  collectionCount: number;
   /** The Roboflow project frames upload to, as "workspace/project". */
   roboflowProject: string;
   /**
@@ -252,6 +263,8 @@ export type DeveloperOptions = Pick<
   | "tapSaveUnasked"
   | "roboflowUpload"
   | "voting"
+  | "collectionGoal"
+  | "collectionCount"
   | "roboflowProject"
   | "roboflowApiKey"
   | "profileOperations"
@@ -311,6 +324,12 @@ export type SettingsStore = {
   setRecordingMaxVideos: (count: number) => void;
   setRoboflowProject: (project: string) => void;
   setRoboflowApiKey: (apiKey: string) => void;
+  /** Sets the collection goal, snapped to a whole number in range. Zero is off. */
+  setCollectionGoal: (goal: number) => void;
+  /** Adds frames that landed rated right to the collection count. */
+  addCollected: (frames: number) => void;
+  /** Starts the collection count over from zero. */
+  restartCollection: () => void;
   /**
    * Writes a model selection straight to localStorage and reports whether it
    * landed. Synchronous because the caller reloads on the next line: a false
@@ -367,6 +386,8 @@ const FIELD_VALIDATORS: {
   tapSaveUnasked: isBoolean,
   roboflowUpload: isBoolean,
   voting: isBoolean,
+  collectionGoal: isNumber,
+  collectionCount: isNumber,
   roboflowProject: isString,
   roboflowApiKey: isString,
   profileOperations: isBoolean,
@@ -413,6 +434,16 @@ export const snapSceneFov = (value: number): number => {
     max: SCENE_FOV_DEG_MAX,
   });
 };
+
+/**
+ * Snaps a collection goal or count to a whole number from zero up. A
+ * non-finite input resolves to zero: it would be stored as null, which
+ * rejects the whole settings blob on the next load.
+ */
+export const snapCollection = (value: number): number =>
+  Number.isFinite(value)
+    ? clamp(Math.round(value), { min: 0, max: COLLECTION_GOAL_MAX })
+    : 0;
 
 const snapToOption = (
   value: number,

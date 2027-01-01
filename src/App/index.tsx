@@ -6,6 +6,7 @@ import {
   shouldShowCameraPrompt,
 } from "@/components/CameraPermissionScreen";
 import { CameraPreview } from "@/components/CameraPreview";
+import { CollectionGoalIndicator } from "@/components/CollectionGoalIndicator";
 import { CameraView } from "@/components/CameraView";
 import { DebugOverlay } from "@/components/DebugOverlay";
 import { DetectionView } from "@/components/DetectionView";
@@ -112,6 +113,8 @@ const RadarScreen = () => {
     sweepScan,
     openRecording,
     openRemote,
+    collectionGoal,
+    collectionCount,
   } = useSettings();
   // The one view that puts the feed itself on the glass.
   const feedShown = viewMode === "detection";
@@ -414,7 +417,8 @@ const RadarScreen = () => {
           remotePaired ||
           roundTripIndicator ||
           scanIntervalIndicator ||
-          resolutionIndicator ? (
+          resolutionIndicator ||
+          collectionGoal > 0 ? (
             <span className="flex items-center gap-2">
               {source && <VideoFileIndicator onClear={clearVideoFile} />}
               <RecordingIndicator
@@ -435,6 +439,12 @@ const RadarScreen = () => {
                 <ScanIntervalIndicator getDebug={getDebugSnapshot} />
               )}
               {resolutionIndicator && <ResolutionIndicator size={videoSize} />}
+              {collectionGoal > 0 && (
+                <CollectionGoalIndicator
+                  count={collectionCount}
+                  goal={collectionGoal}
+                />
+              )}
             </span>
           ) : undefined
         }

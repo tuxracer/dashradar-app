@@ -14,6 +14,7 @@ export type {
 export {
   isPersistedSettings,
   isViewMode,
+  snapCollection,
   snapConfidence,
   snapRecordingMaxVideos,
   snapRecordingMinutes,
@@ -66,6 +67,12 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleVoting: () => void;
   setRoboflowProject: (project: string) => void;
   setRoboflowApiKey: (apiKey: string) => void;
+  /** Sets how many frames rated right are being collected. Zero is off. */
+  setCollectionGoal: (goal: number) => void;
+  /** Adds frames that landed rated right to the collection count. */
+  addCollected: (frames: number) => void;
+  /** Starts the collection count over from zero. */
+  restartCollection: () => void;
   toggleProfileOperations: () => void;
   toggleCameraPreview: () => void;
   toggleRawConfidence: () => void;

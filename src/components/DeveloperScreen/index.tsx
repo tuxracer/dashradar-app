@@ -14,6 +14,7 @@ import { DEVELOPER_OPTIONS_OFF } from "@/lib/settingsStore";
 import {
   DEVELOPER_GROUPS,
   RESET_CONFIRM_MESSAGE,
+  RESTART_COLLECTION_MESSAGE,
   ROW_ENTER_STAGGER_MS,
   UNGROUPED_TITLE,
   VIEW_MODE_OPTIONS,
@@ -56,6 +57,12 @@ const uploadStatus = (upload: SampleUploadContextValue | undefined): string => {
   }
   return `${upload.uploaded} uploaded since launch.`;
 };
+
+/** Where the collection stands, as one line under the goal. */
+const collectionStatus = (count: number, goal: number): string =>
+  count >= goal
+    ? `${count} of ${goal} collected, goal reached.`
+    : `${count} of ${goal} collected, ${goal - count} to go.`;
 
 const TEXT_FIELD_CLASS =
   "h-14 w-full rounded-xl border border-white/25 bg-transparent px-4 text-base font-medium text-white/90 placeholder:text-white/30 focus:border-hud-amber focus:outline-none";
@@ -137,6 +144,10 @@ export const DeveloperScreen = ({
     setRoboflowApiKey,
     profileOperations,
     toggleProfileOperations,
+    collectionGoal,
+    collectionCount,
+    setCollectionGoal,
+    restartCollection,
   } = useSettings();
   const upload = useSampleUpload();
   const { source, setVideoFile, clearVideoFile } = useVideoSource();
@@ -384,6 +395,59 @@ export const DeveloperScreen = ({
           on={voting}
           onToggle={toggleVoting}
         />
+      ),
+    },
+    {
+      key: "collectionGoal",
+      row: (
+        <div className="flex flex-col gap-3 py-4">
+          <label className="flex min-h-14 items-center justify-between gap-6">
+            <span className="flex flex-col gap-1">
+              <span className="text-lg font-semibold tracking-[0.06em] text-white/90">
+                Collection goal
+              </span>
+              <span className="text-sm font-medium text-white/45">
+                {collectionGoal > 0 && !upload?.active
+                  ? "Counts nothing until Upload to Roboflow is set up."
+                  : "Counts detections marked right toward a target."}
+              </span>
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              data-testid="collection-goal-input"
+              value={collectionGoal > 0 ? collectionGoal : ""}
+              onChange={(event) =>
+                setCollectionGoal(Number(event.target.value.replace(/\D/g, "")))
+              }
+              placeholder="OFF"
+              className="h-14 w-28 shrink-0 rounded-xl border border-white/25 bg-transparent px-4 text-center text-lg font-semibold tabular-nums text-white/90 placeholder:text-white/30 focus:border-hud-amber focus:outline-none"
+            />
+          </label>
+          {collectionGoal > 0 && (
+            <div className="flex animate-rise-in items-center justify-between gap-6 motion-reduce:animate-none">
+              <span
+                data-testid="collection-status"
+                className="text-base font-semibold tabular-nums tracking-[0.06em] text-white/70"
+              >
+                {collectionStatus(collectionCount, collectionGoal)}
+              </span>
+              <button
+                type="button"
+                disabled={collectionCount === 0}
+                onClick={() => {
+                  if (window.confirm(RESTART_COLLECTION_MESSAGE)) {
+                    restartCollection();
+                  }
+                }}
+                className="min-h-12 shrink-0 rounded-lg border border-white/25 px-4 text-sm font-semibold tracking-[0.06em] text-white/90 disabled:opacity-30"
+              >
+                RESTART
+              </button>
+            </div>
+          )}
+        </div>
       ),
     },
     {

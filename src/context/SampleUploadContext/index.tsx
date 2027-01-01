@@ -91,6 +91,8 @@ export const SampleUploadProvider = ({
     roboflowApiKey,
     voting,
     tapSaveUnasked,
+    collectionGoal,
+    addCollected,
   } = useSettings();
   const [uploader] = useState(createUploader);
   const snapshot = useSyncExternalStore(
@@ -116,6 +118,24 @@ export const SampleUploadProvider = ({
       }),
     [roboflowProject, roboflowApiKey],
   );
+
+  // Counted as a frame lands and not as it is answered, so the count is what
+  // Roboflow holds. Ahead of the target effect, whose drain can land a frame
+  // an earlier launch left in the queue.
+  const collecting = collectionGoal > 0;
+  useEffect(() => {
+    if (!collecting) {
+      return;
+    }
+    let seen = uploader.getSnapshot().landed.correct;
+    return uploader.subscribe(() => {
+      const landed = uploader.getSnapshot().landed.correct;
+      if (landed > seen) {
+        addCollected(landed - seen);
+      }
+      seen = landed;
+    });
+  }, [uploader, collecting, addCollected]);
 
   useEffect(() => {
     uploader.setTarget(target);

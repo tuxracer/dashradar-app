@@ -40,6 +40,12 @@ export const RECORDING_MAX_VIDEOS_OPTIONS = [2, 3, 5, 10] as const;
 export const RECORDING_MAX_VIDEOS_DEFAULT = 5;
 
 /**
+ * The largest collection goal that can be set. Four digits is what the
+ * status-bar pill has room for.
+ */
+export const COLLECTION_GOAL_MAX = 9_999;
+
+/**
  * What the developer options report while the master switch is off: nothing extra
  * on the glass, every safeguard in place, and the scan sweeping the whole frame. The confidence floor is
  * CONFIDENCE_THRESHOLD itself rather than a copy, so the state every driver runs
@@ -73,6 +79,8 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   tapSaveUnasked: false,
   roboflowUpload: false,
   voting: false,
+  collectionGoal: 0,
+  collectionCount: 0,
   roboflowProject: "",
   roboflowApiKey: "",
   profileOperations: false,
