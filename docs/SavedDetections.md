@@ -28,6 +28,20 @@ found and did not, switch on **Tap to save frame**: a tap anywhere on the
 screen downloads the frame in view. Taps on a control, such as the settings
 gear, still go to the control.
 
+A tap depends on you seeing the vehicle. **Save rejected looks** covers the
+case where the detector half saw it. A weak sighting earns a second look, a
+closer scan of that spot, and a look that finds nothing strong enough to alert
+on is normally thrown away. With the option on, that look is saved. It is
+either a patrol vehicle the look missed or a lookalike seen up close, and both
+are worth having in a training set.
+
+These files end in `-rejected-zoomed.jpg` and carry `dashradar:Trigger` set to
+`rejected`. Their boxes are whatever the look did see, all of it under the
+threshold, so treat them as a suggestion and not a label. Uploaded to Roboflow
+they go up with no label and no thumbs up or down question, and wait in the
+upload log to be rated. They are spaced apart the same way detections are, on
+a clock of their own.
+
 Amber rings spread across the screen from the tap, like a drop in water, and a
 large check with SAVED shows in the middle for about a second, so the result
 can be read in a glance. A red X with NO FRAME, and no rings, means there was

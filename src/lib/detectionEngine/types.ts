@@ -195,6 +195,8 @@ export type EngineSettings = {
   includeContact: boolean;
   /** Hand each frame a detection lands on to the detection saver. */
   saveDetections: boolean;
+  /** Hand it each second look that found nothing strong enough to alert on. */
+  saveRejectedLooks: boolean;
   /** Apply the pacing floor and rest; false is the debug-only escape hatch. */
   throttled: boolean;
   /**

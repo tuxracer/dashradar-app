@@ -1203,23 +1203,33 @@ export const createRoboflowUploader = ({
     void drain();
   };
 
+  /**
+   * Queues a frame for upload. With no verdict it goes up unlabeled, to be
+   * rated later from the log: its boxes ride along as the label a thumbs up
+   * would give it.
+   */
   const queueSaved = async (
     { capture, image, name }: SavedCapture,
-    verdict: Verdict,
+    verdict?: Verdict,
   ) => {
-    const tags = [ROBOFLOW_SOURCE_TAG, capture.trigger, verdict];
+    const tags = [
+      ROBOFLOW_SOURCE_TAG,
+      capture.trigger,
+      ...(verdict ? [verdict] : []),
+    ];
     // A frame that cannot be cropped still uploads, whole and unlabeled: its
     // boxes have no square to be placed in, and the tag carries the verdict.
     const square = await crop(image, capture.center, capture.side).catch(
       () => undefined,
     );
-    const annotation = square
-      ? buildVocAnnotation(
-          name,
-          square,
-          verdict === "correct" ? capture.detections : [],
-        )
-      : undefined;
+    const annotation =
+      square && verdict
+        ? buildVocAnnotation(
+            name,
+            square,
+            verdict === "correct" ? capture.detections : [],
+          )
+        : undefined;
     await enqueue({
       id: name,
       image: square?.image ?? image,
@@ -1431,6 +1441,12 @@ export const createRoboflowUploader = ({
       const byHand = saved.capture.trigger === "manual";
       if (byHand && !asking) {
         void holdSaved(saved);
+        return true;
+      }
+      // Not a question for the glass: a driver would be asked about every
+      // lookalike the detector had already turned down.
+      if (saved.capture.trigger === "rejected") {
+        void queueSaved(saved);
         return true;
       }
       // A detection is sent with a verdict or not at all, whatever the glass

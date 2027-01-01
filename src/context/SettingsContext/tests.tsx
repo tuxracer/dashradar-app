@@ -143,6 +143,12 @@ const TOGGLES: ReadonlyArray<{
     developer: true,
   },
   {
+    key: "saveRejectedLooks",
+    toggle: "toggleSaveRejectedLooks",
+    fresh: false,
+    developer: true,
+  },
+  {
     key: "throttleInference",
     toggle: "toggleThrottleInference",
     fresh: true,
@@ -235,6 +241,7 @@ describe("SettingsContext", () => {
       rawConfidence: false,
       consoleDiagnostics: false,
       saveDetections: false,
+      saveRejectedLooks: false,
       tapToSaveFrame: false,
       tapSaveUnasked: false,
       roboflowUpload: false,

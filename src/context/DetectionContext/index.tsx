@@ -70,6 +70,7 @@ export const DetectionProvider = ({
     confidenceThreshold,
     consoleDiagnostics,
     saveDetections,
+    saveRejectedLooks,
     profileOperations,
     modelIds,
     settingsOpen,
@@ -159,6 +160,7 @@ export const DetectionProvider = ({
     engine.updateSettings({
       includeContact: detectionImage,
       saveDetections: savingDetections,
+      saveRejectedLooks,
       throttled: throttleInference,
       sceneGate: sceneChangeGate,
       sweep: sweepScan,
@@ -176,6 +178,7 @@ export const DetectionProvider = ({
     confidenceThreshold,
     consoleDiagnostics,
     savingDetections,
+    saveRejectedLooks,
   ]);
 
   // The settings panel is a same-page overlay, so nothing else reports it. The

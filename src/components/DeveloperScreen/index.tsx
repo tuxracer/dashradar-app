@@ -123,6 +123,8 @@ export const DeveloperScreen = ({
     toggleConsoleDiagnostics,
     saveDetections,
     toggleSaveDetections,
+    saveRejectedLooks,
+    toggleSaveRejectedLooks,
     tapToSaveFrame,
     toggleTapToSaveFrame,
     tapSaveUnasked,
@@ -278,6 +280,17 @@ export const DeveloperScreen = ({
           description="Saves each detection's frame for training."
           on={saveDetections}
           onToggle={toggleSaveDetections}
+        />
+      ),
+    },
+    {
+      key: "saveRejectedLooks",
+      row: (
+        <ToggleRow
+          label="Save rejected looks"
+          description="Saves each second look that found nothing."
+          on={saveRejectedLooks}
+          onToggle={toggleSaveRejectedLooks}
         />
       ),
     },

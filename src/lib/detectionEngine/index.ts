@@ -50,6 +50,7 @@ import { processDetectionResult } from "@/lib/processDetectionResult";
 import {
   LOOK_CANDIDATE_FLOOR,
   initialPlannerState,
+  looksNext,
   observeScan,
   observeSkip,
   planView,
@@ -205,6 +206,7 @@ export const createDetectionEngine = ({
   const settings$ = new BehaviorSubject<EngineSettings>({
     includeContact: false,
     saveDetections: false,
+    saveRejectedLooks: false,
     throttled: true,
     sceneGate: true,
     sweep: false,
@@ -876,6 +878,26 @@ export const createDetectionEngine = ({
             detections: result.detections,
           });
         }
+        // A look nothing cleared the threshold in is a missed vehicle or a
+        // lookalike seen up close, and no alert would ever save either one.
+        if (
+          message.frame &&
+          frame?.view.kind === "look" &&
+          settings$.value.saveRejectedLooks &&
+          result.detections.length === 0
+        ) {
+          detectionSaver?.save({
+            trigger: "rejected",
+            image: message.frame,
+            center: frame.view.center,
+            side: frame.view.side,
+            confidenceThreshold: settings$.value.confidenceThreshold,
+            model: reportedModel,
+            // Whatever the look did see, however weak, so the boxes are there
+            // to keep if it turns out to be a patrol vehicle.
+            detections: enrichDetections(message.detections, 0, scanRegion),
+          });
+        }
         // Before the publish, so the cleanup does not depend on how the
         // publish's subscribers behave.
         releaseBitmap(result.discardedCrop);
@@ -998,12 +1020,18 @@ export const createDetectionEngine = ({
         secondLook,
         includeContact,
         saveDetections,
+        saveRejectedLooks,
         confidenceThreshold,
         sceneGate,
       } = settings$.value;
       // Asked for only on scans the saver could keep, so the frames between
-      // saves stay on the cheap pre-cropped path.
-      const includeFrame = saveDetections && (detectionSaver?.due() ?? false);
+      // saves stay on the cheap pre-cropped path. Whether a look comes back
+      // empty is not known yet, so every look the saver could keep asks.
+      const includeFrame =
+        (saveDetections && (detectionSaver?.due() ?? false)) ||
+        (saveRejectedLooks &&
+          looksNext(planner, { sweep, secondLook }) &&
+          (detectionSaver?.due("rejected") ?? false));
       // A cutout and a saved frame both need the picture the boxes map onto.
       const wholeFrame = includeContact || includeFrame;
       const viewFor = (source: Size) =>

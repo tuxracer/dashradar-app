@@ -58,6 +58,7 @@ export const DEVELOPER_GROUPS: readonly {
     title: "TRAINING DATA",
     keys: [
       "saveDetections",
+      "saveRejectedLooks",
       "tapToSaveFrame",
       "tapSaveUnasked",
       "roboflowUpload",

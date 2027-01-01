@@ -109,19 +109,35 @@ const lookView = ({ center, side }: Look): ScanView => ({
   side,
 });
 
+/** The look the next scan takes, if it is a look's turn. */
+const plannedLook = (
+  state: PlannerState,
+  { secondLook }: PlanOptions,
+): Look | undefined => {
+  if (!secondLook) {
+    return undefined;
+  }
+  return (
+    state.pending ??
+    (state.following?.lookNext ? state.following.look : undefined)
+  );
+};
+
+/** Whether the next scan is a second look. The frame's size cannot change it. */
+export const looksNext = (state: PlannerState, options: PlanOptions): boolean =>
+  plannedLook(state, options) !== undefined;
+
 /** The view the next scan reads. */
 export const planView = (
   state: PlannerState,
   frame: Size,
-  { sweep, secondLook }: PlanOptions,
+  options: PlanOptions,
 ): ScanView => {
-  if (secondLook && state.pending) {
-    return lookView(state.pending);
+  const look = plannedLook(state, options);
+  if (look) {
+    return lookView(look);
   }
-  if (secondLook && state.following?.lookNext) {
-    return lookView(state.following.look);
-  }
-  return sweep ? sweepView(state.turn, frame) : centeredView();
+  return options.sweep ? sweepView(state.turn, frame) : centeredView();
 };
 
 /**

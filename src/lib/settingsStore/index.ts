@@ -162,6 +162,7 @@ export const createSettingsStore = (): SettingsStore => {
           rawConfidence: stored.rawConfidence,
           consoleDiagnostics: stored.consoleDiagnostics,
           saveDetections: stored.saveDetections,
+          saveRejectedLooks: stored.saveRejectedLooks,
           tapToSaveFrame: stored.tapToSaveFrame,
           tapSaveUnasked: stored.tapSaveUnasked,
           roboflowUpload: stored.roboflowUpload,

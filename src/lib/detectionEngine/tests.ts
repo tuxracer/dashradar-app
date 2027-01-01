@@ -124,6 +124,7 @@ const testEngine = ({
 const DEFAULT_ENGINE_SETTINGS: EngineSettings = {
   includeContact: false,
   saveDetections: false,
+  saveRejectedLooks: false,
   throttled: true,
   sceneGate: true,
   sweep: false,
@@ -1246,6 +1247,69 @@ describe("sweep", () => {
     const { worker } = await scanningSweep();
     await answer(worker, [{ label: "police", score: weak, box: distantBox }]);
     expect(detects(worker)[1].side).toBeUndefined();
+  });
+
+  /** Second looks on, with a saver whose clocks are always due. */
+  const scanningRejectedLooks = async (saveRejectedLooks: boolean) => {
+    const saver = {
+      due: () => true,
+      save: vi.fn<DetectionSaver["save"]>(),
+      saveNow: vi.fn<DetectionSaver["saveNow"]>(),
+    };
+    const engineBuilt = testEngine({ detectionSaver: saver });
+    engineBuilt.engine.updateSettings({
+      ...DEFAULT_ENGINE_SETTINGS,
+      sweep: true,
+      secondLook: true,
+      saveRejectedLooks,
+    });
+    engineBuilt.worker.emit({ type: "ready" });
+    engineBuilt.engine.setInputs({ video: fakeVideo(1920, 1080) });
+    await vi.advanceTimersByTimeAsync(0);
+    return { ...engineBuilt, saver };
+  };
+  const sighting = { label: "police", score: weak, box: distantBox };
+
+  it("saves a look that found nothing strong enough, with what it did see", async () => {
+    const { worker, saver } = await scanningRejectedLooks(true);
+    // The full view stays on the cheap capture: only a look can be rejected.
+    expect(detects(worker)[0].includeFrame).toBe(false);
+    await answer(worker, [sighting]);
+    expect(detects(worker)[1].includeFrame).toBe(true);
+    const frame = new Blob(["jpeg"]);
+    worker.emit({ type: "detections", detections: [sighting], timing, frame });
+    expect(saver.save).toHaveBeenCalledTimes(1);
+    expect(saver.save.mock.calls[0][0]).toMatchObject({
+      trigger: "rejected",
+      image: frame,
+      side: INPUT_SIZE,
+      detections: [{ label: "police", score: weak }],
+    });
+  });
+
+  it("does not save a look that confirmed its sighting as a rejected one", async () => {
+    const { worker, saver } = await scanningRejectedLooks(true);
+    await answer(worker, [sighting]);
+    worker.emit({
+      type: "detections",
+      detections: [{ ...sighting, score: 0.95 }],
+      timing,
+      frame: new Blob(["jpeg"]),
+    });
+    expect(saver.save).not.toHaveBeenCalled();
+  });
+
+  it("saves no rejected look while the option is off", async () => {
+    const { worker, saver } = await scanningRejectedLooks(false);
+    await answer(worker, [sighting]);
+    expect(detects(worker)[1].includeFrame).toBe(false);
+    worker.emit({
+      type: "detections",
+      detections: [sighting],
+      timing,
+      frame: new Blob(["jpeg"]),
+    });
+    expect(saver.save).not.toHaveBeenCalled();
   });
 
   it("scans each position once before trusting the gate with it", async () => {

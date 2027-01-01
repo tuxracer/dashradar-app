@@ -68,6 +68,7 @@ export const DEVELOPER_OPTIONS_OFF: DeveloperOptions = {
   rawConfidence: false,
   consoleDiagnostics: false,
   saveDetections: false,
+  saveRejectedLooks: false,
   tapToSaveFrame: false,
   tapSaveUnasked: false,
   roboflowUpload: false,

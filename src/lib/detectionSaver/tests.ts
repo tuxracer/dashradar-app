@@ -190,6 +190,31 @@ describe("createDetectionSaver", () => {
     expect(due()).toBe(true);
   });
 
+  it("saves a rejected look with nothing detected in it, named for what it is", async () => {
+    const { save, download } = saver();
+    save({ ...capture([]), trigger: "rejected", side: 512 });
+    await vi.waitFor(() => {
+      expect(download).toHaveBeenCalledTimes(1);
+    });
+    expect(download.mock.calls[0][1]).toMatch(/-rejected-zoomed\.jpg$/);
+  });
+
+  it("spaces rejected looks apart without holding back a detection", async () => {
+    const { save, due, download } = saver();
+    const rejected = { ...capture([]), trigger: "rejected" as const };
+    save(rejected);
+    expect(due("rejected")).toBe(false);
+    // A second one inside the interval is dropped, and a detection is not.
+    save(rejected);
+    expect(due()).toBe(true);
+    save(capture());
+    await vi.waitFor(() => {
+      expect(download).toHaveBeenCalledTimes(2);
+    });
+    vi.advanceTimersByTime(DETECTION_SAVE_MIN_INTERVAL_MS);
+    expect(due("rejected")).toBe(true);
+  });
+
   it("neither saves nor starts the interval for a frame with no detections", async () => {
     const { save, due, download } = saver();
     save(capture([]));

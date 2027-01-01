@@ -166,6 +166,12 @@ export type Settings = {
    */
   saveDetections: boolean;
   /**
+   * Whether each second look that found nothing strong enough to alert on is
+   * saved, to collect the vehicles a look missed and the lookalikes it
+   * turned down. No alert saves either one.
+   */
+  saveRejectedLooks: boolean;
+  /**
    * Whether a tap anywhere on the glass downloads the frame in view, to collect
    * what the detector should have found and did not.
    */
@@ -241,6 +247,7 @@ export type DeveloperOptions = Pick<
   | "remoteVideo"
   | "consoleDiagnostics"
   | "saveDetections"
+  | "saveRejectedLooks"
   | "tapToSaveFrame"
   | "tapSaveUnasked"
   | "roboflowUpload"
@@ -355,6 +362,7 @@ const FIELD_VALIDATORS: {
   remoteVideo: isBoolean,
   consoleDiagnostics: isBoolean,
   saveDetections: isBoolean,
+  saveRejectedLooks: isBoolean,
   tapToSaveFrame: isBoolean,
   tapSaveUnasked: isBoolean,
   roboflowUpload: isBoolean,

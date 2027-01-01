@@ -10,7 +10,12 @@ import {
   XMP_NUMBER_DECIMALS,
   XMP_SEGMENT_HEADER,
 } from "./consts";
-import type { DetectionCapture, DetectionSaver, SavedCapture } from "./types";
+import type {
+  DetectionCapture,
+  DetectionSaver,
+  SavedCapture,
+  SpacedTrigger,
+} from "./types";
 
 export * from "./consts";
 export * from "./types";
@@ -19,9 +24,10 @@ const pad = (value: number, length = 2) => String(value).padStart(length, "0");
 
 /**
  * A saved image's name, from the local time it was taken, so names sort. A
- * frame saved by hand says so, since those are the ones to label from scratch,
- * and so does one a second look produced, since its detections were made on a
- * closer picture than the full view's. `part` tells apart the squares one
+ * frame saved by hand says so, since those are the ones to label from scratch.
+ * So does a look that was rejected, since nothing in it cleared the threshold,
+ * and so does any frame a second look produced, since its detections were made
+ * on a closer picture than the full view's. `part` tells apart the squares one
  * hand-saved frame was split into, which share an instant.
  */
 export const savedFileName = (
@@ -31,7 +37,7 @@ export const savedFileName = (
 ): string =>
   `${SAVED_FILE_PREFIX}-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}` +
   `-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}` +
-  `-${pad(at.getMilliseconds(), 3)}${capture.trigger === "manual" ? "-manual" : ""}` +
+  `-${pad(at.getMilliseconds(), 3)}${capture.trigger === "detection" ? "" : `-${capture.trigger}`}` +
   `${capture.side === undefined ? "" : "-zoomed"}${part === undefined ? "" : `-${part}`}.jpg`;
 
 /**
@@ -209,10 +215,14 @@ export const createDetectionSaver = ({
    */
   upload?: (saved: SavedCapture) => boolean;
 } = {}): DetectionSaver => {
-  let lastSavedAt: number | undefined;
-  const due = () =>
-    lastSavedAt === undefined ||
-    performance.now() - lastSavedAt >= DETECTION_SAVE_MIN_INTERVAL_MS;
+  const lastSavedAt = new Map<SpacedTrigger, number>();
+  const due = (trigger: SpacedTrigger = "detection") => {
+    const last = lastSavedAt.get(trigger);
+    return (
+      last === undefined ||
+      performance.now() - last >= DETECTION_SAVE_MIN_INTERVAL_MS
+    );
+  };
   const write = (capture: DetectionCapture) => {
     const at = new Date();
     const name = savedFileName(at, capture);
@@ -228,10 +238,15 @@ export const createDetectionSaver = ({
   return {
     due,
     save: (capture) => {
-      if (!due() || capture.detections.length === 0) {
+      const { trigger } = capture;
+      if (
+        trigger === "manual" ||
+        !due(trigger) ||
+        (trigger === "detection" && capture.detections.length === 0)
+      ) {
         return;
       }
-      lastSavedAt = performance.now();
+      lastSavedAt.set(trigger, performance.now());
       write(capture);
     },
     // Leaves the interval alone: a frame taken by hand is no reason to hold

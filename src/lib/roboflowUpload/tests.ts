@@ -30,7 +30,7 @@ const TARGET: RoboflowTarget = {
 
 const saved = (
   name: string,
-  trigger: "detection" | "manual" = "detection",
+  trigger: SavedCapture["capture"]["trigger"] = "detection",
 ): SavedCapture => ({
   name,
   image: new Blob(["jpeg"], { type: "image/jpeg" }),
@@ -365,6 +365,26 @@ describe("createRoboflowUploader", () => {
     for (const { url } of uploads) {
       expect(url.searchParams.getAll("tag")).toContain("correct");
     }
+  });
+
+  it("sends a rejected look unlabeled and unasked, and lets it be rated later", async () => {
+    const { uploader, calls } = harness(ok);
+    uploader.setTarget(TARGET);
+    uploader.accept(saved("r.jpg", "rejected"));
+    await settle();
+    // No question: the driver is not asked about what the detector turned down.
+    expect(uploader.getSnapshot().awaitingVerdict).toBe(0);
+    // And no annotation, so silence cannot label a patrol vehicle as nothing.
+    expect(calls.map(({ url }) => url.pathname)).toEqual(["/ws/proj/upload"]);
+    expect(calls[0].url.searchParams.getAll("tag")).toEqual([
+      "dashradar",
+      "rejected",
+    ]);
+    const [entry] = (await uploader.readLog(1)).entries;
+    expect(entry.rating).toBe("unrated");
+    expect(await uploader.rate(entry, "correct")).toBe("rated");
+    expect(calls.at(-1)?.url.pathname).toBe("/ws/proj/annotate/img1");
+    expect(String(calls.at(-1)?.init.body)).toContain("<object>");
   });
 
   it("asks again as soon as a question closes unanswered", async () => {
