@@ -18,3 +18,9 @@ export const RIPPLE_DELAYS_MS = [0, 180, 360] as const;
 
 /** Width of each ring's line, in CSS pixels, held constant as the ring grows. */
 export const RIPPLE_STROKE_PX = 3;
+
+/**
+ * Marks the element showing the picture the detector is reading, when a view
+ * puts one on the glass. While one is, only a tap on the picture itself saves.
+ */
+export const FEED_PICTURE_ATTRIBUTE = "data-feed-picture";

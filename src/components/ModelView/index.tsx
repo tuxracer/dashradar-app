@@ -229,7 +229,10 @@ export const ModelView = ({
         looksOnly ? "z-30 bg-surface" : ""
       } ${hidden ? "invisible" : ""}`}
     >
-      <div className="relative aspect-square w-[min(100cqw,100cqh)] overflow-hidden">
+      <div
+        data-feed-picture={looksOnly ? undefined : ""}
+        className="relative aspect-square w-[min(100cqw,100cqh)] overflow-hidden"
+      >
         <canvas
           ref={picture}
           width={INPUT_SIZE}

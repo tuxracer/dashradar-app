@@ -26,7 +26,9 @@ A few things decide what gets saved:
 Saved detections only cover what the detector found. For what it should have
 found and did not, switch on **Tap to save frame**: a tap anywhere on the
 screen downloads the frame in view. Taps on a control, such as the settings
-gear, still go to the control.
+gear, still go to the control. In a view that shows the picture the detector
+is reading (the detection view and the model view), only a tap on the picture
+itself saves, so a tap on the bars beside it does nothing.
 
 A tap depends on you seeing the vehicle. **Save rejected looks** covers the
 case where the detector half saw it. A weak sighting earns a second look, a

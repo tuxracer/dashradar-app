@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
 import { useDetection } from "@/context/DetectionContext";
 import { useSettings } from "@/context/SettingsContext";
+import { mapBoxToViewport } from "@/lib/detection";
 import {
   CAPTURE_NOTICE_MS,
+  FEED_PICTURE_ATTRIBUTE,
   INTERACTIVE_SELECTOR,
   RIPPLE_DELAYS_MS,
   RIPPLE_STROKE_PX,
@@ -83,11 +85,39 @@ export const CaptureNotice = ({
 
 type Notice = { id: number; saved: boolean; at: TapPoint };
 
+const WHOLE_PICTURE = { xmin: 0, ymin: 0, xmax: 1, ymax: 1 };
+
 /**
- * Developer option: a tap anywhere on the glass downloads the frame in view,
- * for collecting what the detector should have found. Listens on the window
- * rather than covering the screen with a target, so every control underneath
- * keeps working.
+ * Whether a tap missed the picture a view is showing. A video is fitted inside
+ * its element, so the bars beside it are the element but not the picture. With
+ * no picture on the glass there is nothing to miss.
+ */
+const missedPicture = ({ x, y }: TapPoint): boolean => {
+  const picture = document.querySelector(`[${FEED_PICTURE_ATTRIBUTE}]`);
+  if (!picture) {
+    return false;
+  }
+  const bounds = picture.getBoundingClientRect();
+  const fitted =
+    picture instanceof HTMLVideoElement && picture.videoWidth > 0
+      ? mapBoxToViewport(
+          WHOLE_PICTURE,
+          { width: picture.videoWidth, height: picture.videoHeight },
+          bounds,
+        )
+      : { left: 0, top: 0, width: bounds.width, height: bounds.height };
+  const left = bounds.left + fitted.left;
+  const top = bounds.top + fitted.top;
+  return (
+    x < left || x > left + fitted.width || y < top || y > top + fitted.height
+  );
+};
+
+/**
+ * Developer option: a tap on the glass downloads the frame in view, for
+ * collecting what the detector should have found. Where a view shows the
+ * picture, only a tap on it counts. Listens on the window rather than covering
+ * the screen with a target, so every control underneath keeps working.
  */
 export const TapToSaveFrame = () => {
   const { tapToSaveFrame, settingsOpen } = useSettings();
@@ -108,6 +138,9 @@ export const TapToSaveFrame = () => {
         return;
       }
       const at = { x: event.clientX, y: event.clientY };
+      if (missedPicture(at)) {
+        return;
+      }
       void saveCurrentFrame().then((saved) => {
         if (!cancelled) {
           setNotice({ id: performance.now(), saved, at });

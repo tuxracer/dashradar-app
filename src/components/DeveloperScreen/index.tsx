@@ -310,7 +310,7 @@ export const DeveloperScreen = ({
       row: (
         <ToggleRow
           label="Tap to save frame"
-          description="Saves the frame in view on a tap anywhere."
+          description="Saves the frame in view on a tap."
           on={tapToSaveFrame}
           onToggle={toggleTapToSaveFrame}
         />

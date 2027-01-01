@@ -89,6 +89,7 @@ export const CameraView = ({
     <video
       ref={videoRef}
       data-testid="camera-view"
+      data-feed-picture={visible ? "" : undefined}
       autoPlay
       muted
       playsInline

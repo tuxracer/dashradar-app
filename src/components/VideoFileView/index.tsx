@@ -78,6 +78,7 @@ export const VideoFileView = ({
     <video
       ref={videoRef}
       data-testid="video-file-view"
+      data-feed-picture={fullScreen ? "" : undefined}
       controls
       loop
       muted
