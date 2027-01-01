@@ -8,7 +8,7 @@ import { MATCH_THRESHOLD } from "@/lib/detectionTracker";
  * It does not survive a checkpoint change. Every release recalibrates its own
  * score distribution, so a swap means choosing it again.
  */
-export const CONFIDENCE_THRESHOLD = 0.65;
+export const CONFIDENCE_THRESHOLD = 0.85;
 
 /**
  * Weakest score that counts as a faint sighting: something the model half
