@@ -597,6 +597,7 @@ const detect = async ({
   frame,
   includeCrop,
   includeFrame,
+  includeEmptyFrame,
   center,
   side,
   source,
@@ -606,6 +607,7 @@ const detect = async ({
   frame: ImageBitmap;
   includeCrop: boolean;
   includeFrame: boolean;
+  includeEmptyFrame: boolean;
   center?: FramePoint;
   side?: number;
   source?: { width: number; height: number };
@@ -772,7 +774,7 @@ const detect = async ({
 
     // After the timings, so an encode never reads as slower inference.
     const savedFrame =
-      includeFrame && !source && detections.length > 0
+      includeFrame && !source && (detections.length > 0 || includeEmptyFrame)
         ? await encodeFrame(frame)
         : undefined;
 
@@ -841,6 +843,7 @@ self.onmessage = (event: MessageEvent<unknown>) => {
     frame: request.frame,
     includeCrop: request.includeCrop ?? true,
     includeFrame: request.includeFrame ?? false,
+    includeEmptyFrame: request.includeEmptyFrame ?? false,
     center: request.center,
     side: request.side,
     source: request.source,

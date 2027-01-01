@@ -1273,9 +1273,15 @@ describe("sweep", () => {
   it("saves a look that found nothing strong enough, with what it did see", async () => {
     const { worker, saver } = await scanningRejectedLooks(true);
     // The full view stays on the cheap capture: only a look can be rejected.
-    expect(detects(worker)[0].includeFrame).toBe(false);
+    expect(detects(worker)[0]).toMatchObject({
+      includeFrame: false,
+      includeEmptyFrame: false,
+    });
     await answer(worker, [sighting]);
-    expect(detects(worker)[1].includeFrame).toBe(true);
+    expect(detects(worker)[1]).toMatchObject({
+      includeFrame: true,
+      includeEmptyFrame: true,
+    });
     const frame = new Blob(["jpeg"]);
     worker.emit({ type: "detections", detections: [sighting], timing, frame });
     expect(saver.save).toHaveBeenCalledTimes(1);
@@ -1284,6 +1290,18 @@ describe("sweep", () => {
       image: frame,
       side: INPUT_SIZE,
       detections: [{ label: "police", score: weak }],
+    });
+  });
+
+  it("saves a look that came back with nothing in it at all", async () => {
+    const { worker, saver } = await scanningRejectedLooks(true);
+    await answer(worker, [sighting]);
+    const frame = new Blob(["jpeg"]);
+    worker.emit({ type: "detections", detections: [], timing, frame });
+    expect(saver.save.mock.calls[0]?.[0]).toMatchObject({
+      trigger: "rejected",
+      image: frame,
+      detections: [],
     });
   });
 

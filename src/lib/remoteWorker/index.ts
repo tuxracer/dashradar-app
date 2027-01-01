@@ -181,7 +181,9 @@ export const createRemoteWorker = ({
       crop = image && { image, detectionIndex: topIndex };
     }
     const saved =
-      request.includeFrame && !source && detections.length > 0
+      request.includeFrame &&
+      !source &&
+      (detections.length > 0 || request.includeEmptyFrame)
         ? await codec.encodeFrame(frame)
         : undefined;
     frame.close();

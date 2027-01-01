@@ -1027,11 +1027,12 @@ export const createDetectionEngine = ({
       // Asked for only on scans the saver could keep, so the frames between
       // saves stay on the cheap pre-cropped path. Whether a look comes back
       // empty is not known yet, so every look the saver could keep asks.
+      const rejectedFrame =
+        saveRejectedLooks &&
+        looksNext(planner, { sweep, secondLook }) &&
+        (detectionSaver?.due("rejected") ?? false);
       const includeFrame =
-        (saveDetections && (detectionSaver?.due() ?? false)) ||
-        (saveRejectedLooks &&
-          looksNext(planner, { sweep, secondLook }) &&
-          (detectionSaver?.due("rejected") ?? false));
+        (saveDetections && (detectionSaver?.due() ?? false)) || rejectedFrame;
       // A cutout and a saved frame both need the picture the boxes map onto.
       const wholeFrame = includeContact || includeFrame;
       const viewFor = (source: Size) =>
@@ -1065,6 +1066,9 @@ export const createDetectionEngine = ({
                   frame,
                   includeCrop: includeContact,
                   includeFrame,
+                  // A look can come back with nothing at all in it, and that
+                  // one is saved too.
+                  includeEmptyFrame: rejectedFrame,
                   center: view.center,
                   side: view.side,
                   source: wholeFrame ? undefined : source,

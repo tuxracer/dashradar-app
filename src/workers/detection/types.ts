@@ -111,6 +111,11 @@ export type WorkerRequest =
        */
       includeFrame?: boolean;
       /**
+       * Whether that frame comes back even with nothing detected in it, for a
+       * second look saved because it found nothing.
+       */
+      includeEmptyFrame?: boolean;
+      /**
        * Where the square fed to the model is centered, in full-frame normalized coordinates;
        * the frame's middle when absent. Also keys the scene-change baseline, so
        * a view is only ever compared against its own last scan.
@@ -171,6 +176,8 @@ export const isWorkerRequest = (value: unknown): value is WorkerRequest => {
     value.frame instanceof ImageBitmap &&
     (value.includeCrop === undefined || isBoolean(value.includeCrop)) &&
     (value.includeFrame === undefined || isBoolean(value.includeFrame)) &&
+    (value.includeEmptyFrame === undefined ||
+      isBoolean(value.includeEmptyFrame)) &&
     (value.center === undefined || isFramePoint(value.center)) &&
     (value.side === undefined || isNumber(value.side)) &&
     (value.source === undefined || isFrameSize(value.source)) &&
