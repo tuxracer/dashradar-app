@@ -194,12 +194,12 @@ export type Settings = {
    */
   voting: boolean;
   /**
-   * How many frames rated right the developer is out to collect, shown as a
+   * How many frames holding a vehicle the developer is out to collect, shown as a
    * progress bar along the bottom of the glass. Zero is off.
    */
   collectionGoal: number;
   /**
-   * Frames that reached Roboflow rated right while a goal was set. Kept until
+   * Frames that reached Roboflow rated right or drawn on while a goal was set. Kept until
    * the count is restarted by hand, so a goal can be changed mid-collection.
    */
   collectionCount: number;
@@ -326,7 +326,7 @@ export type SettingsStore = {
   setRoboflowApiKey: (apiKey: string) => void;
   /** Sets the collection goal, snapped to a whole number in range. Zero is off. */
   setCollectionGoal: (goal: number) => void;
-  /** Adds frames that landed rated right to the collection count. */
+  /** Adds frames that landed rated right or drawn on to the collection count. */
   addCollected: (frames: number) => void;
   /** Starts the collection count over from zero. */
   restartCollection: () => void;

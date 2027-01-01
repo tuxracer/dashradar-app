@@ -67,9 +67,9 @@ export type SettingsContextValue = SettingsSnapshot & {
   toggleVoting: () => void;
   setRoboflowProject: (project: string) => void;
   setRoboflowApiKey: (apiKey: string) => void;
-  /** Sets how many frames rated right are being collected. Zero is off. */
+  /** Sets how many frames holding a vehicle are being collected. Zero is off. */
   setCollectionGoal: (goal: number) => void;
-  /** Adds frames that landed rated right to the collection count. */
+  /** Adds frames that landed rated right or drawn on to the collection count. */
   addCollected: (frames: number) => void;
   /** Starts the collection count over from zero. */
   restartCollection: () => void;

@@ -50,6 +50,7 @@ const SNAPSHOT = {
   queued: 0,
   uploaded: 0,
   landed: { correct: 0, wrong: 0, unrated: 0, drawn: 0 },
+  collected: 0,
 };
 
 /** Renders the screen over a project answered by `readProject`. */

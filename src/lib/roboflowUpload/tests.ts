@@ -969,6 +969,8 @@ describe("createRoboflowUploader", () => {
       ["hand-look1.jpg", "drawn"],
       ["hand.jpg", "drawn"],
     ]);
+    // One for the frame: its close-up is the same vehicle again.
+    expect(built.uploader.getSnapshot().collected).toBe(1);
   });
 
   it("replaces the close-ups of an earlier drawing when the frame is drawn on again", async () => {
@@ -1075,6 +1077,8 @@ describe("createRoboflowUploader", () => {
     // The detector's boxes stay on record, so the frame can be rated back.
     expect(after.boxes).toHaveLength(1);
     expect(uploader.getSnapshot().landed.drawn).toBe(1);
+    // Counted when it landed rated right, and not again for the drawing.
+    expect(uploader.getSnapshot().collected).toBe(1);
   });
 
   it("redraws a drawn frame, and drops the drawing when it is rated instead", async () => {

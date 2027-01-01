@@ -82,6 +82,7 @@ const SNAPSHOT = {
   queued: 0,
   uploaded: 0,
   landed: { correct: 0, wrong: 0, unrated: 0, drawn: 0 },
+  collected: 0,
 };
 
 let minted = 0;

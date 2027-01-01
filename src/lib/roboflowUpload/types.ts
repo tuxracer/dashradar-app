@@ -201,6 +201,11 @@ export type QueuedSample = {
   confidence?: number;
   /** What each verdict would attach, for the log to carry. */
   ratings?: RatingFiles;
+  /**
+   * Set on a frame sent again to replace a label that already counted toward
+   * the collection, so fixing a drawing does not count the frame twice.
+   */
+  counted?: true;
 };
 
 /**
@@ -362,6 +367,11 @@ export type UploadSnapshot = {
   uploaded: number;
   /** The same frames by how they were labeled. Replaced when one lands. */
   landed: Readonly<Record<Rating, number>>;
+  /**
+   * Frames Roboflow took since launch labeled as holding a vehicle, rated
+   * right or drawn on by hand. A drawing's close-ups are not counted.
+   */
+  collected: number;
   /** Why the queue last stopped, cleared by the next frame that lands. */
   failure?: UploadFailure;
 };

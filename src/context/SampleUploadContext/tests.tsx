@@ -19,6 +19,7 @@ const fakeUploader = () => {
     queued: 0,
     uploaded: 0,
     landed: { correct: 0, wrong: 0, unrated: 0, drawn: 0 },
+    collected: 0,
   };
   const listeners = new Set<() => void>();
   const uploader: RoboflowUploader = {
@@ -50,12 +51,13 @@ const fakeUploader = () => {
     readLog: async () => ({ entries: [], total: 0 }),
     addPicture: async () => "rated",
   };
-  const land = (rating: Rating) => {
+  const land = (rating: Rating, collected = 0) => {
     act(() => {
       snapshot = {
         ...snapshot,
         uploaded: snapshot.uploaded + 1,
         landed: { ...snapshot.landed, [rating]: snapshot.landed[rating] + 1 },
+        collected: snapshot.collected + collected,
       };
       for (const listener of [...listeners]) {
         listener();
@@ -96,19 +98,19 @@ afterEach(() => {
 });
 
 describe("collection goal", () => {
-  it("counts each frame that lands rated right", () => {
+  it("counts each frame the uploader reports as collected", () => {
     const { land, stored } = mount({
       developerOptions: true,
       collectionGoal: 200,
       collectionCount: 5,
     });
-    land("correct");
-    land("correct");
+    land("correct", 1);
+    land("correct", 1);
     expect(screen.getByRole("button").textContent).toBe("7");
     expect(stored()).toBe(7);
   });
 
-  it("does not count a frame rated wrong, drawn on, or left unrated", () => {
+  it("does not count a frame that lands without adding to the collection", () => {
     const { land, stored } = mount({
       developerOptions: true,
       collectionGoal: 200,
@@ -117,8 +119,8 @@ describe("collection goal", () => {
     land("drawn");
     land("unrated");
     expect(stored()).toBe(0);
-    // The next right one is still counted once, not with those before it.
-    land("correct");
+    // The next collected one is still counted once, not with those before it.
+    land("drawn", 1);
     expect(stored()).toBe(1);
   });
 
@@ -128,7 +130,7 @@ describe("collection goal", () => {
       collectionGoal: 0,
       collectionCount: 5,
     });
-    land("correct");
+    land("correct", 1);
     expect(stored()).toBe(5);
   });
 
@@ -137,9 +139,9 @@ describe("collection goal", () => {
       developerOptions: true,
       collectionGoal: 200,
     });
-    land("correct");
+    land("correct", 1);
     act(() => screen.getByRole("button").click());
-    land("correct");
+    land("correct", 1);
     expect(stored()).toBe(1);
   });
 });

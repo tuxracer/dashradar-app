@@ -127,9 +127,9 @@ export const SampleUploadProvider = ({
     if (!collecting) {
       return;
     }
-    let seen = uploader.getSnapshot().landed.correct;
+    let seen = uploader.getSnapshot().collected;
     return uploader.subscribe(() => {
-      const landed = uploader.getSnapshot().landed.correct;
+      const landed = uploader.getSnapshot().collected;
       if (landed > seen) {
         addCollected(landed - seen);
       }

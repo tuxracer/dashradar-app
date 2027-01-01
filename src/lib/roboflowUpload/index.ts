@@ -673,6 +673,19 @@ const ratingOf = ({ tags }: QueuedSample): Rating =>
   LABEL_TAGS.find((label) => tags.includes(label)) ?? "unrated";
 
 /**
+ * How many frames a landing adds to the collection count: one for a frame
+ * labeled as holding a vehicle, by a thumbs up or by boxes drawn on it. The
+ * close-ups cut from a drawing are left out, so one drawing counts once.
+ */
+const collectedBy = (sample: QueuedSample): number => {
+  const rating = ratingOf(sample);
+  const holds =
+    rating === "correct" ||
+    (rating === "drawn" && !sample.tags.includes(ROBOFLOW_LOOK_TAG));
+  return holds && !sample.counted ? 1 : 0;
+};
+
+/**
  * Cuts out the square the detector scanned, at the frame's own resolution.
  * Roboflow trains on square images and stretches anything else to fit, so a
  * whole landscape frame would train on vehicles squashed narrower than any
@@ -1084,6 +1097,7 @@ export const createRoboflowUploader = ({
     queued: 0,
     uploaded: 0,
     landed: { correct: 0, wrong: 0, unrated: 0, drawn: 0 },
+    collected: 0,
   };
   const listeners = new Set<() => void>();
 
@@ -1163,6 +1177,7 @@ export const createRoboflowUploader = ({
               ...snapshot.landed,
               [rating]: snapshot.landed[rating] + 1,
             },
+            collected: snapshot.collected + collectedBy(next),
             failure: undefined,
           });
         } catch (error) {
@@ -1385,6 +1400,9 @@ export const createRoboflowUploader = ({
         // Roboflow has the label either way; a log that cannot be written
         // only leaves the frame reading as unrated here.
         await log.rate(seq, rating, drawn).catch(() => undefined);
+        if (rating !== "wrong") {
+          publish({ collected: snapshot.collected + 1 });
+        }
         return "rated";
       }
       // Read before anything is deleted: with no picture to send again, the
@@ -1405,6 +1423,10 @@ export const createRoboflowUploader = ({
         confidence: entry.confidence,
         drawn,
         ratings,
+        counted:
+          entry.rating === "correct" || entry.rating === "drawn"
+            ? true
+            : undefined,
       });
       // The upload writes its own entry when it lands.
       await log.remove(seq).catch(() => undefined);
@@ -1634,6 +1656,7 @@ export const createRoboflowUploader = ({
               ...snapshot.landed,
               [rating]: snapshot.landed[rating] + 1,
             },
+            collected: snapshot.collected + collectedBy(sample),
           });
         }
         return "rated";
