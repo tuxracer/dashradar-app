@@ -475,11 +475,13 @@ build's fastest. On the MacBook it was slightly slower, which is what a GPU
 with no trouble running the fused node should show. The top detection scored
 0.881 against 0.877 with the same box.
 
-**This is one reading, and readings on this phone move more than 10% between
-sessions.** The LiteRT CPU figure went from 755 ms to 615 ms between the two
-readings on this page, with nothing changed. The split build also ran before
-the shipping one, so a warming phone would favor it. Running the two in the
-other order is the check that settles it.
+**A second reading agrees, though the two builds have not been run in the other
+order.** Two minutes later the split build alone gave a 488.4 ms median, ranging
+from 481.7 to 501.4. Across the evening the split build read 485 and 488 ms and
+the shipping build 539 and 560 ms. Readings on this phone do move between
+sessions (the LiteRT CPU figure went from 755 ms to 615 ms with nothing
+changed), and the shipping build has only been timed after the split one or
+without it, so one run with the shipping build first would close the question.
 
 **The arithmetic has to stay in fp32.** Written in fp16, the squaring overflows
 on this model's activations and it detects nothing, which only a real WebGPU run
