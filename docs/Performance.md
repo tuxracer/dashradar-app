@@ -15,6 +15,8 @@ which has not been profiled on 1.31.1 yet. A third Fold profile records the
 current Small checkpoint on a hot dash mount, where one scan's inference took
 about 1.3 seconds. A MacBook Pro is also recorded
 below, only as a reference point for what fast hardware does with the model.
+In January 2027 LiteRT.js was timed against onnxruntime-web on the Fold and was
+slower on both the GPU and the CPU, so the runtime has not changed.
 
 ## Taking a profile
 
@@ -414,6 +416,48 @@ starts cold. That is an inference from the two readings, not something we
 measured. It matters because phones run throttled in normal use: an
 unthrottled profile may understate what a paced scan costs, the opposite of
 the heat effect.
+
+## LiteRT.js, tried and not adopted
+
+Measured 1 January 2027 on the Fold, in Chrome 159, with the benchmark page at
+`/litert`. The page runs one still picture through each runtime ten times after
+a warm-up run and reports the median. A run is the model and the readback of its
+output, with no camera, crop, or pacing, so these are not round trips. Whether
+the phone was mounted or held, and how warm it was, were not recorded.
+
+Both runtimes ran the same weights, the Small checkpoint at `v5.11`. The LiteRT
+file came from RF-DETR's own TFLite export with weights stored as fp16.
+
+| Runtime                                       | Fold     | MacBook Pro (M4 Max) |
+| --------------------------------------------- | -------- | -------------------- |
+| onnxruntime-web 1.31.1, WebGPU, graph capture | 560.5 ms | 18.3 ms              |
+| LiteRT.js 2.6.0, CPU, threaded wasm           | 755.4 ms | 239.6 ms             |
+| LiteRT.js 2.6.0, WebGPU                       | 1052.4 ms | 1908.0 ms           |
+
+The three agreed on the picture: the top detection scored 0.870 to 0.877 with
+the same box to three decimal places.
+
+**LiteRT's GPU backend takes almost none of this model.** It accepted 51 of the
+graph's operations and ran the other 1,875 on the CPU. It turns away tensors
+with five or more dimensions, 64-bit integer tensors, the gathers that
+deformable attention is built from, and weights stored as fp16. So the WebGPU
+row is mostly a CPU run with trips to the GPU and back added, which is why it is
+the slowest row on both machines.
+
+**Its CPU path is a real detector but not a faster one.** At 755 ms it is about
+a third slower than onnxruntime on the Fold's GPU. It is far from the ten
+seconds the old int8 CPU build took on onnxruntime's wasm runtime, which is
+worth knowing, but it is not a reason to move.
+
+**Getting the model onto LiteRT's GPU would mean rewriting the graph**, to stay
+within four dimensions and 32-bit indices. A conversion straight from PyTorch
+might come out closer to that than this one, which goes through ONNX. That was
+not tried.
+
+**The onnxruntime row is also the first reading of the Small checkpoint on this
+phone away from a hot dash mount.** Its 560 ms sits beside the 1.3 seconds of
+inference in the drive profile above, though the two were measured differently
+and this phone's temperature was not recorded.
 
 ## The wide stream, not yet measured
 
