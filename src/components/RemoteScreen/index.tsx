@@ -318,6 +318,10 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                   )}
                   <PathDetails path={path} />
                   <Detail
+                    label="Computer saving video"
+                    value={link.details.hostRecording ? "yes" : "no"}
+                  />
+                  <Detail
                     label="Last error"
                     value={
                       link.details.roomError ?? link.details.hostError ?? "none"

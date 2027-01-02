@@ -1,5 +1,5 @@
 import { track } from "@vercel/analytics";
-import { BehaviorSubject, skip } from "rxjs";
+import { BehaviorSubject, distinctUntilChanged, skip } from "rxjs";
 import { SW_CONTROL_TIMEOUT_MS } from "@/lib/detectionEngine";
 import type { DetectionWorkerLike } from "@/lib/detectionEngine";
 import { reportableModelName } from "@/lib/detectionModels";
@@ -112,6 +112,8 @@ export const createRemoteHost = ({
   const publish = (patch: Partial<RemoteHostSnapshot>) => {
     snapshot$.next({ ...snapshot$.value, ...patch });
   };
+
+  const recording$ = new BehaviorSubject(false);
 
   const start = () => {
     let stopped = false;
@@ -386,6 +388,7 @@ export const createRemoteHost = ({
       ready: session?.ready ?? false,
       model: session?.key,
       error: snapshot$.value.error,
+      recording: recording$.value,
     });
     /** Tell one peer, or the whole room, where the model stands. */
     const announce = (peerId?: string) => {
@@ -394,6 +397,12 @@ export const createRemoteHost = ({
         .send(currentStatus(), peerId ? { target: peerId } : undefined)
         .catch(() => undefined);
     };
+
+    const recordingChanges = recording$
+      .pipe(distinctUntilChanged(), skip(1))
+      .subscribe(() => {
+        announce();
+      });
 
     const endSession = (reason: DetectionError) => {
       const ending = session;
@@ -602,6 +611,7 @@ export const createRemoteHost = ({
       }
       stopped = true;
       window.clearInterval(stats);
+      recordingChanges.unsubscribe();
       [...playing.keys()].forEach(stopVideo);
       endSession(new DetectionError("WORKER_CRASHED"));
       void room.leave();
@@ -618,5 +628,8 @@ export const createRemoteHost = ({
       };
     },
     start,
+    setRecording: (recording) => {
+      recording$.next(recording);
+    },
   };
 };

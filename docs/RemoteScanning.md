@@ -128,7 +128,7 @@ Remote scanning sends camera frames off the phone, which the app otherwise never
 - It only connects while Developer options are on. Turn them off and every frame is scanned on the phone.
 - Opening a pairing link always asks first. A link is all it takes to point the camera's frames at someone else's computer, so it must never take effect silently.
 - The status-bar pill always shows the state of the connection.
-- The computer stores nothing it is sent unless its Save video switch is on. The phone is not told when it is, so only pair with a computer you control.
+- The computer stores nothing it is sent unless its Save video switch is on. While it is writing video it tells the phone, and the Remote scanning screen shows it on the "Computer saving video" row. That row is the computer's own word, so still only pair with a computer you control.
 
 ## Seeing where the time goes
 

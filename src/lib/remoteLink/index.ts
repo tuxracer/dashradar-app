@@ -727,6 +727,8 @@ export const createRemoteClient = ({
         /** The error a host reported for its model, if it reported one. */
         hostError: string | undefined;
         hostState: "loading" | "error" | undefined;
+        /** Whether a host last said it is saving the video it is sent. */
+        hostRecording: boolean;
         /** The last thing the room reported going wrong. */
         roomError: string | undefined;
         roomErrorCode: string | undefined;
@@ -895,6 +897,7 @@ export const createRemoteClient = ({
     details: () => ({
       roomError: session?.roomError,
       hostError: session?.hostError,
+      hostRecording: session?.hostRecording ?? false,
       ice: iceDetails(),
       failedScans: session?.failedScans ?? 0,
       lastFrame,
@@ -960,6 +963,7 @@ export const createRemoteClient = ({
         peers: new Set(),
         hostError: undefined,
         hostState: undefined,
+        hostRecording: false,
         roomError: undefined,
         roomErrorCode: undefined,
         failedScans: 0,
@@ -1028,6 +1032,7 @@ export const createRemoteClient = ({
         if (joined.peers.size === 0) {
           joined.hostError = undefined;
           joined.hostState = undefined;
+          joined.hostRecording = false;
         }
         syncStream();
       });
@@ -1035,6 +1040,7 @@ export const createRemoteClient = ({
         if (!isRemoteHostStatus(data)) {
           return;
         }
+        joined.hostRecording = data.recording === true;
         if (data.ready && data.model === wanted) {
           joined.host = peerId;
           joined.hostError = undefined;

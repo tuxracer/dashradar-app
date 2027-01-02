@@ -26,13 +26,16 @@ export type RemoteHostStatus = {
   /** `modelKey` of the model the host has loaded or is loading. */
   model?: string;
   error?: DetectionErrorCode;
+  /** Set while the host is writing the phone's video to its disk. */
+  recording?: boolean;
 };
 
 export const isRemoteHostStatus = (value: unknown): value is RemoteHostStatus =>
   isPlainObject(value) &&
   isBoolean(value.ready) &&
   (value.model === undefined || isString(value.model)) &&
-  (value.error === undefined || isDetectionErrorCode(value.error));
+  (value.error === undefined || isDetectionErrorCode(value.error)) &&
+  (value.recording === undefined || isBoolean(value.recording));
 
 /**
  * What travels beside a frame: where on the camera frame its square was cut
@@ -315,6 +318,8 @@ export type RemoteLinkDetails = {
   roomError: string | undefined;
   /** What the host said was wrong with its model. */
   hostError: string | undefined;
+  /** Whether the host says it is saving the video it is sent. */
+  hostRecording: boolean;
   ice: IceDetails;
   /** Frames that fell back to this device since the page loaded. */
   failedScans: number;

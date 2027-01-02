@@ -52,4 +52,6 @@ export type RemoteHost = {
   subscribe: (onChange: () => void) => () => void;
   /** Join the room and serve frames; the returned function stops both. */
   start: () => () => void;
+  /** Whether this page is saving the phone's video, which the phone is told. */
+  setRecording: (recording: boolean) => void;
 };

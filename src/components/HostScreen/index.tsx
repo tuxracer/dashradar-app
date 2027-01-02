@@ -210,6 +210,7 @@ export const HostScreen = () => {
           <HostRecording
             videoElement={videoElement}
             videoStream={snapshot.videoStream}
+            onRecording={host.setRecording}
           />
           <p className="text-sm font-medium text-white/45">
             Point the phone&apos;s camera at the code, then keep this tab in

@@ -58,6 +58,8 @@ type HostRecordingProps = {
   videoElement: HTMLVideoElement | undefined;
   /** The stream that element plays, which is what gets recorded. */
   videoStream: MediaStream | undefined;
+  /** Told whenever video starts or stops being written, for the phone to show. */
+  onRecording?: (recording: boolean) => void;
   /** Test seam: defaults to a recorder over the host's own IndexedDB store. */
   createRecorder?: () => DriveRecorder;
 };
@@ -71,6 +73,7 @@ type HostRecordingProps = {
 export const HostRecording = ({
   videoElement,
   videoStream,
+  onRecording,
   createRecorder = createHostRecorder,
 }: HostRecordingProps) => {
   const [recorder] = useState(createRecorder);
@@ -86,6 +89,10 @@ export const HostRecording = ({
   // Bumped to read the kept video again.
   const [revision, setRevision] = useState(0);
   const { status } = snapshot;
+
+  useEffect(() => {
+    onRecording?.(status === "recording");
+  }, [onRecording, status]);
 
   useEffect(() => {
     recorder.setEnabled(on);
