@@ -25,6 +25,7 @@ import {
   DEFAULT_TIMED_RUNS,
   LITERT_MODEL_URL,
   ONNX_MODEL_URL,
+  ONNX_SPLIT_MODEL_URL,
   ORT_THREAD_CAP,
   SAMPLE_IMAGE_URL,
   TOP_DETECTIONS_SHOWN,
@@ -288,17 +289,20 @@ const createLiteRtRunner = async (
  * Load the app's model on onnxruntime-web the way the app's worker does: graph
  * capture with GPU buffers first, a plain WebGPU session if that is refused.
  */
-const createOrtRunner = async (input: BenchInput): Promise<BenchRunner> => {
+const createOrtRunner = async (
+  modelUrl: string,
+  input: BenchInput,
+): Promise<BenchRunner> => {
   env.wasm.wasmPaths = `${import.meta.env.BASE_URL}ort/${__ORT_VERSION__}/`;
   env.wasm.numThreads = Math.min(
     navigator.hardwareConcurrency || ORT_THREAD_CAP,
     ORT_THREAD_CAP,
   );
-  const bytes = await download(ONNX_MODEL_URL, "ONNX model");
+  const bytes = await download(modelUrl, "ONNX model");
   const shape = [1, 3, BENCH_INPUT_SIZE, BENCH_INPUT_SIZE];
   const base = [
     `onnxruntime-web ${__ORT_VERSION__}, webgpu, ${env.wasm.numThreads} wasm threads`,
-    `model: ${ONNX_MODEL_URL} (${(bytes.byteLength / 1e6).toFixed(1)} MB)`,
+    `model: ${modelUrl} (${(bytes.byteLength / 1e6).toFixed(1)} MB)`,
   ];
   setStatus("Creating the onnxruntime session");
   let captureError: string | undefined;
@@ -522,7 +526,21 @@ const PLANS = [
     title: "LiteRT.js on the CPU",
     create: (input: BenchInput) => createLiteRtRunner("wasm", input),
   },
-  { key: "ort", title: "onnxruntime-web on WebGPU", create: createOrtRunner },
+  {
+    key: "ort-split",
+    title: "onnxruntime-web, layer normalization split",
+    create: (input: BenchInput) =>
+      createOrtRunner(
+        new URLSearchParams(location.search).get("onnx") ??
+          ONNX_SPLIT_MODEL_URL,
+        input,
+      ),
+  },
+  {
+    key: "ort",
+    title: "onnxruntime-web on WebGPU",
+    create: (input: BenchInput) => createOrtRunner(ONNX_MODEL_URL, input),
+  },
 ] as const;
 
 /** Run one plan, or all of them in turn, and write the report. */

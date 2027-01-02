@@ -113,13 +113,15 @@
     <main>
       <h1>LiteRT.js benchmark</h1>
       <p>
-        Times the detection model on LiteRT.js, on the GPU and on the CPU, and
-        on the app's current onnxruntime-web setup, all on one picture.
+        Times the detection model on LiteRT.js, on the GPU and on the CPU, on
+        the app's current onnxruntime-web setup, and on that setup with layer
+        normalization split into plain arithmetic, all on one picture.
       </p>
       <div class="actions">
-        <button data-plan="all" class="primary">Run all three</button>
+        <button data-plan="all" class="primary">Run all four</button>
         <button data-plan="litert-gpu">LiteRT.js on WebGPU</button>
         <button data-plan="litert-cpu">LiteRT.js on the CPU</button>
+        <button data-plan="ort-split">onnxruntime, split</button>
         <button data-plan="ort">onnxruntime</button>
         <button id="copy">Copy report</button>
       </div>

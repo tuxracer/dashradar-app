@@ -11,6 +11,16 @@ const BENCH_REPO_URL = `https://huggingface.co/tuxracer/las-vegas-metro-rfdetr-s
 export const ONNX_MODEL_URL = `${BENCH_REPO_URL}/onnx/model_fp16.onnx`;
 
 /**
+ * The same ONNX weights with every LayerNormalization node written out as plain
+ * arithmetic, to see whether a phone whose driver runs the fused node badly
+ * does better without it. The arithmetic stays fp32 between two casts, because
+ * squaring in fp16 overflows on this model and leaves it detecting nothing.
+ * Pinned to a commit like the LiteRT file below; `?onnx=` overrides it.
+ */
+export const ONNX_SPLIT_MODEL_URL =
+  "https://huggingface.co/tuxracer/las-vegas-metro-rfdetr-small/resolve/63e0cc4e646c978891ba9a199edf46eaeac3c1af/spike/model_fp16_lnsplit.onnx";
+
+/**
  * The same weights converted for LiteRT, on a branch of the model repo kept
  * apart from its releases. Pinned to a commit because the service worker caches
  * models by address and would keep serving an old file from a moving one.
