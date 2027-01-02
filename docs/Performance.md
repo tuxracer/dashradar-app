@@ -158,10 +158,8 @@ Cheapest first. Each one is judged by taking the profile again.
    1.31.1. See "The Fold on 1.31.1" below: inference fell by 36%. The iPhone
    still needs profiling on the new version.
 2. **Export the model without the fused operation**, so normalization runs as
-   separate element-wise steps, which cost about half a millisecond each on
-   this phone. That means an export that does not emit `LayerNormalization` and
-   a session setting that stops the runtime fusing the steps back together. The
-   gain is uncertain.
+   separate element-wise steps. Tried on 1 January 2027. See "Layer
+   normalization split" below: about 10% faster in one reading.
 3. **Take the same profile with Throttle inference on and the phone cool**, to
    separate heat from the driver. Both readings above were taken unthrottled.
 
@@ -458,6 +456,41 @@ not tried.
 phone away from a hot dash mount.** Its 560 ms sits beside the 1.3 seconds of
 inference in the drive profile above, though the two were measured differently
 and this phone's temperature was not recorded.
+
+## Layer normalization split
+
+Measured 1 January 2027 on the Fold, with the same page and method as the
+LiteRT.js reading above and about ten minutes after it. The split build is the
+`v5.11` weights with each of the 48 `LayerNormalization` nodes written out as
+nine plain operations, so the runtime never runs the fused shader this phone's
+driver handles badly.
+
+| Build                      | Fold, median | Fold, range      | MacBook Pro (M4 Max) |
+| -------------------------- | ------------ | ---------------- | -------------------- |
+| Shipping `v5.11`           | 539.3 ms     | 527.0 to 562.3   | 18.1 ms              |
+| Layer normalization split  | 484.6 ms     | 453.1 to 511.6   | 20.4 ms              |
+
+The split build was 10% faster on the Fold and its slowest run beat the shipping
+build's fastest. On the MacBook it was slightly slower, which is what a GPU
+with no trouble running the fused node should show. The top detection scored
+0.881 against 0.877 with the same box.
+
+**This is one reading, and readings on this phone move more than 10% between
+sessions.** The LiteRT CPU figure went from 755 ms to 615 ms between the two
+readings on this page, with nothing changed. The split build also ran before
+the shipping one, so a warming phone would favor it. Running the two in the
+other order is the check that settles it.
+
+**The arithmetic has to stay in fp32.** Written in fp16, the squaring overflows
+on this model's activations and it detects nothing, which only a real WebGPU run
+showed: the same file passed on onnxruntime's CPU provider. So each
+normalization is a cast to fp32, nine operations, and a cast back, which is 528
+small GPU passes in place of 48 slow ones.
+
+**At this size the gain is heat, not scan rate.** A 540 ms round trip already
+scans about every 1.1 seconds and a 485 ms one would sit on the one-second
+floor, so the driver sees little difference. The GPU is busy about 10% less per
+scan.
 
 ## The wide stream, not yet measured
 
