@@ -4,6 +4,12 @@ Turn a dash-mounted phone into an on-device, computer-vision police detector. A 
 
 No account, no recording, no images leave the phone.
 
+## Status: alpha
+
+The idea works, and the app is not finished. Treat it as a working proof of concept. It spots patrol vehicles often enough to be useful, and it still misses some and raises some false alarms.
+
+What holds it back is the model's training data, not the app. The dataset has about half the real sightings it needs. The examples that help most are patrol vehicles spotted on real drives through this app's own camera, and photos found online help much less. Those sightings are slow to collect, so expect a few months before the model reaches the quality it is aiming for. This note was written in January 2027.
+
 ## Why on-device
 
 Crowd-sourced apps like Waze are only as good as the crowd nearby: no alert reaches you until another driver has reported that patrol car. This app looks at the road itself, so it works right away, without having to wait for another driver to report something first.
