@@ -113,6 +113,14 @@ It also means nothing is limiting how hard the phone works in this mode. Each sc
 
 As soon as the phone scans a frame itself, the usual rest applies again.
 
+### Recording on the computer
+
+The host page has a Save video switch. While it is on and a phone is streaming video, the computer records that stream, so the phone does not have to encode and store a recording of its own on top of the one it is already sending.
+
+What it keeps is the stream as it arrived, not the camera's picture: 960x540 from a 4K camera, already compressed once for the connection, and missing whatever the connection dropped. A recording made on the phone is far sharper. There is nothing to record in picture mode, and nothing while the link is down, so a drive through a dead spot has a gap in it.
+
+The video is kept in the browser's storage on the computer as five-minute clips, about the last two hours of them, and the page lists them to play, download or erase. The switch is off until someone turns it on and is remembered across reloads.
+
 ## Privacy
 
 Remote scanning sends camera frames off the phone, which the app otherwise never does outside one other developer feature. So:
@@ -120,6 +128,7 @@ Remote scanning sends camera frames off the phone, which the app otherwise never
 - It only connects while Developer options are on. Turn them off and every frame is scanned on the phone.
 - Opening a pairing link always asks first. A link is all it takes to point the camera's frames at someone else's computer, so it must never take effect silently.
 - The status-bar pill always shows the state of the connection.
+- The computer stores nothing it is sent unless its Save video switch is on. The phone is not told when it is, so only pair with a computer you control.
 
 ## Seeing where the time goes
 

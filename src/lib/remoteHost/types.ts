@@ -38,6 +38,8 @@ export type RemoteHostSnapshot = {
    * page to show. Scans are cut from what this element is displaying.
    */
   videoElement: HTMLVideoElement | undefined;
+  /** The stream that element is playing, for the page to record. */
+  videoStream: MediaStream | undefined;
   /** What that stream is carrying, and how many scans a second it is getting. */
   video: (VideoStats & { scansPerSecond: number }) | undefined;
   /** The route the connection to the phone is using. */

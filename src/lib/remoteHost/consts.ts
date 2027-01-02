@@ -13,6 +13,7 @@ export const INITIAL_HOST_SNAPSHOT: RemoteHostSnapshot = {
   stages: undefined,
   network: undefined,
   videoElement: undefined,
+  videoStream: undefined,
   video: undefined,
   path: undefined,
 };

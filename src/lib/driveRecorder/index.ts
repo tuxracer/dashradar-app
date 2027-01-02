@@ -234,6 +234,7 @@ export const createDriveRecorder = ({
   store,
   minutes,
   maxVideos,
+  bitsPerSecond = RECORDING_BITS_PER_SECOND,
   createRecorder = (stream, options) => new MediaRecorder(stream, options),
   isTypeSupported = (mimeType) =>
     typeof MediaRecorder !== "undefined" &&
@@ -297,7 +298,7 @@ export const createDriveRecorder = ({
       try {
         recorder = createRecorder(stream, {
           mimeType,
-          videoBitsPerSecond: RECORDING_BITS_PER_SECOND,
+          videoBitsPerSecond: bitsPerSecond,
         });
       } catch (error) {
         subscriber.error(error);

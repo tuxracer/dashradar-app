@@ -5,6 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { HostRecording } from "@/components/HostRecording";
 import { LocalNetworkAsk, useLocalNetwork } from "@/components/LocalNetworkAsk";
 import {
   Detail,
@@ -206,6 +207,10 @@ export const HostScreen = () => {
               </dl>
             </div>
           )}
+          <HostRecording
+            videoElement={videoElement}
+            videoStream={snapshot.videoStream}
+          />
           <p className="text-sm font-medium text-white/45">
             Point the phone&apos;s camera at the code, then keep this tab in
             front and this computer awake. The phone scans on its own whenever

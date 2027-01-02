@@ -48,11 +48,13 @@ const chunksOf = (id: number): IDBKeyRange =>
  * and survives the app being closed mid-drive. A stored piece is read back as a
  * reference to its file, so assembling a clip does not load it into memory.
  */
-export const createIndexedDbRecordingStore = (): RecordingStore => {
+export const createIndexedDbRecordingStore = (
+  name: string = RECORDING_DB_NAME,
+): RecordingStore => {
   let opening: Promise<IDBDatabase> | undefined;
   const open = () => {
     opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = window.indexedDB.open(RECORDING_DB_NAME, 1);
+      const request = window.indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
         request.result.createObjectStore(RECORDING_SEGMENTS_STORE_NAME, {
           keyPath: "id",

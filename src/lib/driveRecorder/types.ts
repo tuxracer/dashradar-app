@@ -41,6 +41,8 @@ export type DriveRecorderOptions = {
   minutes: number;
   /** Clips kept at most until setMaxVideos says otherwise. */
   maxVideos: number;
+  /** The video bitrate asked of the encoder, where the default does not suit. */
+  bitsPerSecond?: number;
   /** Test seam: defaults to a real MediaRecorder. */
   createRecorder?: (
     stream: MediaStream,

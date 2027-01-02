@@ -231,7 +231,11 @@ export const createRemoteHost = ({
         video.srcObject = null;
       }
       if (snapshot$.value.videoElement === video) {
-        publish({ videoElement: undefined, video: undefined });
+        publish({
+          videoElement: undefined,
+          videoStream: undefined,
+          video: undefined,
+        });
       }
     };
 
@@ -262,7 +266,7 @@ export const createRemoteHost = ({
         }
       });
       video.play().catch(() => undefined);
-      publish({ videoElement: video });
+      publish({ videoElement: video, videoStream: stream });
       void scanVideo(peerId, video);
     });
 
