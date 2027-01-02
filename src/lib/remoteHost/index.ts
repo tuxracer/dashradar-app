@@ -23,6 +23,7 @@ import {
   RESULT_ACTION,
   SCAN_ACTION,
   STATUS_ACTION,
+  frameAgeFrom,
   viewKey,
   WATCH_ACTION,
 } from "@/lib/remoteLink";
@@ -76,18 +77,21 @@ const rest = (ms: number) =>
 /**
  * Wait for the video to show a frame it was not showing at `shownAt`. The
  * browser's own callback says so at once; the timer covers a browser that
- * does not call back for a video it is not painting. False when none came.
+ * does not call back for a video it is not painting, and cannot say when the
+ * frame was captured. Resolves with `fresh` false when none came.
  */
 const newVideoFrame = (video: HTMLVideoElement, shownAt: number) =>
-  new Promise<boolean>((resolve) => {
-    const timer = window.setTimeout(() => {
-      resolve(video.currentTime !== shownAt);
-    }, VIDEO_FRAME_POLL_MS);
-    video.requestVideoFrameCallback(() => {
-      window.clearTimeout(timer);
-      resolve(true);
-    });
-  });
+  new Promise<{ fresh: boolean; frame?: VideoFrameCallbackMetadata }>(
+    (resolve) => {
+      const timer = window.setTimeout(() => {
+        resolve({ fresh: video.currentTime !== shownAt });
+      }, VIDEO_FRAME_POLL_MS);
+      video.requestVideoFrameCallback((_now, frame) => {
+        window.clearTimeout(timer);
+        resolve({ fresh: true, frame });
+      });
+    },
+  );
 
 /**
  * The computer's side of a pairing: loads whichever model the phone asks for
@@ -160,7 +164,8 @@ export const createRemoteHost = ({
           await rest(VIDEO_IDLE_MS);
           continue;
         }
-        if (!(await newVideoFrame(video, shownAt))) {
+        const shown = await newVideoFrame(video, shownAt);
+        if (!shown.fresh) {
           continue;
         }
         shownAt = video.currentTime;
@@ -204,6 +209,7 @@ export const createRemoteHost = ({
                     decodeMs,
                     totalMs: performance.now() - started,
                     build: __COMMIT_SHA__.slice(0, BUILD_LABEL_LENGTH),
+                    ...frameAgeFrom(shown.frame, performance.now()),
                   },
                 }),
               ),

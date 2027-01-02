@@ -92,6 +92,7 @@ Things to know about video mode:
 - The picture is compressed harder than the JPEGs are, most of all when the whole view is moving. What that does to detections of distant vehicles has not been measured.
 - The encoder is told to drop frames before it shrinks the picture when the connection is short, because a scan needs every pixel and can do without a frame. If the picture does arrive smaller than 512 pixels on its short edge, the computer refuses to scan it and the phone scans for itself.
 - The phone uploads the whole camera view continuously, not only the squares it would have sent, and keeps doing so while the settings screen is open.
+- The phone's screen shows the age of the last answer: how long ago the camera saw the frame it came from. The computer's browser works out when each frame was captured from the stream's own timestamps, the computer sends the frame's age with the result, and the phone adds half the connection's round trip for the trip back plus the time the result waited to be used. It is an estimate, and it is the number to compare with a picture scan's total. Where the browser cannot say when a frame was captured, the age starts at its arrival instead and the row says it leaves out the phone's encoding.
 - The host page shows the video it is receiving, its size, frame rate and bitrate, and how many scans a second it is getting. The phone's screen shows what it is sending and whether the encoder is being held back.
 
 ## When something goes wrong

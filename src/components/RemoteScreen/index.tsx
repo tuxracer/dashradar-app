@@ -286,6 +286,7 @@ export const RemoteScreen = ({ onClose }: RemoteScreenProps) => {
                       captureMs={
                         lastScan.remote ? lastScan.captureMs : undefined
                       }
+                      roundTripMs={path?.roundTripMs}
                     />
                   </dl>
                 </div>

@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   candidateAddresses,
   connectionPathFrom,
+  answerAgeMs,
   createResultInbox,
+  frameAgeFrom,
   joinFrame,
   privateAddress,
   remoteLinkStatus,
@@ -370,6 +372,65 @@ describe("videoStatsFrom", () => {
     expect(videoStatsFrom([], "outbound-rtp", undefined, 0)).toBeUndefined();
     expect(
       videoStatsFrom(sent(1), "inbound-rtp", undefined, 0),
+    ).toBeUndefined();
+  });
+});
+
+describe("frameAgeFrom", () => {
+  it("counts from the capture when the browser reports a believable one", () => {
+    expect(frameAgeFrom({ captureTime: 900, receiveTime: 960 }, 1_000)).toEqual(
+      { frameAgeMs: 100, frameAgeFrom: "capture" },
+    );
+  });
+
+  it("falls back to the arrival when the capture is missing or absurd", () => {
+    const arrival = { frameAgeMs: 40, frameAgeFrom: "arrival" };
+    expect(frameAgeFrom({ receiveTime: 960 }, 1_000)).toEqual(arrival);
+    // Ahead of the clock, and a minute behind it.
+    expect(
+      frameAgeFrom({ captureTime: 1_200, receiveTime: 960 }, 1_000),
+    ).toEqual(arrival);
+    expect(
+      frameAgeFrom({ captureTime: -60_000, receiveTime: 960 }, 1_000),
+    ).toEqual(arrival);
+  });
+
+  it("reports nothing without a frame to go on", () => {
+    expect(frameAgeFrom(undefined, 1_000)).toEqual({});
+    expect(frameAgeFrom({}, 1_000)).toEqual({});
+  });
+});
+
+describe("answerAgeMs", () => {
+  const host = { decodeMs: 1, totalMs: 30 };
+
+  it("adds the trip back and the wait on the phone to a captured frame's age", () => {
+    expect(
+      answerAgeMs({
+        host: { ...host, frameAgeMs: 150, frameAgeFrom: "capture" },
+        heldMs: 20,
+        roundTripMs: 60,
+      }),
+    ).toBe(200);
+  });
+
+  it("adds the trip out as well when the age starts at the frame's arrival", () => {
+    expect(
+      answerAgeMs({
+        host: { ...host, frameAgeMs: 50, frameAgeFrom: "arrival" },
+        heldMs: 20,
+        roundTripMs: 60,
+      }),
+    ).toBe(130);
+  });
+
+  it("is unknown without the frame's age or the round trip", () => {
+    expect(answerAgeMs({ host, roundTripMs: 60 })).toBeUndefined();
+    expect(
+      answerAgeMs({
+        host: { ...host, frameAgeMs: 50, frameAgeFrom: "capture" },
+        roundTripMs: undefined,
+      }),
     ).toBeUndefined();
   });
 });

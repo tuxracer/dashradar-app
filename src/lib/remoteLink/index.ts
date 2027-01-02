@@ -10,6 +10,7 @@ import {
   ACTION_ERROR_KINDS,
   BITS_PER_BYTE,
   BITS_PER_MEGABIT,
+  FRAME_AGE_MAX_MS,
   FRAME_PIECE_BYTES,
   HELLO_ACTION,
   ICE_ATTEMPTS_KEPT,
@@ -37,6 +38,7 @@ import type {
   IceDetails,
   RemoteClient,
   RemoteHello,
+  RemoteHostTiming,
   RemoteLinkDetails,
   RemoteLinkFacts,
   RemoteLinkStatus,
@@ -394,6 +396,49 @@ export const viewKey = (center: FramePoint | undefined): string =>
  * next to ask, and one that has sat longer than `maxAgeMs` is dropped so a
  * scan is never answered with a picture of the road from well before it.
  */
+/**
+ * How old a video frame is now, from what the browser reported when it showed
+ * it: since the phone captured it where that is known and believable, else
+ * since it arrived. Empty when neither is.
+ */
+export const frameAgeFrom = (
+  frame: { captureTime?: number; receiveTime?: number } | undefined,
+  now: number,
+): Partial<Pick<RemoteHostTiming, "frameAgeMs" | "frameAgeFrom">> => {
+  const believable = (at: number | undefined): at is number =>
+    at !== undefined && now - at >= 0 && now - at <= FRAME_AGE_MAX_MS;
+  if (believable(frame?.captureTime)) {
+    return { frameAgeMs: now - frame.captureTime, frameAgeFrom: "capture" };
+  }
+  if (believable(frame?.receiveTime)) {
+    return { frameAgeMs: now - frame.receiveTime, frameAgeFrom: "arrival" };
+  }
+  return {};
+};
+
+/**
+ * How old a video answer was when the phone's scan used it: the frame's age
+ * as its answer left the host, the trip back, and the wait on the phone. The
+ * trips are half the connection's round trip each, so this is an estimate. A
+ * frame aged only from its arrival at the host has the trip out added too, and
+ * still leaves out the phone's encoding.
+ */
+export const answerAgeMs = ({
+  host,
+  heldMs = 0,
+  roundTripMs,
+}: {
+  host: RemoteHostTiming | undefined;
+  heldMs?: number;
+  roundTripMs: number | undefined;
+}): number | undefined => {
+  if (host?.frameAgeMs === undefined || roundTripMs === undefined) {
+    return undefined;
+  }
+  const trips = host.frameAgeFrom === "arrival" ? 2 : 1;
+  return host.frameAgeMs + (trips * roundTripMs) / 2 + heldMs;
+};
+
 export const createResultInbox = <Result>({
   maxAgeMs,
   timeoutMs,
@@ -666,7 +711,7 @@ export const createRemoteClient = ({
    * result, and again from a scan it failed to answer until its next one.
    */
   let videoHealthy = false;
-  const inbox = createResultInbox<RemoteVideoResult>({
+  const inbox = createResultInbox<{ result: RemoteVideoResult; at: number }>({
     maxAgeMs: VIDEO_RESULT_MAX_AGE_MS,
     timeoutMs: REMOTE_SCAN_TIMEOUT_MS,
   });
@@ -819,12 +864,12 @@ export const createRemoteClient = ({
       }
       const key = noteWatch(center, confidenceThreshold);
       try {
-        const result = await inbox.take(key);
+        const { result, at } = await inbox.take(key);
         if (!reportedScan) {
           reportedScan = true;
           track("remote_scan", { role: "phone" });
         }
-        return result;
+        return { ...result, heldMs: performance.now() - at };
       } catch (error) {
         // The stream stopped answering. Scans run on this device until it
         // speaks again, and the watch is repeated in case the host never heard.
@@ -962,7 +1007,7 @@ export const createRemoteClient = ({
           return;
         }
         videoHealthy = true;
-        inbox.offer(data.key, data);
+        inbox.offer(data.key, { result: data, at: performance.now() });
       });
       room.onPeerJoin(({ peerId }) => {
         joined.peers.add(peerId);

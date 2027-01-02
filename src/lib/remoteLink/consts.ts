@@ -112,3 +112,10 @@ export const BITS_PER_MEGABIT = 1_000_000;
 
 /** The middle of the frame on either axis, where a square with no center sits. */
 export const FRAME_MIDDLE = 0.5;
+
+/**
+ * The oldest a video frame's capture time is believed. The browser estimates
+ * it from the stream's timing reports, and before the first one arrives the
+ * estimate can be far off in either direction.
+ */
+export const FRAME_AGE_MAX_MS = 5_000;

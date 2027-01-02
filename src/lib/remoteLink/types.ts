@@ -84,12 +84,30 @@ export type RemoteHostTiming = {
   totalMs: number;
   /** The commit the host is running. */
   build?: string;
+  /**
+   * For a scan of the video stream: how old the frame was when its answer
+   * left, on the host's clock, and which moment that is counted from.
+   */
+  frameAgeMs?: number;
+  frameAgeFrom?: FrameAgeFrom;
 };
+
+/**
+ * Where a video frame's age starts: when the phone's camera captured it, as
+ * the browser works out from the stream's timestamps, or only when it reached
+ * the host, where the browser could not say.
+ */
+export type FrameAgeFrom = "capture" | "arrival";
+
+export const isFrameAgeFrom = (value: unknown): value is FrameAgeFrom =>
+  value === "capture" || value === "arrival";
 
 export const isRemoteHostTiming = (value: unknown): value is RemoteHostTiming =>
   isPlainObject(value) &&
   isNumber(value.decodeMs) &&
   isNumber(value.totalMs) &&
+  (value.frameAgeMs === undefined || isNumber(value.frameAgeMs)) &&
+  (value.frameAgeFrom === undefined || isFrameAgeFrom(value.frameAgeFrom)) &&
   (value.build === undefined || isString(value.build));
 
 export type RemoteScanReply = {
@@ -137,6 +155,8 @@ export type RemoteScanStages = {
    * `requestMs` is how long the scan waited for the host's next result.
    */
   video?: Size;
+  /** For a video answer: how long it sat on this device before a scan took it. */
+  heldMs?: number;
 };
 
 export const isRemoteScanStages = (value: unknown): value is RemoteScanStages =>
@@ -152,7 +172,8 @@ export const isRemoteScanStages = (value: unknown): value is RemoteScanStages =>
   (value.host === undefined || isRemoteHostTiming(value.host)) &&
   isFrameTiming(value.model) &&
   isNumber(value.finishMs) &&
-  (value.video === undefined || isFrameSize(value.video));
+  (value.video === undefined || isFrameSize(value.video)) &&
+  (value.heldMs === undefined || isNumber(value.heldMs));
 
 /** What a phone in video mode asks the host to keep scanning. */
 export type RemoteWatch = {
@@ -173,6 +194,8 @@ export type RemoteVideoResult = RemoteScanReply & {
   key: string;
   /** The size of the video frame the square was cut from. */
   video: Size;
+  /** Added on the phone: how long the result waited there for a scan to take it. */
+  heldMs?: number;
 };
 
 export const isRemoteVideoResult = (

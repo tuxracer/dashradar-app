@@ -101,6 +101,7 @@ export const createRemoteWorker = ({
           encodeMs: 0,
           requestMs: performance.now() - waitStart,
           video: result.video,
+          heldMs: result.heldMs,
         };
       } else {
         const gateStart = performance.now();

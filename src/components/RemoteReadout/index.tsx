@@ -1,4 +1,4 @@
-import { FRAME_PIECE_BYTES } from "@/lib/remoteLink";
+import { answerAgeMs, FRAME_PIECE_BYTES } from "@/lib/remoteLink";
 import type {
   ConnectionPath,
   RemoteScanStages,
@@ -65,15 +65,19 @@ const stageRows = ({
 export const StageDetails = ({
   stages,
   captureMs,
+  roundTripMs,
 }: {
   stages: RemoteScanStages;
   /** The capture before the frame was sent, where the caller knows it. */
   captureMs?: number;
+  /** The connection's round trip, which a video answer's age is worked out with. */
+  roundTripMs?: number;
 }) => {
   const pieces = Math.max(1, Math.ceil(stages.bytes / FRAME_PIECE_BYTES));
   // Answered from the video stream: nothing was read, encoded or sent for it.
   if (stages.video) {
-    const { requestMs, host, model, finishMs } = stages;
+    const { requestMs, host, model, finishMs, heldMs } = stages;
+    const age = answerAgeMs({ host, heldMs, roundTripMs });
     const rows = [
       { label: "Waited for the computer's next answer", ms: requestMs },
       ...(host
@@ -102,6 +106,16 @@ export const StageDetails = ({
         {rows.map(({ label, ms }) => (
           <Detail key={label} label={label} value={`${Math.round(ms)} ms`} />
         ))}
+        {age !== undefined && (
+          <Detail
+            label="Age of the answer"
+            value={`about ${Math.round(age)} ms, ${
+              host?.frameAgeFrom === "capture"
+                ? "since the camera saw it"
+                : "not counting the phone's encoding"
+            }`}
+          />
+        )}
       </>
     );
   }
