@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@fontsource/rajdhani": "^5.2.7",
+    "@litertjs/core": "^2.6.0",
     "@react-three/fiber": "^9.7.0",
     "@sentry/react": "^10.67.0",
     "@vercel/analytics": "^2.0.1",

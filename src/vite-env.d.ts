@@ -29,3 +29,10 @@ declare const __COMMIT_SHA__: string;
  * from.
  */
 declare const __ORT_VERSION__: string;
+
+/**
+ * Version of the installed @litertjs/core, injected at build time (see
+ * vite.config.ts `define`). Names the directory its wasm builds are served
+ * from, for the /litert benchmark page.
+ */
+declare const __LITERT_VERSION__: string;

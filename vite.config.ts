@@ -4,8 +4,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import type { Plugin } from "vite";
+import { readdirSync, readFileSync } from "node:fs";
+import type { Connect, Plugin } from "vite";
 
 // Headers that make the page cross-origin isolated. Without these,
 // SharedArrayBuffer is unavailable and onnxruntime-web clamps its wasm runtime
@@ -120,6 +120,80 @@ const ortRuntime = (): Plugin => ({
   },
 });
 
+/** Version of the installed @litertjs/core, injected as __LITERT_VERSION__. */
+const LITERT_VERSION: string = JSON.parse(
+  readFileSync(
+    new URL("./node_modules/@litertjs/core/package.json", import.meta.url),
+    "utf-8",
+  ),
+).version;
+
+/** LiteRT.js's wasm builds, which it picks between at run time. */
+const LITERT_RUNTIME_SOURCE = new URL(
+  "./node_modules/@litertjs/core/wasm/",
+  import.meta.url,
+);
+
+/** Where those builds are served, versioned for the same reason as the ORT ones. */
+const LITERT_RUNTIME_DIR = `litert/${LITERT_VERSION}`;
+
+/**
+ * Everything the /litert benchmark page needs beyond its own script: LiteRT.js's
+ * wasm builds served same-origin, so cross-origin isolation does not block
+ * them, and the page itself answering at /litert on the dev and preview
+ * servers, as vercel.json's rewrite has it in production.
+ */
+const litertBench = (): Plugin => {
+  const servePage: Connect.NextHandleFunction = (req, _res, next) => {
+    const [pathname, query] = (req.url ?? "").split("?");
+    if (pathname === "/litert") {
+      req.url = query ? `/litert.html?${query}` : "/litert.html";
+    }
+    next();
+  };
+  return {
+    name: "litert-bench",
+    configureServer(server) {
+      server.middlewares.use(servePage);
+      server.middlewares.use((req, res, next) => {
+        const [pathname] = (req.url ?? "").split("?");
+        const prefix = `/${LITERT_RUNTIME_DIR}/`;
+        const file = pathname.startsWith(prefix)
+          ? pathname.slice(prefix.length)
+          : undefined;
+        if (!file || !readdirSync(LITERT_RUNTIME_SOURCE).includes(file)) {
+          next();
+          return;
+        }
+        res.setHeader(
+          "Content-Type",
+          file.endsWith(".wasm") ? "application/wasm" : "text/javascript",
+        );
+        // The threaded build's workers load this script as their own, which a
+        // cross-origin-isolated page blocks unless the response carries COEP.
+        for (const [name, value] of Object.entries(
+          CROSS_ORIGIN_ISOLATION_HEADERS,
+        )) {
+          res.setHeader(name, value);
+        }
+        res.end(readFileSync(new URL(file, LITERT_RUNTIME_SOURCE)));
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(servePage);
+    },
+    generateBundle() {
+      for (const file of readdirSync(LITERT_RUNTIME_SOURCE)) {
+        this.emitFile({
+          type: "asset",
+          fileName: `${LITERT_RUNTIME_DIR}/${file}`,
+          source: readFileSync(new URL(file, LITERT_RUNTIME_SOURCE)),
+        });
+      }
+    },
+  };
+};
+
 const resolveCommitSha = (): string => {
   // Vercel injects this at build time; prefer it so the SHA matches the deployed commit.
   if (process.env.VERCEL_GIT_COMMIT_SHA) {
@@ -203,7 +277,14 @@ const pwa = () =>
       // glyphs on every install that nothing would ever fetch. Excluding them
       // here fixes that without touching how the font is declared, which is
       // load-bearing (see the import note in main.tsx).
-      globIgnores: ["**/*devanagari*"],
+      // The /litert benchmark's runtime is also left out: a page nobody but a
+      // developer opens must not add to every install.
+      globIgnores: [
+        "**/*devanagari*",
+        "litert/**",
+        "litert.html",
+        "assets/litert-*.js",
+      ],
       maximumFileSizeToCacheInBytes: PRECACHE_MAX_FILE_SIZE,
       runtimeCaching: [
         {
@@ -294,21 +375,33 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __ORT_VERSION__: JSON.stringify(ORT_VERSION),
+    __LITERT_VERSION__: JSON.stringify(LITERT_VERSION),
     __COMMIT_SHA__: JSON.stringify(SHORT_COMMIT_SHA),
   },
   // "hidden" emits source maps but strips the sourceMappingURL comment, so
   // browsers never load them; the Sentry plugin uploads them and deletes the
   // .map files from dist afterward. Off entirely when the token is absent.
-  build: { sourcemap: SENTRY_SOURCE_MAPS_ENABLED ? "hidden" : false },
+  build: {
+    sourcemap: SENTRY_SOURCE_MAPS_ENABLED ? "hidden" : false,
+    // The benchmark page is a second entry rather than a route, so the app's
+    // own bundle carries none of it.
+    rolldownOptions: { input: ["index.html", "litert.html"] },
+  },
   plugins: [
     react(),
     tailwindcss(),
     commitShaMeta(),
     ortRuntime(),
+    litertBench(),
     pwa(),
     ...sentrySourceMaps(),
   ],
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    // The name the benchmark page imports LiteRT.js under, so TypeScript never
+    // loads the package's own types (see src/litertBench/litertjs.d.ts).
+    alias: { "litert-runtime": "@litertjs/core" },
+  },
   server: { headers: CROSS_ORIGIN_ISOLATION_HEADERS, open: true },
   preview: { headers: CROSS_ORIGIN_ISOLATION_HEADERS },
   test: {

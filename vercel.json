@@ -50,6 +50,10 @@
     {
       "source": "/pair",
       "destination": "/index.html"
+    },
+    {
+      "source": "/litert",
+      "destination": "/litert.html"
     }
   ]
 }
